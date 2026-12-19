@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>영끌노노 내집 찾기</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'><path d='M3 21 L22 4 L41 21' fill='none' stroke='%233b3355' stroke-width='7.5' stroke-linecap='round' stroke-linejoin='round'/><path d='M7 19 L22 7.5 L37 19 V35 a5 5 0 0 1 -5 5 H12 a5 5 0 0 1 -5 -5 Z' fill='%23ffd6de' stroke='%233b3355' stroke-width='1.8' stroke-linejoin='round'/><path d='M3 21 L22 4 L41 21' fill='none' stroke='%23ff7b93' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/><circle cx='16' cy='26' r='2.3' fill='%233b3355'/><circle cx='28' cy='26' r='2.3' fill='%233b3355'/><circle cx='16.8' cy='25.2' r='.8' fill='%23fff'/><circle cx='28.8' cy='25.2' r='.8' fill='%23fff'/><ellipse cx='12' cy='31' rx='2.6' ry='1.6' fill='%23ff7b93' opacity='.6'/><ellipse cx='32' cy='31' rx='2.6' ry='1.6' fill='%23ff7b93' opacity='.6'/><path d='M19.5 30.5 Q22 33.5 24.5 30.5' fill='none' stroke='%233b3355' stroke-width='1.8' stroke-linecap='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -131,61 +132,67 @@ details summary{font-size:13.5px;padding:6px 0}
 .sch.e i{background:#16a34a}.sch.m i{background:#2563eb}.sch.h i{background:#9333ea}
 @media (min-width:821px){.rbar,.pop{top:76px}#sheet.peek~.rbar,#sheet.full~.rbar{right:430px}#sheet.peek~.pop,#sheet.full~.pop{right:488px}}
 
-/* ── 테마: 만화·게임풍(굵은 외곽선 + 딱딱한 그림자 + 밝은 색) ── */
-:root{--ink:#1f2340;--brand:#4c6ef5;--in:#12b886;--near:#fab005;--paper:#fffaf0;--pop:#ff6b6b;--sun:#ffd43b}
+/* ── 테마: 귀여운 만화풍(얇은 외곽선 + 살짝 그림자 + 파스텔) ── */
+:root{--ink:#3b3355;--brand:#6c7cff;--in:#20c997;--near:#fcc419;--paper:#fffaf3;--pop:#ff6b87;--sun:#ffe066;--bw:1.5px;--sh:0 2px 0 #3b335533}
 html,body{font-family:"Jua","Noto Sans KR","Malgun Gothic",sans-serif;color:var(--ink)}
-.src,table.tr,.ind,details table,.maxbox .src{font-family:"Noto Sans KR","Malgun Gothic",sans-serif}
-button,input,select{font-family:inherit}
+.src,table.tr,.ind,details table,.sh .meta,.wk small,#workres small{font-family:"Noto Sans KR","Malgun Gothic",sans-serif}
+button,input,select{font-family:inherit;color:var(--ink)}
 .logo{display:block;line-height:0}.logo svg{display:block;overflow:visible}
-.top{background:linear-gradient(var(--paper) 70%,#fffaf000)}
-.sbox input{background:#fff;border:2.5px solid var(--ink);border-radius:14px;box-shadow:0 3px 0 var(--ink);font-size:15px}
-.chip,.tabs button,.seg button,.rbar button,.fab button,.ic,.hint,.btn,.sh .act button{border:2.5px solid var(--ink)!important;box-shadow:0 3px 0 var(--ink)!important;transition:transform .06s,box-shadow .06s}
-.chip:active,.tabs button:active,.seg button:active,.rbar button:active,.fab button:active,.btn:active,.tabbar button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)!important}
-.chip{font-size:14px;padding:5px 13px;color:var(--ink);border-radius:20px}
+.logo .mas{transform-origin:22px 40px;animation:bob 2.6s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-2px) rotate(-4deg)}}
+.top{background:linear-gradient(var(--paper) 70%,#fffaf300)}
+.sbox input{background:#fff;border:var(--bw) solid var(--ink);border-radius:20px;box-shadow:var(--sh);font-size:15px}
+.chip,.tabs button,.seg button,.rbar button,.fab button,.ic,.hint,.btn,.sh .act button{border:var(--bw) solid var(--ink)!important;box-shadow:var(--sh)!important;transition:transform .08s}
+.chip:active,.tabs button:active,.seg button:active,.rbar button:active,.fab button:active,.btn:active,.tabbar button:active{transform:translateY(1px) scale(.97)}
+.chip{font-size:14px;padding:5px 14px;color:var(--ink);border-radius:20px;background:#fff}
 .chip.on{background:var(--brand);color:#fff}
-.chip.bud{background:#fff3bf;color:var(--ink)}
-.rbar button{border-radius:12px;font-size:14px;color:var(--ink);font-weight:400}
+.chip.bud{background:#fff;color:var(--ink);font-weight:400}.chip.bud.on2{background:#d3f9d8}
+.rbar button{border-radius:16px;font-size:14px;font-weight:400}
 .rbar button.open{background:var(--pop);color:#fff}
-.rbar button.act::after{background:var(--sun);border:2px solid var(--ink);width:10px;height:10px;top:-4px;right:-4px}
-.fab button{border-radius:14px;color:var(--ink)}
-.pop{border:3px solid var(--ink);border-radius:18px;box-shadow:0 5px 0 var(--ink);background:var(--paper)}
+.rbar button.act::after{background:var(--pop);border:2px solid #fff;width:10px;height:10px;top:-3px;right:-3px}
+.fab button{border-radius:18px}
+.pop{border:var(--bw) solid var(--ink);border-radius:22px;box-shadow:0 4px 14px #3b335522;background:var(--paper)}
 .pop h5{font-weight:400;font-size:16px}.pop h5 em{color:var(--pop)}
-.seg button{border-width:2px!important;box-shadow:0 2px 0 var(--ink)!important;font-size:13.5px;padding:4px 12px}
-.seg button.on{background:var(--sun);color:var(--ink);font-weight:400}
+.seg button{font-size:13.5px;padding:4px 13px;border-radius:18px}
+.seg button.on{background:var(--sun);font-weight:400}
 .opt{font-size:15px}.opt.on{color:var(--pop);font-weight:400}.opt:hover{background:#fff3bf}
-.dual .tr{height:6px;border:2px solid var(--ink);background:#fff;top:10px}.dual .tr i{background:var(--pop)}
-.dual input::-webkit-slider-thumb{border:2.5px solid var(--ink);background:var(--sun);box-shadow:0 2px 0 var(--ink);width:22px;height:22px}
-.hint{border-width:2px!important;box-shadow:0 2px 0 var(--ink)!important;font-size:12.5px!important;padding:3px 12px}
+.dual .tr{height:6px;border:var(--bw) solid var(--ink);background:#fff;top:10px;border-radius:4px}.dual .tr i{background:var(--pop)}
+.dual input::-webkit-slider-thumb{border:var(--bw) solid var(--ink);background:var(--sun);width:22px;height:22px}
+.hint{font-size:12.5px!important;padding:3px 12px;border-radius:16px}
 /* 지도 표식 */
-.db{border:2.5px solid var(--ink);border-radius:13px;box-shadow:0 3px 0 var(--ink);padding:1px 8px 2px;font-size:11px}
-.db b{font-weight:400}.db span{font-weight:400;font-size:15px;color:var(--ink)}
+.db{border:var(--bw) solid var(--ink);border-radius:16px;box-shadow:var(--sh);padding:2px 9px 3px;font-size:11px;background:#fff}
+.db b{font-weight:400;color:#7a7391}.db span{font-weight:400;font-size:15px;color:var(--ink)}
 .db.in{background:#c3fae8;border-color:var(--ink)}.db.in span{color:#087f5b}.db.near{background:#fff3bf;border-color:var(--ink)}.db.near span{color:#a35f00}
-.am{border:2px solid var(--ink);border-radius:10px;box-shadow:0 2px 0 var(--ink);color:#495057;padding:1px 6px 2px;font-size:11.5px;margin-top:-6px}
-.am b{font-weight:400;font-size:13.5px}.am small{font-size:9.5px}
-.am:after{content:"";position:absolute;left:50%;bottom:-6px;width:8px;height:8px;background:inherit;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:translateX(-50%) rotate(45deg)}
-.am.in{background:#63e6be;color:var(--ink);border-color:var(--ink)}.am.near{background:var(--sun);color:var(--ink);border-color:var(--ink)}
-.am.sel{background:var(--pop);color:#fff}.am.ap{border-style:dashed;opacity:.9}
-.dev{border:2px solid var(--ink);box-shadow:0 2px 0 var(--ink);font-weight:400;font-size:12px}
-.wpin{background:var(--pop);border:2px solid var(--ink);box-shadow:0 2px 0 var(--ink);font-weight:400;font-size:13px}
+.am{border:var(--bw) solid var(--ink);border-radius:12px;box-shadow:var(--sh);color:#5f5878;padding:1px 7px 2px;font-size:11.5px;margin-top:-6px;background:#fff}
+.am b{font-weight:400;font-size:13.5px;color:var(--ink)}.am small{font-size:9.5px}
+.am:after{content:"";position:absolute;left:50%;bottom:-5px;width:7px;height:7px;background:inherit;border-right:var(--bw) solid var(--ink);border-bottom:var(--bw) solid var(--ink);transform:translateX(-50%) rotate(45deg)}
+.am.in{background:#96f2d7;border-color:var(--ink)}.am.near{background:var(--sun);border-color:var(--ink)}
+.am.sel{background:var(--pop);color:#fff;animation:pick .5s ease-out}.am.sel b{color:#fff}.am.ap{border-style:dashed;opacity:.9}
+@keyframes pick{0%{transform:translate(-50%,-100%) scale(1)}50%{transform:translate(-50%,-112%) scale(1.25)}100%{transform:translate(-50%,-100%) scale(1.15)}}
+.dev{border:var(--bw) solid var(--ink);box-shadow:var(--sh);font-weight:400;font-size:12px;border-radius:12px}
+.wpin{background:var(--pop);border:var(--bw) solid var(--ink);box-shadow:var(--sh);font-weight:400;font-size:13px;border-radius:12px}
 /* 패널 */
-#sheet{background:var(--paper);border-top:3px solid var(--ink);border-radius:22px 22px 0 0}
-.sh h2{font-weight:400;font-size:23px}.sh .meta{font-family:"Noto Sans KR",sans-serif}
-.sh .act button{background:#fff;width:34px;height:34px;box-shadow:0 2px 0 var(--ink)!important;border-width:2px!important}
-.sec{border-top:3px dashed #e9dfc7}.sec h4{font-weight:400;font-size:16px}
+#sheet{background:var(--paper);border-top:var(--bw) solid var(--ink);border-radius:26px 26px 0 0}
+.sh h2{font-weight:400;font-size:23px}
+.sh .act button{background:#fff;width:34px;height:34px}
+.sec{border-top:2px dashed #eee3cf}.sec h4{font-weight:400;font-size:16px}
 .kv .big{font-weight:400;font-size:32px}
-.tabs button{border-width:2px!important;box-shadow:0 2px 0 var(--ink)!important;font-size:13px;background:#fff}.tabs button.on{background:var(--brand);color:#fff}
-.fit{border:2.5px solid var(--ink);border-radius:14px;box-shadow:0 3px 0 var(--ink)}.fit.in{background:#c3fae8}.fit.near{background:#fff3bf}.fit.out{background:#ffe3e3}.fit.na{background:#fff}
-.ic{background:#fff;border-width:2px!important;box-shadow:0 2px 0 var(--ink)!important;font-size:13px}
-.btn{border-radius:14px;font-weight:400;font-size:16px;padding:11px}.btn.o{background:#fff}
-.maxbox{background:#c3fae8;border:2.5px solid var(--ink);box-shadow:0 3px 0 var(--ink);border-radius:16px}.maxbox b{font-weight:400;font-size:28px;color:#087f5b}
-.form input[type=number],#workq{border:2px solid var(--ink)!important;border-radius:10px}
-.tabbar{background:var(--paper);border-top:3px solid var(--ink)}.tabbar button{background:none;color:#868e96}.tabbar button.on{color:var(--ink)}
+.tabs button{font-size:13px;background:#fff;border-radius:16px}.tabs button.on{background:var(--brand);color:#fff}
+.fit{border:var(--bw) solid var(--ink);border-radius:18px;box-shadow:var(--sh)}.fit.in{background:#c3fae8}.fit.near{background:#fff3bf}.fit.out{background:#ffe3e8}.fit.na{background:#fff}
+.ic{background:#fff;font-size:13px;border-radius:16px}
+.btn{border-radius:18px;font-weight:400;font-size:16px;padding:11px}.btn.o{background:#fff}
+.maxbox{background:#fff;border:var(--bw) solid var(--ink);box-shadow:var(--sh);border-radius:20px}.maxbox b{font-weight:400;font-size:28px;color:#087f5b}
+.form input[type=number],#workq{border:var(--bw) solid var(--ink)!important;border-radius:12px}
+.bar2{margin:8px 0 2px;font-size:13px}.bar2 i{display:block;height:12px;border-radius:7px;border:var(--bw) solid var(--ink);background:#fff;overflow:hidden;margin-top:3px}
+.bar2 i s{display:block;height:100%;background:#96f2d7}.bar2.min i s{background:var(--sun)}
+.form label.tgl,.tgl{display:flex;padding:10px 14px;justify-content:space-between;align-items:center;background:#fff;border:var(--bw) solid var(--ink);border-radius:18px;padding:10px 14px;box-shadow:var(--sh);margin-bottom:6px;font-size:15px}
+.tabbar{background:var(--paper);border-top:var(--bw) solid var(--ink)}.tabbar button{background:none;color:#9a93b0}.tabbar button.on{color:var(--ink)}
 @media (min-width:821px){
- .top{background:var(--paper);border-bottom:3px solid var(--ink);box-shadow:none}
- #sheet{border-top:0;border-left:3px solid var(--ink);border-radius:0;box-shadow:none;top:64px}
+ .top{background:var(--paper);border-bottom:var(--bw) solid var(--ink);box-shadow:none}
+ #sheet{border-top:0;border-left:var(--bw) solid var(--ink);border-radius:0;box-shadow:none;top:64px}
  .tabbar{background:none;border:0}
- .tabbar button{border:2.5px solid var(--ink);box-shadow:0 3px 0 var(--ink);background:#fff;color:var(--ink);font-size:14px}
- .tabbar button.on{background:var(--sun);color:var(--ink)}
+ .tabbar button{border:var(--bw) solid var(--ink);box-shadow:var(--sh);background:#fff;color:var(--ink);font-size:14px;border-radius:16px}
+ .tabbar button.on{background:var(--sun)}
 }
 </style>
 </head>
@@ -194,11 +201,15 @@ button,input,select{font-family:inherit}
 <div id="app">
   <div id="map"></div>
   <div class="top">
-    <div class="srow"><a class="logo" href="./" aria-label="영끌노노"><svg viewBox="0 0 150 50" height="46"><defs><filter id="lgS"><feDropShadow dx="0" dy="2.5" stdDeviation="0" flood-color="#1f2340"/></filter></defs>
-<g filter="url(#lgS)"><path d="M8 21 L37 5 L66 21" fill="none" stroke="#1f2340" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 21 L37 5 L66 21" fill="none" stroke="#ff6b6b" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-<g font-family="'Jua',sans-serif" font-size="31" font-weight="700" stroke="#1f2340" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke">
-<text x="5" y="41" fill="#ffd43b" transform="rotate(-8 18 33)">영</text><text x="35" y="39" fill="#ff8787" transform="rotate(5 47 31)">끌</text>
-<text x="68" y="41" fill="#74c0fc" transform="rotate(-6 80 33)">노</text><text x="98" y="38" fill="#63e6be" transform="rotate(9 110 30)">노</text></g></g></svg></a>
+    <div class="srow"><a class="logo" href="./" aria-label="영끌노노"><svg viewBox="0 0 150 46" height="42"><g class="mas"><path d="M3 21 L22 4 L41 21" fill="none" stroke="#3b3355" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M7 19 L22 7.5 L37 19 V35 a5 5 0 0 1 -5 5 H12 a5 5 0 0 1 -5 -5 Z" fill="#ffd6de" stroke="#3b3355" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M3 21 L22 4 L41 21" fill="none" stroke="#ff7b93" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="16" cy="26" r="2.3" fill="#3b3355"/><circle cx="28" cy="26" r="2.3" fill="#3b3355"/><circle cx="16.8" cy="25.2" r=".8" fill="#fff"/><circle cx="28.8" cy="25.2" r=".8" fill="#fff"/>
+<ellipse cx="12" cy="31" rx="2.6" ry="1.6" fill="#ff7b93" opacity=".6"/><ellipse cx="32" cy="31" rx="2.6" ry="1.6" fill="#ff7b93" opacity=".6"/>
+<path d="M19.5 30.5 Q22 33.5 24.5 30.5" fill="none" stroke="#3b3355" stroke-width="1.8" stroke-linecap="round"/></g>
+<g font-family="'Jua',sans-serif" font-size="25" stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">
+<text x="47" y="35" fill="#ff6b87" transform="rotate(-5 58 27)">영</text><text x="71" y="33" fill="#ff8f5a" transform="rotate(4 82 25)">끌</text>
+<text x="96" y="35" fill="#5c7cfa" transform="rotate(-4 107 27)">노</text><text x="120" y="32" fill="#20c997" transform="rotate(6 131 24)">노</text></g></svg></a>
       <div class="sbox"><input id="q" placeholder="단지·동·구 검색" autocomplete="off"><div id="sres"></div></div></div>
     <div class="chips">
       <button class="chip bud" id="cBud">내 예산 -</button>
@@ -285,7 +296,7 @@ function loadLeaf(li){const l=LEAF[li];if(l.st===2)return Promise.resolve(l);if(
 function viewApts(b){const out=[];LEAF.forEach(l=>{if(!l.bounds||!b.intersects(l.bounds))return;
   if(l.st===2)out.push(...l.apts);else if(!l.st)loadLeaf(l.i).then(()=>{if(map.getZoom()>=AZ)drawA();});});return out;}
 // ── 상태 ──
-const S={pmin:0,pmax:40,nmin:0,near:{},pol:{},hide:{},job:false,sub:true,size:"84",age:"0",fit:false,layer:"price",dev:false,sel:null,work:JSON.parse(localStorage.getItem("ynWork")||"null"),inc:6000,cash:1.5,first:false,fav:new Set(JSON.parse(localStorage.getItem("ynFav2")||"[]"))};
+const S={pmin:0,pmax:40,nmin:0,near:{},pol:{},hide:{},job:false,sub:true,size:"84",age:"0",fit:false,layer:"price",dev:false,sel:null,work:JSON.parse(localStorage.getItem("ynWork")||"null"),...Object.assign({bon:false,inc:6000,cash:1.5,first:false},JSON.parse(localStorage.getItem("ynBud")||"{}")),fav:new Set(JSON.parse(localStorage.getItem("ynFav2")||"[]"))};
 const SIZES=[["84","84㎡형"],["59","59㎡형"],["L","대형"],["all","전체 면적"]];
 const AGES=[["0","전체"],["5","5년 이내"],["10","10년 이내"],["20","20년 이내"],["99","20년 넘음"]];
 const next=(arr,v)=>arr[(arr.findIndex(x=>x[0]===v)+1)%arr.length];
@@ -295,7 +306,7 @@ function budget(reg){
   const byLtv=S.cash/(1-ltv),max=Math.min(S.cash+loanCap,byLtv);
   return {cash:S.cash,dsr,loanCap,ltv,max,limit:(S.cash+loanCap<=byLtv)?"소득(DSR)":"모은 돈(LTV)"};
 }
-function fitCls(p,l){if(p==null)return "na";const m=budget(l.reg>0).max,v=p/10000;return v<=m?"in":v<=m*1.1?"near":"out";}
+function fitCls(p,l){if(p==null)return "na";if(!S.bon)return "";const m=budget(l.reg>0).max,v=p/10000;return v<=m?"in":v<=m*1.1?"near":"out";}
 const sk=()=>S.size;
 const ageOk=a=>S.age==="0"?true:!a.age?false:S.age==="99"?a.age>20:a.age<=+S.age;
 const aptP=a=>{const t=a.last[sk()];return t?t.p:null;};
@@ -418,7 +429,7 @@ function openPop(k){POP=k;pop.className="pop show"+(k==="filter"?"":" menu");let
    <div class="seg" style="justify-content:space-between;font-size:11px;color:#9ca3af"><span>0</span><span>10억</span><span>20억</span><span>30억</span><span>최대</span></div>
    <h5>입주</h5>${seg(AGES,S.age,"fAge")}
    <h5 title="세대수 공식 자료 연결 전이라 1년 거래 건수로 대신해요">1년 거래</h5>${seg([["0","전체"],["5","5건+"],["20","20건+"],["50","50건+"]],String(S.nmin),"fN")}
-   <h5>내 예산</h5>${seg([["0","전체"],["1","예산 안만"]],S.fit?"1":"0","fFit")}
+   ${S.bon?`<h5>내 예산</h5>${seg([["0","전체"],["1","예산 안만"]],S.fit?"1":"0","fFit")}`:""}
    <div class="pfoot"><button onclick="fReset()">↺ 초기화</button><button onclick="closePop()">닫기</button></div>`;
   if(k==="near")h=opt(S.sub,"지하철","tg('sub')")+opt(S.job,"큰 회사","tg('job')")+opt(n.e,"초등학교 · 통학구역","tn('e')",`한국교육시설안전원 ${SCH_DT}`)+opt(n.m,"중학교","tn('m')")+opt(n.h,"고등학교","tn('h')");
   if(k==="policy")h=opt(p.reg,"규제지역","tp('reg')","투기과열지구·조정대상지역, 2026-12-18 국토부 발표 기준")+opt(S.dev,"개발호재","setDev(!S.dev);openPop('policy')")+`<div class="opt dis">토지거래허가 <small>준비 중</small></div><div class="opt dis">정비구역 <small>준비 중</small></div>`;
@@ -467,7 +478,7 @@ function openLeaf(l){
   const top=l.top||[];
   show(hdr(`${l.s} ${l.f}`,`단지 ${l.napt}곳 · 1년 거래 ${l.nn.all.toLocaleString()}건${regTxt(l)}${workTxt(l)}`)+
   `<div class="sec" style="border-top:0"><div class="kv">${[["59","59㎡형"],["84","84㎡형"],["L","대형"]].map(([x,t])=>`<div><div class="sm">${t} 중위</div><div class="big" style="font-size:19px">${eokM(l.med[x])}</div><div class="sm">${l.nn[x]}건</div></div>`).join("")}</div>
-   <div class="fit ${fc}" style="margin-top:10px">내 최대 집값 <b>${eok(b.max)}</b>${m==null?"":fc==="in"?" → 중위가 기준 예산 안":" → 중위가가 "+eok(m/10000-b.max)+" 더 높아요"}</div></div>
+   ${S.bon?"":"<!--"}<div class="fit ${fc}" style="margin-top:10px">내 최대 집값 <b>${eok(b.max)}</b>${m==null?"":fc==="in"?" → 중위가 기준 예산 안":" → 중위가가 "+eok(m/10000-b.max)+" 더 높아요"}</div>${S.bon?"":"-->"}</div>
    <div class="sec"><h4>거래 많은 단지</h4><div class="list">${top.map(([gi,nm,umd,p])=>`<div onclick="goApt(${gi},${l.i})"><span>${nm} <small style="color:#888">${umd}</small></span><span>${eokM(p)}</span></div>`).join("")}</div></div>
    <div class="sec"><h4>주변 개발호재 <span class="tag">철도 노선은 실제 위치</span></h4>${nearDev(l)}</div>
    <div class="sec"><h4>지역 지표</h4>${indicators(l)}</div>
@@ -503,7 +514,7 @@ function openApt(a,fa,keep){
    <div class="kv"><div><div class="big">${last?eokM(last.p):"-"}</div><div class="sm">${last?dstr(last.d).slice(2)+" · "+last.fl+"층":""}</div></div><div class="sm" style="padding-bottom:6px">중위 <b>${eokM(md)}</b> · ${ok.length}건</div></div>
    ${chart(a.T,fa)}
    <div class="icrow">${chips}</div></div>
-   <div class="sec">${last?`<div class="fit ${fc}" style="display:flex;justify-content:space-between;align-items:center"><span>💰 내 예산 <b>${eok(b.max)}</b></span><b>${fc==="in"?"✅ 가능":"❌ "+eok(gap)+" 부족"}</b></div>
+   <div class="sec">${last&&S.bon?`<div class="fit ${fc}" style="display:flex;justify-content:space-between;align-items:center"><span>💰 내 예산 <b>${eok(b.max)}</b></span><b>${fc==="in"?"✅ 가능":"❌ "+eok(gap)+" 부족"}</b></div>
      <div style="margin-top:8px;font-size:13px">🏦 대출 <b>${eok(need)}</b> → 월 <b>${Math.round(need*PAY[4])}만</b> <span class="sm">(4%·30년)</span></div>`:""}
      <a class="btn g" href="https://search.naver.com/search.naver?query=${q}" target="_blank">🏠 매물 보기 (네이버)</a></div>
    <div class="sec"><details><summary>📋 실거래 내역</summary><table class="tr"><tr><th>계약일</th><th>㎡</th><th>층</th><th>가격</th></tr>${ts.slice(0,30).map(t=>`<tr class="${t.x?"cx":""}"><td>${dstr(t.d).slice(2)}</td><td>${Math.floor(t.a)}</td><td>${t.fl}</td><td>${eokM(t.p)}</td></tr>`).join("")}</table></details>
@@ -532,20 +543,29 @@ function openApt(a,fa,keep){
     <div class="src" style="margin-top:6px">노선 자료 © OpenStreetMap contributors (ODbL)</div></div>`);
 }
 function budSheet(){
-  show(`<div class="sh"><h2>내 예산</h2><div class="meta">입력값은 서버로 보내지 않아요. 직장 위치만 이 기기에 저장되고, 검색어는 브이월드 검색으로 보내요</div><div class="act"><button onclick="hideSheet()">✕</button></div></div>
+  show(`<div class="sh"><h2>내 예산</h2><div class="meta">입력값은 이 기기에만 저장되고 서버로 보내지 않아요. 직장 검색어만 브이월드 검색으로 보내요</div><div class="act"><button onclick="hideSheet()">✕</button></div></div>
   <div class="sec form" style="border-top:0">
+   <label class="tgl">예산으로 지도 색칠하기<input type="checkbox" id="bon" class="sw" ${S.bon?"checked":""}></label>
+   <div class="sm" style="font-size:12px;color:#8a83a0;margin:0 4px 6px">끄면 예산과 상관없이 모든 단지를 같은 색으로 보여 줘요</div>
    <label>가구 연봉(만 원)<input type="number" id="inc" value="${S.inc}" step="500"></label>
    <label>모은 돈(억 원)<input type="number" id="cash" value="${S.cash}" step="0.1"></label>
    <label>생애최초 구입<input type="checkbox" id="first" class="sw" ${S.first?"checked":""}></label>
    <div class="wk"><div class="wkh">직장 위치${S.work?`<span><b>${S.work.n}</b><button onclick="setWork(null)">지우기</button></span>`:""}</div>
     <input id="workq" placeholder="회사·역·도로명 주소 검색" autocomplete="off"><div id="workres"></div></div>
    <div class="maxbox" id="mbox"></div></div>`,"full");
-  const upd=()=>{S.inc=+$("#inc").value||0;S.cash=+$("#cash").value||0;S.first=$("#first").checked;renderBud();drawWork();redraw();};
-  ["inc","cash","first"].forEach(id=>$("#"+id).addEventListener("input",upd));$("#workq").addEventListener("input",workSearch);renderBud();
+  const upd=e=>{if(e&&e.target.id!=="bon")$("#bon").checked=true;S.bon=$("#bon").checked;S.inc=+$("#inc").value||0;S.cash=+$("#cash").value||0;S.first=$("#first").checked;
+    localStorage.setItem("ynBud",JSON.stringify({bon:S.bon,inc:S.inc,cash:S.cash,first:S.first}));renderBud();drawWork();redraw();};
+  ["bon","inc","cash","first"].forEach(id=>$("#"+id).addEventListener("input",upd));$("#workq").addEventListener("input",workSearch);renderBud();
 }
 function renderBud(){
-  const b0=budget(false),b1=budget(true);$("#cBud").textContent=`내 예산 ${eok(b0.max)}`;
-  const mb=$("#mbox");if(mb)mb.innerHTML=`비규제지역 최대 <b>${eok(b0.max)}</b><br>규제지역 최대 ${eok(b1.max)}${S.first?" (생애최초 70%)":""}<div class="src" style="margin-top:6px">DSR 40%(스트레스 금리 7%, 30년) 대출 ${eok(b0.dsr)} · 수도권 대출 상한 6억 · LTV 비규제 70%/규제 40%<br>한도를 정한 것: ${b0.limit}</div>`;
+  const b0=budget(false),b1=budget(true),cb=$("#cBud");cb.textContent=S.bon?`내 예산 ${eok(b0.max)}`:"내 예산 끔";cb.classList.toggle("on2",S.bon);
+  const mb=$("#mbox");if(!mb)return;
+  const byInc=b0.cash+b0.loanCap,byLtv=b0.cash/(1-b0.ltv),top=Math.max(byInc,byLtv,0.01),w=v=>Math.min(100,v/top*100).toFixed(0);
+  const bar=(t,v,on)=>`<div class="bar2 ${on?"min":""}">${t} <b style="font-size:15px;color:inherit">${eok(v)}</b>${on?" ← 이게 한도":""}<i><s style="width:${w(v)}%"></s></i></div>`;
+  mb.innerHTML=`비규제지역 최대 <b>${eok(b0.max)}</b><br>규제지역 최대 ${eok(b1.max)}${S.first?" (생애최초 70%)":""}
+   <div style="margin-top:10px;font-size:13px">두 계산 중 <b style="font-size:13px;color:inherit">작은 쪽</b>이 살 수 있는 최대예요(비규제 기준)</div>
+   ${bar("① 연봉으로: 모은 돈 + 대출 "+eok(b0.loanCap),byInc,byInc<=byLtv)}${bar("② 모은 돈으로: 집값의 "+Math.round((1-b0.ltv)*100)+"%를 내 돈으로",byLtv,byLtv<byInc)}
+   <div class="src" style="margin-top:8px">${byLtv<byInc?"지금은 모은 돈이 한도예요. 연봉을 올려도 최대가 그대로이고, 모은 돈을 늘려야 올라가요.":"지금은 연봉이 한도예요. 연봉이 오르면 최대도 올라가요."}<br>DSR 40%(스트레스 금리 7%, 30년) 대출 ${eok(b0.dsr)}${b0.dsr>6?" → 수도권 대출 상한 6억 적용":""} · LTV 비규제 ${Math.round(b0.ltv*100)}%/규제 ${S.first?70:40}%</div>`;
 }
 // 직장 검색: 브이월드 검색 API(장소·도로명 주소), 고른 위치는 이 기기에만 저장
 let _wt=0,_wn=0;
