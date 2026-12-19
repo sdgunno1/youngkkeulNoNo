@@ -496,7 +496,7 @@ function workSearch(){clearTimeout(_wt);const q=$("#workq").value.trim(),box=$("
     const [pl,ad]=await Promise.all([vwSearch(q,"place"),vwSearch(q,"address")]);
     const inSdg=it=>{const y=+it.point.y,x=+it.point.x;return y>36.85&&y<38.35&&x>125.9&&x<127.95;};
     const rows=[...pl.filter(inSdg).map(it=>({n:it.title,sub:it.address.road||it.address.parcel,lat:+it.point.y,lng:+it.point.x})),
-                ...ad.filter(inSdg).map(it=>({n:(it.address.bldnm||it.address.road).replace(/ \(.*\)$/,""),sub:it.address.road,lat:+it.point.y,lng:+it.point.x}))].slice(0,10);
+                ...ad.filter(inSdg).map(it=>({n:(it.address.bldnm||it.address.road).replace(/ \(.*\)$/,""),sub:it.address.road,lat:+it.point.y,lng:+it.point.x}))].filter((r,i,a)=>a.findIndex(o=>o.n===r.n&&o.sub===r.sub)===i).slice(0,10);
     window._wrows=rows;
     box.innerHTML=rows.length?rows.map((r,i)=>`<div onclick="setWork(_wrows[${i}])"><b>${r.n}</b><small>${r.sub||""}</small></div>`).join(""):'<div class="sm">수도권에서 찾지 못했어요</div>';},300);}
 function setWork(w){S.work=w?{n:w.n,lat:w.lat,lng:w.lng}:null;w?localStorage.setItem("ynWork",JSON.stringify(S.work)):localStorage.removeItem("ynWork");
