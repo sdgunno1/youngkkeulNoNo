@@ -564,7 +564,7 @@ function renderBud(){
   const bar=(t,v,on)=>`<div class="bar2 ${on?"min":""}">${t} <b style="font-size:15px;color:inherit">${eok(v)}</b>${on?" ← 이게 한도":""}<i><s style="width:${w(v)}%"></s></i></div>`;
   mb.innerHTML=`비규제지역 최대 <b>${eok(b0.max)}</b><br>규제지역 최대 ${eok(b1.max)}${S.first?" (생애최초 70%)":""}
    <div style="margin-top:10px;font-size:13px">두 계산 중 <b style="font-size:13px;color:inherit">작은 쪽</b>이 살 수 있는 최대예요(비규제 기준)</div>
-   ${bar("① 연봉으로: 모은 돈 + 대출 "+eok(b0.loanCap),byInc,byInc<=byLtv)}${bar("② 모은 돈으로: 집값의 "+Math.round((1-b0.ltv)*100)+"%를 내 돈으로",byLtv,byLtv<byInc)}
+   ${bar("① 연봉(DSR)으로: 모은 돈 "+eok(b0.cash)+" + 대출 "+eok(b0.loanCap),byInc,byInc<=byLtv)}${bar("② LTV "+Math.round(b0.ltv*100)+"%로: 모은 돈 "+eok(b0.cash)+" + 대출 "+eok(byLtv-b0.cash)+" (집값의 "+Math.round(b0.ltv*100)+"%)",byLtv,byLtv<byInc)}
    <div class="src" style="margin-top:8px">${byLtv<byInc?"지금은 모은 돈이 한도예요. 연봉을 올려도 최대가 그대로이고, 모은 돈을 늘려야 올라가요.":"지금은 연봉이 한도예요. 연봉이 오르면 최대도 올라가요."}<br>DSR 40%(스트레스 금리 7%, 30년) 대출 ${eok(b0.dsr)}${b0.dsr>6?" → 수도권 대출 상한 6억 적용":""} · LTV 비규제 ${Math.round(b0.ltv*100)}%/규제 ${S.first?70:40}%</div>`;
 }
 // 직장 검색: 브이월드 검색 API(장소·도로명 주소), 고른 위치는 이 기기에만 저장
