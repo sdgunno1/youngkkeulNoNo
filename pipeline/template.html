@@ -6,7 +6,7 @@
 <title>영끌노노 내집 찾기</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'><path d='M3 21 L22 4 L41 21' fill='none' stroke='%233b3355' stroke-width='7.5' stroke-linecap='round' stroke-linejoin='round'/><path d='M7 19 L22 7.5 L37 19 V35 a5 5 0 0 1 -5 5 H12 a5 5 0 0 1 -5 -5 Z' fill='%23ffd6de' stroke='%233b3355' stroke-width='1.8' stroke-linejoin='round'/><path d='M3 21 L22 4 L41 21' fill='none' stroke='%23ff7b93' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/><circle cx='16' cy='26' r='2.3' fill='%233b3355'/><circle cx='28' cy='26' r='2.3' fill='%233b3355'/><circle cx='16.8' cy='25.2' r='.8' fill='%23fff'/><circle cx='28.8' cy='25.2' r='.8' fill='%23fff'/><ellipse cx='12' cy='31' rx='2.6' ry='1.6' fill='%23ff7b93' opacity='.6'/><ellipse cx='32' cy='31' rx='2.6' ry='1.6' fill='%23ff7b93' opacity='.6'/><path d='M19.5 30.5 Q22 33.5 24.5 30.5' fill='none' stroke='%233b3355' stroke-width='1.8' stroke-linecap='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -134,69 +134,70 @@ details summary{font-size:13.5px;padding:6px 0}
 
 /* ── 테마: 귀여운 만화풍(얇은 외곽선 + 살짝 그림자 + 파스텔) ── */
 :root{--ink:#3b3355;--brand:#6c7cff;--in:#20c997;--near:#fcc419;--paper:#fffaf3;--pop:#ff6b87;--sun:#ffe066;--bw:1.5px;--sh:0 2px 0 #3b335533}
-html,body{font-family:"Jua","Noto Sans KR","Malgun Gothic",sans-serif;color:var(--ink)}
+html,body{font-family:"Noto Sans KR","Malgun Gothic",sans-serif;color:var(--ink)}
+.sh h2,.kv .big,.maxbox b,.db span,.am b,.logo,.pop h5,.sec h4{font-family:"Jua","Noto Sans KR",sans-serif}
 .src,table.tr,.ind,details table,.sh .meta,.wk small,#workres small{font-family:"Noto Sans KR","Malgun Gothic",sans-serif}
 button,input,select{font-family:inherit;color:var(--ink)}
 .logo{display:block;line-height:0}.logo svg{display:block;overflow:visible}
 .logo .mas{transform-origin:22px 40px;animation:bob 2.6s ease-in-out infinite}
 @keyframes bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-2px) rotate(-4deg)}}
 .top{background:linear-gradient(var(--paper) 70%,#fffaf300)}
-.sbox input{background:#fff;border:var(--bw) solid var(--ink);border-radius:20px;box-shadow:var(--sh);font-size:15px}
+.sbox input{background:#fff;border:var(--bw) solid var(--ink);border-radius:20px;box-shadow:var(--sh);font-size:14px}
 .chip,.tabs button,.seg button,.rbar button,.fab button,.ic,.hint,.btn,.sh .act button{border:var(--bw) solid var(--ink)!important;box-shadow:var(--sh)!important;transition:transform .08s}
 .chip:active,.tabs button:active,.seg button:active,.rbar button:active,.fab button:active,.btn:active,.tabbar button:active{transform:translateY(1px) scale(.97)}
-.chip{font-size:14px;padding:5px 14px;color:var(--ink);border-radius:20px;background:#fff}
+.chip{font-size:13px;padding:5px 13px;font-weight:500;color:var(--ink);border-radius:20px;background:#fff}
 .chip.on{background:var(--brand);color:#fff}
 .chip.bud{background:#fff;color:var(--ink);font-weight:400}.chip.bud.on2{background:#d3f9d8}
-.rbar button{border-radius:16px;font-size:14px;font-weight:400}
+.rbar button{border-radius:16px;font-size:13px;font-weight:500}
 .rbar button.open{background:var(--pop);color:#fff}
 .rbar button.act::after{background:var(--pop);border:2px solid #fff;width:10px;height:10px;top:-3px;right:-3px}
 .fab button{border-radius:18px}
 .pop{border:var(--bw) solid var(--ink);border-radius:22px;box-shadow:0 4px 14px #3b335522;background:var(--paper)}
-.pop h5{font-weight:400;font-size:16px}.pop h5 em{color:var(--pop)}
-.seg button{font-size:13.5px;padding:4px 13px;border-radius:18px}
-.seg button.on{background:var(--sun);font-weight:400}
-.opt{font-size:15px}.opt.on{color:var(--pop);font-weight:400}.opt:hover{background:#fff3bf}
+.pop h5{font-weight:400;font-size:15px}.pop h5 em{color:var(--pop)}
+.seg button{font-size:12.5px;padding:4px 12px;border-radius:18px}
+.seg button.on{background:var(--sun);font-weight:700}
+.opt{font-size:13.5px}.opt.on{color:var(--pop);font-weight:700}.opt:hover{background:#fff3bf}
 .dual .tr{height:6px;border:var(--bw) solid var(--ink);background:#fff;top:10px;border-radius:4px}.dual .tr i{background:var(--pop)}
 .dual input::-webkit-slider-thumb{border:var(--bw) solid var(--ink);background:var(--sun);width:22px;height:22px}
-.hint{font-size:12.5px!important;padding:3px 12px;border-radius:16px}
+.hint{font-size:11.5px!important;padding:3px 12px;border-radius:16px}
 /* 지도 표식 */
-.db{border:var(--bw) solid var(--ink);border-radius:16px;box-shadow:var(--sh);padding:2px 9px 3px;font-size:11px;background:#fff}
-.db b{font-weight:400;color:#7a7391}.db span{font-weight:400;font-size:15px;color:var(--ink)}
+.db{border:var(--bw) solid var(--ink);border-radius:16px;box-shadow:var(--sh);padding:1px 8px 2px;font-size:10px;background:#fff}
+.db b{font-weight:400;color:#7a7391}.db span{font-weight:400;font-size:13px;color:var(--ink)}
 .db.in{background:#c3fae8;border-color:var(--ink)}.db.in span{color:#087f5b}.db.near{background:#fff3bf;border-color:var(--ink)}.db.near span{color:#a35f00}
-.am{border:var(--bw) solid var(--ink);border-radius:12px;box-shadow:var(--sh);color:#5f5878;padding:1px 7px 2px;font-size:11.5px;margin-top:-6px;background:#fff}
-.am b{font-weight:400;font-size:13.5px;color:var(--ink)}.am small{font-size:9.5px}
+.am{border:var(--bw) solid var(--ink);border-radius:12px;box-shadow:var(--sh);color:#5f5878;padding:1px 6px 2px;font-size:10.5px;margin-top:-6px;background:#fff}
+.am b{font-weight:400;font-size:12px;color:var(--ink)}.am small{font-size:9px}
 .am:after{content:"";position:absolute;left:50%;bottom:-5px;width:7px;height:7px;background:inherit;border-right:var(--bw) solid var(--ink);border-bottom:var(--bw) solid var(--ink);transform:translateX(-50%) rotate(45deg)}
 .am.in{background:#96f2d7;border-color:var(--ink)}.am.near{background:var(--sun);border-color:var(--ink)}
 .am.sel{background:var(--pop);color:#fff;animation:pick .5s ease-out}.am.sel b{color:#fff}.am.ap{border-style:dashed;opacity:.9}
 @keyframes pick{0%{transform:translate(-50%,-100%) scale(1)}50%{transform:translate(-50%,-112%) scale(1.25)}100%{transform:translate(-50%,-100%) scale(1.15)}}
-.dev{border:var(--bw) solid var(--ink);box-shadow:var(--sh);font-weight:400;font-size:12px;border-radius:12px}
-.wpin{background:var(--pop);border:var(--bw) solid var(--ink);box-shadow:var(--sh);font-weight:400;font-size:13px;border-radius:12px}
+.dev{border:var(--bw) solid var(--ink);box-shadow:var(--sh);font-weight:500;font-size:11px;border-radius:12px}
+.wpin{background:var(--pop);border:var(--bw) solid var(--ink);box-shadow:var(--sh);font-weight:700;font-size:11.5px;border-radius:12px}
 /* 패널 */
 #sheet{background:var(--paper);border-top:var(--bw) solid var(--ink);border-radius:26px 26px 0 0}
-.sh h2{font-weight:400;font-size:23px}
+.sh h2{font-weight:400;font-size:20px}
 .sh .act button{background:#fff;width:34px;height:34px}
-.sec{border-top:2px dashed #eee3cf}.sec h4{font-weight:400;font-size:16px}
-.kv .big{font-weight:400;font-size:32px}
-.tabs button{font-size:13px;background:#fff;border-radius:16px}.tabs button.on{background:var(--brand);color:#fff}
+.sec{border-top:2px dashed #eee3cf}.sec h4{font-weight:400;font-size:15px}
+.kv .big{font-weight:400;font-size:26px}
+.tabs button{font-size:12px;background:#fff;border-radius:16px}.tabs button.on{background:var(--brand);color:#fff}
 .fit{border:var(--bw) solid var(--ink);border-radius:18px;box-shadow:var(--sh)}.fit.in{background:#c3fae8}.fit.near{background:#fff3bf}.fit.out{background:#ffe3e8}.fit.na{background:#fff}
-.ic{background:#fff;font-size:13px;border-radius:16px}
-.btn{border-radius:18px;font-weight:400;font-size:16px;padding:11px}.btn.o{background:#fff}
-.maxbox{background:#fff;border:var(--bw) solid var(--ink);box-shadow:var(--sh);border-radius:20px}.maxbox b{font-weight:400;font-size:28px;color:#087f5b}
+.ic{background:#fff;font-size:12px;border-radius:16px}
+.btn{border-radius:16px;font-weight:700;font-size:14px;padding:10px}.btn.o{background:#fff}
+.maxbox{background:#fff;border:var(--bw) solid var(--ink);box-shadow:var(--sh);border-radius:20px}.maxbox b{font-weight:400;font-size:22px;color:#087f5b}
 .form input[type=number],#workq{border:var(--bw) solid var(--ink)!important;border-radius:12px}
 .bar2{margin:8px 0 2px;font-size:13px}.bar2 i{display:block;height:12px;border-radius:7px;border:var(--bw) solid var(--ink);background:#fff;overflow:hidden;margin-top:3px}
 .bar2 i s{display:block;height:100%;background:#96f2d7}.bar2.min i s{background:var(--sun)}
-.form label.tgl,.tgl{display:flex;padding:10px 14px;justify-content:space-between;align-items:center;background:#fff;border:var(--bw) solid var(--ink);border-radius:18px;padding:10px 14px;box-shadow:var(--sh);margin-bottom:6px;font-size:15px}
+.form label.tgl,.tgl{display:flex;padding:10px 14px;justify-content:space-between;align-items:center;background:#fff;border:var(--bw) solid var(--ink);border-radius:18px;padding:10px 14px;box-shadow:var(--sh);margin-bottom:6px;font-size:14px}
 .tabbar{background:var(--paper);border-top:var(--bw) solid var(--ink)}.tabbar button{background:none;color:#9a93b0}.tabbar button.on{color:var(--ink)}
 @media (min-width:821px){
  .top{background:var(--paper);border-bottom:var(--bw) solid var(--ink);box-shadow:none}
  #sheet{border-top:0;border-left:var(--bw) solid var(--ink);border-radius:0;box-shadow:none;top:64px}
  .tabbar{background:none;border:0}
- .tabbar button{border:var(--bw) solid var(--ink);box-shadow:var(--sh);background:#fff;color:var(--ink);font-size:14px;border-radius:16px}
+ .tabbar button{border:var(--bw) solid var(--ink);box-shadow:var(--sh);background:#fff;color:var(--ink);font-size:13px;font-weight:500;border-radius:16px}
  .tabbar button.on{background:var(--sun)}
 }
 .db.g1{background:#ffc9d4}.db.g2{background:#ffd8a8}.db.g3{background:#fff3bf}.db.g4{background:#d3f9d8}.db.g5{background:#d0ebff}
 .tag.g1{background:#ffc9d4;color:#3b3355}.tag.g2{background:#ffd8a8;color:#3b3355}.tag.g3{background:#fff3bf;color:#3b3355}.tag.g4{background:#d3f9d8;color:#3b3355}.tag.g5{background:#d0ebff;color:#3b3355}
-.tag[class*=" g"]{font-family:"Jua",sans-serif;font-size:12px;border:1px solid #3b335555;margin:0 2px 0 0}
+.tag[class*=" g"]{font-weight:700;font-size:11px;border:1px solid #3b335555;margin:0 2px 0 0}
 </style>
 </head>
 <body>
@@ -217,7 +218,7 @@ button,input,select{font-family:inherit;color:var(--ink)}
     <div class="chips">
       <button class="chip bud" id="cBud">내 예산 -</button>
       <button class="chip on" id="cSize">84㎡형</button>
-      <button class="chip" id="cGrade" onclick="setGrade()">가격 구간</button>
+      <button class="chip" id="cGrade" onclick="setGrade()">급지</button>
     </div>
   </div>
   <div class="hint" id="hint"></div>
@@ -280,7 +281,7 @@ const med=a=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),m=s.le
 function grade(){const v=LEAF.filter(l=>l.med["84"]!=null).sort((a,b)=>b.med["84"]-a.med["84"]),n=v.length;
   LEAF.forEach(l=>{l.g=0;l.gp=0;});v.forEach((l,i)=>{l.g=Math.floor(i*5/n)+1;l.gp=Math.max(1,Math.round((i+1)/n*100));});GN=n;}
 let GN=0;
-const gTxt=l=>l.g?`<span class="tag g${l.g}" title="84㎡형 실거래 중위가 순위 ${GN}곳 중 상위 ${l.gp}%">가격 ${l.g}구간</span>`:"";
+const gTxt=l=>l.g?`<span class="tag g${l.g}" title="영끌노노 급지: 국토부 실거래 84㎡형 중위가 순위 ${GN}곳 중 상위 ${l.gp}% (공식 등급 아님)">${l.g}급지</span>`:"";
 function setGrade(){S.layer=S.layer==="grade"?"price":"grade";$("#cGrade").classList.toggle("on",S.layer==="grade");if(map.getZoom()>=AZ)map.setZoom(11);else redraw();}
 function initCore(c){
   META=c.meta;LEAF=c.LEAF;D=c.D;JOBS=c.JOBS;TRANSIT=c.TRANSIT;RAIL=c.RAIL;TOWN=c.TOWN;JOB_YM=META.jobYm;
@@ -361,14 +362,14 @@ function openJob(i){const j=JOBS[i],l=LEAF[j[3]];
 function nearJobs(a){return JOBS.map((j,i)=>({i,j,d:km(a,{lat:j[5],lng:j[6]})})).filter(x=>x.d<=10).sort((x,y)=>y.j[1]-x.j[1]).slice(0,5);}
 function setSub(on){S.sub=on;on?(gSub.addTo(map),gStn.addTo(map)):(map.removeLayer(gSub),map.removeLayer(gStn));drawStn();}
 const AZ=13;
-const LAYERS={price:["시세","실거래 중위가"],grade:["가격 구간","84㎡형 실거래 중위가 순 5단계(1구간이 가장 비쌈)"],job:["일자리","일자리 자족도",0],edu:["학군","천 명당 학원",1],green:["녹지","녹지 비율",2],life:["생활시설","10만 명당 문화시설",3],inc:["주민소득","주민 평균 급여",4]};
+const LAYERS={price:["시세","실거래 중위가"],grade:["급지","84㎡형 실거래 중위가 순 5단계(1급지가 가장 비쌈)"],job:["일자리","일자리 자족도",0],edu:["학군","천 명당 학원",1],green:["녹지","녹지 비율",2],life:["생활시설","10만 명당 문화시설",3],inc:["주민소득","주민 평균 급여",4]};
 
 function drawD(){
   gD.clearLayers();
   LEAF.forEach(l=>{
     let cls,val;
     if(S.layer==="price"){const m=l.med[sk()];val=m==null?"거래 적음":eokM(m);cls=fitCls(m,l);if(S.fit&&cls!=="in")cls+=" na";}
-    else if(S.layer==="grade"){val=l.g?l.g+"구간":"거래 적음";cls=l.g?"g"+l.g:"na";}
+    else if(S.layer==="grade"){val=l.g?l.g+"급지":"거래 적음";cls=l.g?"g"+l.g:"na";}
     else{const c=l.r&&l.r.main[LAYERS[S.layer][2]];val=c?c.v:"-";cls=c?"t"+c.t:"na";}
     const ic=L.divIcon({className:"",html:`<div class="db ${cls}"><b>${l.n}</b><span>${val}</span></div>`,iconSize:null});
     L.marker([l.lat,l.lng],{icon:ic,zIndexOffset:l.napt}).on("click",()=>openLeaf(l)).addTo(gD);
@@ -571,7 +572,7 @@ function renderBud(){
   const b0=budget(false),b1=budget(true),cb=$("#cBud");cb.textContent=S.bon?`내 예산 ${eok(b0.max)}`:"내 예산 끔";cb.classList.toggle("on2",S.bon);
   const mb=$("#mbox");if(!mb)return;
   const byInc=b0.cash+b0.loanCap,byLtv=b0.cash/(1-b0.ltv),top=Math.max(byInc,byLtv,0.01),w=v=>Math.min(100,v/top*100).toFixed(0);
-  const bar=(t,v,on)=>`<div class="bar2 ${on?"min":""}">${t} <b style="font-size:15px;color:inherit">${eok(v)}</b>${on?" ← 이게 한도":""}<i><s style="width:${w(v)}%"></s></i></div>`;
+  const bar=(t,v,on)=>`<div class="bar2 ${on?"min":""}">${t} <b style="font-size:14px;color:inherit">${eok(v)}</b>${on?" ← 이게 한도":""}<i><s style="width:${w(v)}%"></s></i></div>`;
   mb.innerHTML=`비규제지역 최대 <b>${eok(b0.max)}</b><br>규제지역 최대 ${eok(b1.max)}${S.first?" (생애최초 70%)":""}
    <div style="margin-top:10px;font-size:13px">두 계산 중 <b style="font-size:13px;color:inherit">작은 쪽</b>이 살 수 있는 최대예요(비규제 기준)</div>
    ${bar("① 연봉(DSR)으로: 모은 돈 "+eok(b0.cash)+" + 대출 "+eok(b0.loanCap),byInc,byInc<=byLtv)}${bar("② LTV "+Math.round(b0.ltv*100)+"%로: 모은 돈 "+eok(b0.cash)+" + 대출 "+eok(byLtv-b0.cash)+" (집값의 "+Math.round(b0.ltv*100)+"%)",byLtv,byLtv<byInc)}
