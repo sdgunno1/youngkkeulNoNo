@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<title>영끌노노 내집 찾기 (목업)</title>
+<title>영끌노노 내집 찾기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -128,6 +130,63 @@ details summary{font-size:13.5px;padding:6px 0}
 .sch i{font-style:normal;width:17px;height:17px;border-radius:5px;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:10.5px;text-shadow:none}
 .sch.e i{background:#16a34a}.sch.m i{background:#2563eb}.sch.h i{background:#9333ea}
 @media (min-width:821px){.rbar,.pop{top:76px}#sheet.peek~.rbar,#sheet.full~.rbar{right:430px}#sheet.peek~.pop,#sheet.full~.pop{right:488px}}
+
+/* ── 테마: 만화·게임풍(굵은 외곽선 + 딱딱한 그림자 + 밝은 색) ── */
+:root{--ink:#1f2340;--brand:#4c6ef5;--in:#12b886;--near:#fab005;--paper:#fffaf0;--pop:#ff6b6b;--sun:#ffd43b}
+html,body{font-family:"Jua","Noto Sans KR","Malgun Gothic",sans-serif;color:var(--ink)}
+.src,table.tr,.ind,details table,.maxbox .src{font-family:"Noto Sans KR","Malgun Gothic",sans-serif}
+button,input,select{font-family:inherit}
+.logo{display:block;line-height:0}.logo svg{display:block;overflow:visible}
+.top{background:linear-gradient(var(--paper) 70%,#fffaf000)}
+.sbox input{background:#fff;border:2.5px solid var(--ink);border-radius:14px;box-shadow:0 3px 0 var(--ink);font-size:15px}
+.chip,.tabs button,.seg button,.rbar button,.fab button,.ic,.hint,.btn,.sh .act button{border:2.5px solid var(--ink)!important;box-shadow:0 3px 0 var(--ink)!important;transition:transform .06s,box-shadow .06s}
+.chip:active,.tabs button:active,.seg button:active,.rbar button:active,.fab button:active,.btn:active,.tabbar button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)!important}
+.chip{font-size:14px;padding:5px 13px;color:var(--ink);border-radius:20px}
+.chip.on{background:var(--brand);color:#fff}
+.chip.bud{background:#fff3bf;color:var(--ink)}
+.rbar button{border-radius:12px;font-size:14px;color:var(--ink);font-weight:400}
+.rbar button.open{background:var(--pop);color:#fff}
+.rbar button.act::after{background:var(--sun);border:2px solid var(--ink);width:10px;height:10px;top:-4px;right:-4px}
+.fab button{border-radius:14px;color:var(--ink)}
+.pop{border:3px solid var(--ink);border-radius:18px;box-shadow:0 5px 0 var(--ink);background:var(--paper)}
+.pop h5{font-weight:400;font-size:16px}.pop h5 em{color:var(--pop)}
+.seg button{border-width:2px!important;box-shadow:0 2px 0 var(--ink)!important;font-size:13.5px;padding:4px 12px}
+.seg button.on{background:var(--sun);color:var(--ink);font-weight:400}
+.opt{font-size:15px}.opt.on{color:var(--pop);font-weight:400}.opt:hover{background:#fff3bf}
+.dual .tr{height:6px;border:2px solid var(--ink);background:#fff;top:10px}.dual .tr i{background:var(--pop)}
+.dual input::-webkit-slider-thumb{border:2.5px solid var(--ink);background:var(--sun);box-shadow:0 2px 0 var(--ink);width:22px;height:22px}
+.hint{border-width:2px!important;box-shadow:0 2px 0 var(--ink)!important;font-size:12.5px!important;padding:3px 12px}
+/* 지도 표식 */
+.db{border:2.5px solid var(--ink);border-radius:13px;box-shadow:0 3px 0 var(--ink);padding:1px 8px 2px;font-size:11px}
+.db b{font-weight:400}.db span{font-weight:400;font-size:15px;color:var(--ink)}
+.db.in{background:#c3fae8;border-color:var(--ink)}.db.in span{color:#087f5b}.db.near{background:#fff3bf;border-color:var(--ink)}.db.near span{color:#a35f00}
+.am{border:2px solid var(--ink);border-radius:10px;box-shadow:0 2px 0 var(--ink);color:#495057;padding:1px 6px 2px;font-size:11.5px;margin-top:-6px}
+.am b{font-weight:400;font-size:13.5px}.am small{font-size:9.5px}
+.am:after{content:"";position:absolute;left:50%;bottom:-6px;width:8px;height:8px;background:inherit;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:translateX(-50%) rotate(45deg)}
+.am.in{background:#63e6be;color:var(--ink);border-color:var(--ink)}.am.near{background:var(--sun);color:var(--ink);border-color:var(--ink)}
+.am.sel{background:var(--pop);color:#fff}.am.ap{border-style:dashed;opacity:.9}
+.dev{border:2px solid var(--ink);box-shadow:0 2px 0 var(--ink);font-weight:400;font-size:12px}
+.wpin{background:var(--pop);border:2px solid var(--ink);box-shadow:0 2px 0 var(--ink);font-weight:400;font-size:13px}
+/* 패널 */
+#sheet{background:var(--paper);border-top:3px solid var(--ink);border-radius:22px 22px 0 0}
+.sh h2{font-weight:400;font-size:23px}.sh .meta{font-family:"Noto Sans KR",sans-serif}
+.sh .act button{background:#fff;width:34px;height:34px;box-shadow:0 2px 0 var(--ink)!important;border-width:2px!important}
+.sec{border-top:3px dashed #e9dfc7}.sec h4{font-weight:400;font-size:16px}
+.kv .big{font-weight:400;font-size:32px}
+.tabs button{border-width:2px!important;box-shadow:0 2px 0 var(--ink)!important;font-size:13px;background:#fff}.tabs button.on{background:var(--brand);color:#fff}
+.fit{border:2.5px solid var(--ink);border-radius:14px;box-shadow:0 3px 0 var(--ink)}.fit.in{background:#c3fae8}.fit.near{background:#fff3bf}.fit.out{background:#ffe3e3}.fit.na{background:#fff}
+.ic{background:#fff;border-width:2px!important;box-shadow:0 2px 0 var(--ink)!important;font-size:13px}
+.btn{border-radius:14px;font-weight:400;font-size:16px;padding:11px}.btn.o{background:#fff}
+.maxbox{background:#c3fae8;border:2.5px solid var(--ink);box-shadow:0 3px 0 var(--ink);border-radius:16px}.maxbox b{font-weight:400;font-size:28px;color:#087f5b}
+.form input[type=number],#workq{border:2px solid var(--ink)!important;border-radius:10px}
+.tabbar{background:var(--paper);border-top:3px solid var(--ink)}.tabbar button{background:none;color:#868e96}.tabbar button.on{color:var(--ink)}
+@media (min-width:821px){
+ .top{background:var(--paper);border-bottom:3px solid var(--ink);box-shadow:none}
+ #sheet{border-top:0;border-left:3px solid var(--ink);border-radius:0;box-shadow:none;top:64px}
+ .tabbar{background:none;border:0}
+ .tabbar button{border:2.5px solid var(--ink);box-shadow:0 3px 0 var(--ink);background:#fff;color:var(--ink);font-size:14px}
+ .tabbar button.on{background:var(--sun);color:var(--ink)}
+}
 </style>
 </head>
 <body>
@@ -135,7 +194,11 @@ details summary{font-size:13.5px;padding:6px 0}
 <div id="app">
   <div id="map"></div>
   <div class="top">
-    <div class="srow"><span class="logo">영끌노노</span>
+    <div class="srow"><a class="logo" href="./" aria-label="영끌노노"><svg viewBox="0 0 150 50" height="46"><defs><filter id="lgS"><feDropShadow dx="0" dy="2.5" stdDeviation="0" flood-color="#1f2340"/></filter></defs>
+<g filter="url(#lgS)"><path d="M8 21 L37 5 L66 21" fill="none" stroke="#1f2340" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 21 L37 5 L66 21" fill="none" stroke="#ff6b6b" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+<g font-family="'Jua',sans-serif" font-size="31" font-weight="700" stroke="#1f2340" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke">
+<text x="5" y="41" fill="#ffd43b" transform="rotate(-8 18 33)">영</text><text x="35" y="39" fill="#ff8787" transform="rotate(5 47 31)">끌</text>
+<text x="68" y="41" fill="#74c0fc" transform="rotate(-6 80 33)">노</text><text x="98" y="38" fill="#63e6be" transform="rotate(9 110 30)">노</text></g></g></svg></a>
       <div class="sbox"><input id="q" placeholder="단지·동·구 검색" autocomplete="off"><div id="sres"></div></div></div>
     <div class="chips">
       <button class="chip bud" id="cBud">내 예산 -</button>
