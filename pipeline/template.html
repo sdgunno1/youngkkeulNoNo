@@ -104,15 +104,15 @@ details summary{font-size:13.5px;padding:6px 0}
  .grab{display:none}
  .leaflet-bottom{bottom:0}
 }
-.rbar{position:absolute;right:10px;top:122px;z-index:700;display:flex;flex-direction:column;gap:6px}
-.rbar button{width:50px;background:#fff;border:0;border-radius:10px;box-shadow:0 1px 5px #0003;padding:6px 0 5px;font-size:11.5px;color:#374151;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;position:relative}
-.rbar b{font-size:17px;line-height:1.1}.rbar button.open{background:#1f2937;color:#fff}
+.rbar{position:absolute;right:10px;top:122px;z-index:700;display:flex;flex-direction:column;gap:5px}
+.rbar button{width:46px;height:42px;background:#fff;border:0;border-radius:8px;box-shadow:0 1px 4px #0003;font-size:13px;font-weight:600;color:#374151;cursor:pointer;position:relative}
+.rbar b{font-size:17px;line-height:1.1}.rbar button.open{background:#4b5bd6;color:#fff}
 .rbar button.act::after{content:"";position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--brand)}
 .pop{position:absolute;right:68px;top:122px;z-index:701;background:#fff;border-radius:14px;box-shadow:0 6px 24px #0003;padding:6px 14px 10px;width:290px;max-height:calc(100% - 200px);overflow:auto;display:none}
 .pop.show{display:block}.pop.menu{width:190px;padding:6px 6px}
-.pop h5{margin:12px 0 7px;font-size:13px;display:flex;justify-content:space-between}.pop h5 em{font-style:normal;color:var(--brand)}
+.pop h5{margin:16px 0 8px;font-size:14px;font-weight:700;display:flex;justify-content:space-between}.pop h5 em{font-style:normal;color:var(--brand)}
 .seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{border:1px solid #d6dae1;background:#fff;border-radius:16px;padding:5px 11px;font-size:12.5px;cursor:pointer}
-.seg button.on{border-color:#1f2937;background:#1f2937;color:#fff}
+.seg button.on{border-color:#1f2937;background:#fff;color:#111;font-weight:700;border-width:1.5px}
 .opt{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;font-size:13.5px;cursor:pointer;border-radius:8px}
 .opt:hover{background:#f3f4f6}.opt.on{color:var(--brand);font-weight:700}.opt.on::after{content:"✓"}.opt.dis{color:#9ca3af;cursor:default}
 .dual{position:relative;height:26px}.dual input{position:absolute;left:0;right:0;top:4px;width:100%;pointer-events:none;-webkit-appearance:none;appearance:none;background:none}
@@ -145,10 +145,10 @@ details summary{font-size:13.5px;padding:6px 0}
   </div>
   <div id="sheet"><div class="grab" id="grab"></div><div id="sbody"></div></div>
   <div class="rbar" id="rbar">
-    <button data-p="filter"><b>🎚️</b>필터</button>
-    <button data-p="near"><b>📍</b>주변</button>
-    <button data-p="policy"><b>📜</b>정책</button>
-    <button data-p="hide"><b>🙈</b>숨김</button>
+    <button data-p="filter">필터</button>
+    <button data-p="near">주변</button>
+    <button data-p="policy">정책</button>
+    <button data-p="hide">숨김</button>
   </div>
   <div class="pop" id="pop"></div>
   <div class="tabbar">
@@ -345,17 +345,17 @@ function fFit(v){S.fit=v==="1";redraw();openPop("filter");}
 function fReset(){S.size="84";S.age="0";S.nmin=0;S.fit=false;S.pmin=0;S.pmax=40;$("#cSize").textContent="84㎡형";redraw();openPop("filter");}
 const prTxt=()=>S.pmin===0&&S.pmax>=40?"전체":`${S.pmin}억~${S.pmax>=40?"":S.pmax+"억"}`;
 function openPop(k){POP=k;pop.className="pop show"+(k==="filter"?"":" menu");let h="";const n=S.near,p=S.pol,hd=S.hide;
-  if(k==="filter")h=`<h5>🏠 면적</h5>${seg(SIZES,S.size,"fSize")}
-   <h5>💵 최근 실거래가 <em id="prT">${prTxt()}</em></h5>
+  if(k==="filter")h=`<h5>면적</h5>${seg(SIZES,S.size,"fSize")}
+   <h5>최근 실거래가 <em id="prT">${prTxt()}</em></h5>
    <div class="dual"><div class="tr"><i id="prB"></i></div><input type="range" id="pr0" min="0" max="40" step="0.5" value="${S.pmin}"><input type="range" id="pr1" min="0" max="40" step="0.5" value="${S.pmax}"></div>
    <div class="seg" style="justify-content:space-between;font-size:11px;color:#9ca3af"><span>0</span><span>10억</span><span>20억</span><span>30억</span><span>최대</span></div>
-   <h5>🏗️ 입주</h5>${seg(AGES,S.age,"fAge")}
-   <h5 title="세대수 공식 자료 연결 전이라 1년 거래 건수로 대신해요">📈 1년 거래</h5>${seg([["0","전체"],["5","5건+"],["20","20건+"],["50","50건+"]],String(S.nmin),"fN")}
-   <h5>💰 내 예산</h5>${seg([["0","전체"],["1","예산 안만"]],S.fit?"1":"0","fFit")}
+   <h5>입주</h5>${seg(AGES,S.age,"fAge")}
+   <h5 title="세대수 공식 자료 연결 전이라 1년 거래 건수로 대신해요">1년 거래</h5>${seg([["0","전체"],["5","5건+"],["20","20건+"],["50","50건+"]],String(S.nmin),"fN")}
+   <h5>내 예산</h5>${seg([["0","전체"],["1","예산 안만"]],S.fit?"1":"0","fFit")}
    <div class="pfoot"><button onclick="fReset()">↺ 초기화</button><button onclick="closePop()">닫기</button></div>`;
-  if(k==="near")h=opt(S.sub,"🚇 지하철","tg('sub')")+opt(S.job,"🏢 큰 회사","tg('job')")+opt(n.e,"🎒 초등학교 · 통학구역","tn('e')",`한국교육시설안전원 ${SCH_DT}`)+opt(n.m,"🏫 중학교","tn('m')")+opt(n.h,"🎓 고등학교","tn('h')");
-  if(k==="policy")h=opt(p.reg,"🔒 규제지역","tp('reg')","투기과열지구·조정대상지역, __REGASOF__ 국토부 발표 기준")+opt(S.dev,"🏗️ 개발호재","setDev(!S.dev);openPop('policy')")+`<div class="opt dis">🧾 토지거래허가 <small>준비 중</small></div><div class="opt dis">🔨 정비구역 <small>준비 중</small></div>`;
-  if(k==="hide")h=opt(hd.out,"💸 예산 초과","th('out')")+opt(hd.old,"🏚️ 30년 넘은 단지","th('old')")+opt(hd.few,"📉 거래 3건 미만","th('few')")+opt(hd.ap,"📍≈ 위치 근사 단지","th('ap')")+opt(hd.all,"🫥 단지 가격 모두","th('all')");
+  if(k==="near")h=opt(S.sub,"지하철","tg('sub')")+opt(S.job,"큰 회사","tg('job')")+opt(n.e,"초등학교 · 통학구역","tn('e')",`한국교육시설안전원 ${SCH_DT}`)+opt(n.m,"중학교","tn('m')")+opt(n.h,"고등학교","tn('h')");
+  if(k==="policy")h=opt(p.reg,"규제지역","tp('reg')","투기과열지구·조정대상지역, __REGASOF__ 국토부 발표 기준")+opt(S.dev,"개발호재","setDev(!S.dev);openPop('policy')")+`<div class="opt dis">토지거래허가 <small>준비 중</small></div><div class="opt dis">정비구역 <small>준비 중</small></div>`;
+  if(k==="hide")h=opt(hd.out,"예산 초과","th('out')")+opt(hd.old,"30년 넘은 단지","th('old')")+opt(hd.few,"거래 3건 미만","th('few')")+opt(hd.ap,"위치 근사 단지","th('ap')")+opt(hd.all,"단지 가격 모두","th('all')");
   pop.innerHTML=h;$$("#rbar button").forEach(b=>b.classList.toggle("open",b.dataset.p===k));
   if(k==="filter"){const r0=$("#pr0"),r1=$("#pr1"),bar=()=>{$("#prB").style.left=S.pmin/40*100+"%";$("#prB").style.right=(100-S.pmax/40*100)+"%";$("#prT").textContent=prTxt();};
     const on=e=>{let a=+r0.value,b=+r1.value;if(a>b){if(e.target===r0)a=b;else b=a;r0.value=a;r1.value=b;}S.pmin=a;S.pmax=b;bar();};
