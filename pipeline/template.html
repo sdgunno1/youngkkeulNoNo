@@ -194,6 +194,9 @@ button,input,select{font-family:inherit;color:var(--ink)}
  .tabbar button{border:var(--bw) solid var(--ink);box-shadow:var(--sh);background:#fff;color:var(--ink);font-size:14px;border-radius:16px}
  .tabbar button.on{background:var(--sun)}
 }
+.db.g1{background:#ffc9d4}.db.g2{background:#ffd8a8}.db.g3{background:#fff3bf}.db.g4{background:#d3f9d8}.db.g5{background:#d0ebff}
+.tag.g1{background:#ffc9d4;color:#3b3355}.tag.g2{background:#ffd8a8;color:#3b3355}.tag.g3{background:#fff3bf;color:#3b3355}.tag.g4{background:#d3f9d8;color:#3b3355}.tag.g5{background:#d0ebff;color:#3b3355}
+.tag[class*=" g"]{font-family:"Jua",sans-serif;font-size:12px;border:1px solid #3b335555;margin:0 2px 0 0}
 </style>
 </head>
 <body>
@@ -214,6 +217,7 @@ button,input,select{font-family:inherit;color:var(--ink)}
     <div class="chips">
       <button class="chip bud" id="cBud">내 예산 -</button>
       <button class="chip on" id="cSize">84㎡형</button>
+      <button class="chip" id="cGrade" onclick="setGrade()">가격 구간</button>
     </div>
   </div>
   <div class="hint" id="hint"></div>
@@ -273,6 +277,11 @@ const dstr=d=>{const t=new Date(T0.getTime()+d*864e5);return `${t.getFullYear()}
 const med=a=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
 
 // ── 데이터 정리 ──
+function grade(){const v=LEAF.filter(l=>l.med["84"]!=null).sort((a,b)=>b.med["84"]-a.med["84"]),n=v.length;
+  LEAF.forEach(l=>{l.g=0;l.gp=0;});v.forEach((l,i)=>{l.g=Math.floor(i*5/n)+1;l.gp=Math.max(1,Math.round((i+1)/n*100));});GN=n;}
+let GN=0;
+const gTxt=l=>l.g?`<span class="tag g${l.g}" title="84㎡형 실거래 중위가 순위 ${GN}곳 중 상위 ${l.gp}%">가격 ${l.g}구간</span>`:"";
+function setGrade(){S.layer=S.layer==="grade"?"price":"grade";$("#cGrade").classList.toggle("on",S.layer==="grade");if(map.getZoom()>=AZ)map.setZoom(11);else redraw();}
 function initCore(c){
   META=c.meta;LEAF=c.LEAF;D=c.D;JOBS=c.JOBS;TRANSIT=c.TRANSIT;RAIL=c.RAIL;TOWN=c.TOWN;JOB_YM=META.jobYm;
   T0=new Date(META.t0+"T00:00:00");YEAR=+META.end.slice(0,4);
@@ -352,13 +361,14 @@ function openJob(i){const j=JOBS[i],l=LEAF[j[3]];
 function nearJobs(a){return JOBS.map((j,i)=>({i,j,d:km(a,{lat:j[5],lng:j[6]})})).filter(x=>x.d<=10).sort((x,y)=>y.j[1]-x.j[1]).slice(0,5);}
 function setSub(on){S.sub=on;on?(gSub.addTo(map),gStn.addTo(map)):(map.removeLayer(gSub),map.removeLayer(gStn));drawStn();}
 const AZ=13;
-const LAYERS={price:["시세","실거래 중위가"],job:["일자리","일자리 자족도",0],edu:["학군","천 명당 학원",1],green:["녹지","녹지 비율",2],life:["생활시설","10만 명당 문화시설",3],inc:["주민소득","주민 평균 급여",4]};
+const LAYERS={price:["시세","실거래 중위가"],grade:["가격 구간","84㎡형 실거래 중위가 순 5단계(1구간이 가장 비쌈)"],job:["일자리","일자리 자족도",0],edu:["학군","천 명당 학원",1],green:["녹지","녹지 비율",2],life:["생활시설","10만 명당 문화시설",3],inc:["주민소득","주민 평균 급여",4]};
 
 function drawD(){
   gD.clearLayers();
   LEAF.forEach(l=>{
     let cls,val;
     if(S.layer==="price"){const m=l.med[sk()];val=m==null?"거래 적음":eokM(m);cls=fitCls(m,l);if(S.fit&&cls!=="in")cls+=" na";}
+    else if(S.layer==="grade"){val=l.g?l.g+"구간":"거래 적음";cls=l.g?"g"+l.g:"na";}
     else{const c=l.r&&l.r.main[LAYERS[S.layer][2]];val=c?c.v:"-";cls=c?"t"+c.t:"na";}
     const ic=L.divIcon({className:"",html:`<div class="db ${cls}"><b>${l.n}</b><span>${val}</span></div>`,iconSize:null});
     L.marker([l.lat,l.lng],{icon:ic,zIndexOffset:l.napt}).on("click",()=>openLeaf(l)).addTo(gD);
@@ -455,7 +465,7 @@ const sheet=$("#sheet"),SB=$("#sbody");
 function show(html,size="peek"){SB.innerHTML=html;sheet.className=size;SB.scrollTop=0;}
 function hideSheet(){sheet.className="";S.sel=null;drawA();setTab("map");}
 $("#grab").onclick=()=>{sheet.className=sheet.className==="full"?"peek":"full";};
-const regTxt=l=>l.reg===1?' · <span style="color:#b03a2e">규제지역(가정)</span>':l.reg===2?' · <span style="color:#b37900">일부 규제(확인 필요)</span>':"";
+const regTxt=l=>l.reg===1?' · <span style="color:#b03a2e">규제지역<small style="color:#8a83a0"> (__REGASOF__ 국토부 발표)</small></span>':l.reg===2?' · <span style="color:#b37900">일부 규제(확인 필요)</span>':"";
 const km=(a,b)=>{const r=Math.PI/180,h=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lng-a.lng)*r/2)**2;return 12742*Math.asin(Math.sqrt(h));};
 const workL=()=>S.work;
 const workTxt=l=>{const w=workL();return w?` · 직장까지 직선 ${km(l,w).toFixed(0)}km`:"";};
@@ -476,7 +486,7 @@ function nearDev(l){const l0=l;
 function openLeaf(l){
   S.sel=null;const k=sk(),m=l.med[k],fc=fitCls(m,l),b=budget(l.reg>0);
   const top=l.top||[];
-  show(hdr(`${l.s} ${l.f}`,`단지 ${l.napt}곳 · 1년 거래 ${l.nn.all.toLocaleString()}건${regTxt(l)}${workTxt(l)}`)+
+  show(hdr(`${l.s} ${l.f}`,`${gTxt(l)} 단지 ${l.napt}곳 · 1년 거래 ${l.nn.all.toLocaleString()}건${regTxt(l)}${workTxt(l)}`)+
   `<div class="sec" style="border-top:0"><div class="kv">${[["59","59㎡형"],["84","84㎡형"],["L","대형"]].map(([x,t])=>`<div><div class="sm">${t} 중위</div><div class="big" style="font-size:19px">${eokM(l.med[x])}</div><div class="sm">${l.nn[x]}건</div></div>`).join("")}</div>
    ${S.bon?"":"<!--"}<div class="fit ${fc}" style="margin-top:10px">내 최대 집값 <b>${eok(b.max)}</b>${m==null?"":fc==="in"?" → 중위가 기준 예산 안":" → 중위가가 "+eok(m/10000-b.max)+" 더 높아요"}</div>${S.bon?"":"-->"}</div>
    <div class="sec"><h4>거래 많은 단지</h4><div class="list">${top.map(([gi,nm,umd,p])=>`<div onclick="goApt(${gi},${l.i})"><span>${nm} <small style="color:#888">${umd}</small></span><span>${eokM(p)}</span></div>`).join("")}</div></div>
@@ -509,7 +519,7 @@ function openApt(a,fa,keep){
     jb?`<span class="ic" title="10km 안 가장 큰 사업장" onclick="openJob(${jb.i})">🏢 ${jb.j[0].replace(/\(주\)|주식회사|㈜/g,"").trim().slice(0,10)} ${dist(jb.d)}</span>`:"",
     dv?`<span class="ic" title="가까운 개발호재">${dv.ic} ${dv.n.slice(0,10)} ${dist(dv.d)}</span>`:""].join("");
   const gap=last?last.p/10000-b.max:0;
-  show(hdr(a.name,`${l.f} ${a.umd} · ${a.age?a.age+"년차":""}${l.reg>0?' · <span title="투기과열지구·조정대상지역 (__REGASOF__ 국토부 발표 기준)">🔒</span>':""}${a.q>1?' · <span title="지도 위치는 근사">📍≈</span>':""}`,`<button onclick="toggleFav(${a.i})">${S.fav.has(a.key)?"★":"☆"}</button>`)+
+  show(hdr(a.name,`${gTxt(l)} ${l.f} ${a.umd} · ${a.age?a.age+"년차":""}${l.reg>0?' · <span title="투기과열지구·조정대상지역 (__REGASOF__ 국토부 발표 기준)">🔒</span>':""}${a.q>1?' · <span title="지도 위치는 근사">📍≈</span>':""}`,`<button onclick="toggleFav(${a.i})">${S.fav.has(a.key)?"★":"☆"}</button>`)+
   `<div class="sec" style="border-top:0"><div class="tabs">${keys.slice(0,4).map(k=>`<button class="${k==fa?"on":""}" onclick="openApt(AP[${a.i}],'${k}',1)">${k}㎡</button>`).join("")}<button class="${fa==="all"?"on":""}" onclick="openApt(AP[${a.i}],'all',1)">전체</button></div>
    <div class="kv"><div><div class="big">${last?eokM(last.p):"-"}</div><div class="sm">${last?dstr(last.d).slice(2)+" · "+last.fl+"층":""}</div></div><div class="sm" style="padding-bottom:6px">중위 <b>${eokM(md)}</b> · ${ok.length}건</div></div>
    ${chart(a.T,fa)}
@@ -592,7 +602,7 @@ function laySheet(){
    <label>🚆 철도 노선(OSM) + 🏗️ 택지지구(국토부 공식 단계)<input type="checkbox" class="sw" id="lDev" ${S.dev?"checked":""}></label>
    <label>🔨 재개발·재건축 정비구역<small>시제품: 서울시·경기도 공식 정비구역 자료 연결</small><span class="tag">준비 중</span></label></div>
   <div class="sec lay"><h4>매물</h4><label>🏠 매물 표시<small>공식 공개 API가 없어 지도에 직접 못 올려요. 단지 화면에서 네이버 검색으로 연결</small><span class="tag off">불가</span></label></div>`,"full");
-  $$('input[name=ly]').forEach(r=>r.onchange=()=>{S.layer=r.value;if(map.getZoom()>=AZ)map.setZoom(11);else redraw();});
+  $$('input[name=ly]').forEach(r=>r.onchange=()=>{S.layer=r.value;$("#cGrade").classList.toggle("on",S.layer==="grade");if(map.getZoom()>=AZ)map.setZoom(11);else redraw();});
   $("#lDev").onchange=e=>setDev(e.target.checked);
 }
 async function favSheet(){
@@ -621,7 +631,7 @@ q.addEventListener("input",function srch(){const s=q.value.trim();if(!s){sr.styl
   sr.innerHTML=(ls.join("")+as.join(""))||"<div>결과 없음</div>";sr.style.display="block";});
 function goLeaf(i){const l=LEAF[i];sr.style.display="none";q.blur();map.setView([l.lat,l.lng],12);openLeaf(l);}
 
-getJ("data/core.json").then(c=>{initCore(c);initSub();renderBud();drawWork();setSub(false);redraw();railState();
+getJ("data/core.json").then(c=>{initCore(c);grade();initSub();renderBud();drawWork();setSub(false);redraw();railState();
   const ft=$("#foot");if(ft)ft.textContent=`실거래 ${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)} · ${META.built} 갱신`;})
  .catch(e=>{document.body.insertAdjacentHTML("afterbegin",`<div style="position:fixed;z-index:9999;top:0;left:0;right:0;background:#c0392b;color:#fff;padding:10px">자료를 불러오지 못했어요: ${e.message}</div>`);});
 </script>
