@@ -1,0 +1,486 @@
+"""영끌노노 내집 찾기 — 사이트 빌드
+입력: input/ (공공데이터·OSM 가공본)  출력: docs/ (GitHub Pages)
+- docs/index.html            화면(자료 없음, 필요할 때 data/에서 불러옴)
+- docs/data/core.json        구·시 요약, 지표, 큰 회사, 지하철, 철도, 택지, 규제지역
+- docs/data/apt/<코드>.json   구·시별 단지와 실거래(지도 확대·단지 열 때 불러옴)
+- docs/data/search.json      검색용 단지 목록
+- docs/data/school.json      학교 위치, docs/data/hakgu.json 초등학교 통학구역
+실거래 기간: input/molit에 있는 가장 최근 달까지 12개월
+"""
+import csv, json, math, os, re
+from collections import defaultdict
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+IN = ROOT / "input"
+OUT = ROOT / "docs"
+_yms = sorted({p.stem.split("_")[1] for p in (IN / "molit").glob("*_*.csv")})
+END_YM = _yms[-1]
+_y, _m = int(END_YM[:4]), int(END_YM[4:]) - 11
+if _m <= 0:
+    _y, _m = _y - 1, _m + 12
+T0 = date(_y, _m, 1)
+START_YM = f"{_y}{_m:02d}"
+
+# 구·시 중심 근사 좌표(목업용, 수 km 오차 가능) — 시제품에서 통계청 경계 중심점으로 교체
+CEN = {
+ "11110":(37.594,126.977),"11140":(37.560,126.996),"11170":(37.531,126.980),"11200":(37.551,127.041),
+ "11215":(37.546,127.086),"11230":(37.582,127.055),"11260":(37.598,127.093),"11290":(37.606,127.018),
+ "11305":(37.643,127.011),"11320":(37.669,127.032),"11350":(37.652,127.075),"11380":(37.619,126.927),
+ "11410":(37.578,126.939),"11440":(37.559,126.908),"11470":(37.525,126.856),"11500":(37.561,126.823),
+ "11530":(37.494,126.856),"11545":(37.461,126.901),"11560":(37.522,126.910),"11590":(37.499,126.952),
+ "11620":(37.467,126.945),"11650":(37.473,127.031),"11680":(37.497,127.063),"11710":(37.505,127.115),
+ "11740":(37.550,127.147),
+ "28125":(37.474,126.630),"28155":(37.492,126.490),"28177":(37.450,126.663),"28185":(37.405,126.660),
+ "28200":(37.440,126.731),"28237":(37.497,126.722),"28245":(37.538,126.737),"28275":(37.530,126.676),
+ "28290":(37.598,126.665),"28710":(37.710,126.450),"28720":(37.230,126.150),
+ "41111":(37.304,127.010),"41113":(37.258,126.972),"41115":(37.282,127.019),"41117":(37.259,127.047),
+ "41131":(37.450,127.146),"41133":(37.432,127.162),"41135":(37.378,127.112),"41150":(37.738,127.034),
+ "41171":(37.394,126.923),"41173":(37.393,126.957),"41192":(37.504,126.772),"41194":(37.482,126.796),
+ "41196":(37.524,126.796),"41210":(37.452,126.866),"41220":(36.992,127.085),"41250":(37.903,127.061),
+ "41271":(37.310,126.854),"41273":(37.317,126.795),"41281":(37.637,126.833),"41285":(37.660,126.775),
+ "41287":(37.677,126.746),"41290":(37.429,126.988),"41310":(37.594,127.130),"41360":(37.636,127.216),
+ "41370":(37.150,127.070),"41390":(37.380,126.803),"41410":(37.362,126.935),"41430":(37.345,126.968),
+ "41450":(37.539,127.215),"41461":(37.234,127.202),"41463":(37.280,127.115),"41465":(37.322,127.098),
+ "41480":(37.730,126.765),"41500":(37.272,127.435),"41550":(37.008,127.280),"41570":(37.615,126.716),
+ "41591":(37.207,126.831),"41593":(37.217,126.951),"41595":(37.206,127.033),"41597":(37.200,127.090),
+ "41610":(37.429,127.255),"41630":(37.785,127.046),"41650":(37.895,127.200),"41670":(37.298,127.637),
+ "41800":(38.096,127.075),"41820":(37.831,127.510),"41830":(37.492,127.488),
+}
+SIDO = {"서울특별시": "서울", "인천광역시": "인천", "경기도": "경기"}
+# 인천 2026 개편 구 → KOSIS 지표가 있는 옛 구
+INCHEON_OLD = {"제물포구": "중구", "영종구": "중구", "서해구": "서구", "검단구": "서구"}
+# 규제지역(투기과열지구·조정대상지역) — 정책브리핑 공식 발표 기준
+#  2025-10-15 서울 25개 자치구 + 경기 12곳 지정 (korea.kr newsId=148952155)
+#  2026-06-30 화성시 동탄구·용인시 기흥구·구리시 추가, 7월 1일 효력 (newsId=148967354)
+#  2026-12-18 "수도권 내 투기과열지구와 조정대상지역도 현행대로 유지" (newsId=148978329)
+REG_AS_OF = "2026-12-18"
+REG_GG = {"과천시", "광명시", "성남시 분당구", "성남시 수정구", "성남시 중원구", "수원시 영통구", "수원시 장안구",
+          "수원시 팔달구", "안양시 동안구", "용인시 수지구", "의왕시", "하남시",
+          "화성시 동탄구", "용인시 기흥구", "구리시"}
+BLOG = {("인천", "서구"): ("2022.11.05 루원, 검로푸, 검단", "https://blog.naver.com/sdgunno11/222921205899"),
+        ("인천", "부평구"): ("2022.12.17 부천/부평 임장기", "https://blog.naver.com/sdgunno11/222958436589"),
+        ("경기", "부천시"): ("2022.12.17 부천/부평 임장기", "https://blog.naver.com/sdgunno11/222958436589")}
+
+src = (IN / "sudogwon_location.html").read_text(encoding="utf-8")
+D = json.loads(re.search(r"const D=(\[.*?\]);\n", src, re.S).group(1))
+DIDX = {(r["sido"], r["name"]): i for i, r in enumerate(D)}
+for r in D:
+    b = BLOG.get((r["sido"], r["name"]))
+    r["blog"] = {"t": b[0], "u": b[1]} if b else None
+    r.pop("price", None)
+    r["detail"].pop("가격", None)
+
+# 구·시 목록(하위 구가 있는 상위 시는 제외)
+rows = []
+for line in (IN / "sgg_codes_sudogwon.tsv").read_text(encoding="utf-8").splitlines():
+    code, name = line.split("\t")
+    rows.append((code, name.strip().split()))
+codes = {c for c, _ in rows}
+LEAF = []
+for code, parts in rows:
+    if code.endswith("0") and any(c != code and c[:4] == code[:4] for c in codes):
+        continue
+    sido = SIDO[parts[0]]
+    if len(parts) == 3:                       # 경기 시 + 구
+        parent, short, full = parts[1], parts[2], f"{parts[1]} {parts[2]}"
+    else:
+        parent = short = full = parts[1]
+    if sido == "인천":
+        parent = INCHEON_OLD.get(short, short)
+    reg = 0
+    if sido == "서울" or (sido == "경기" and full in REG_GG):
+        reg = 1
+    lat, lng = CEN[code]
+    LEAF.append({"c": code, "s": sido, "n": short, "f": full, "lat": lat, "lng": lng,
+                 "ri": DIDX.get((sido, parent), -1), "reg": reg})
+LI = {l["c"]: i for i, l in enumerate(LEAF)}
+
+# 단지별 거래 묶기
+apts = {}
+for p in sorted((IN / "molit").glob("*.csv")):
+    code = p.name[:5]
+    if code not in LI or not (START_YM <= p.stem.split("_")[1] <= END_YM):
+        continue
+    with open(p, encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            key = r["aptSeq"] or f'{code}|{r["umdNm"]}|{r["aptNm"]}'
+            a = apts.get(key)
+            if a is None:
+                by = int(r["buildYear"]) if r["buildYear"].isdigit() else 0
+                a = apts[key] = [r["aptNm"].strip(), LI[code], r["umdNm"].strip(), by, []]
+            d = (date(int(r["dealYear"]), int(r["dealMonth"]), int(r["dealDay"])) - T0).days
+            fl = int(r["floor"]) if r["floor"].lstrip("-").isdigit() else 0
+            a[4] += [d, round(float(r["excluUseAr"]), 2), int(r["dealAmount"].replace(",", "")), fl,
+                     1 if r["cdealType"].strip() else 0]
+
+# ── OSM으로 위치 넣기(© OpenStreetMap contributors, ODbL) ──
+# 1) 행정 경계(구·동)로 구 중심점을 실제 값으로 교체
+# 2) 단지명이 OSM과 같고, 그 위치가 같은 구(가능하면 같은 동) 안이면 '단지 위치'
+# 3) 못 맞추면 그 단지의 법정동 경계 중심 '동 위치(근사)'
+def norm(s):
+    s = re.sub(r"\(.*?\)|\[.*?\]", "", s)
+    s = re.sub(r"(\d+)\s*(차|단지)", r"\1", s)
+    s = re.sub(r"아파트|APT|apt|[\s\-·.,'&]", "", s)
+    return s.lower()
+
+def dbase(s):
+    s = s.split()[0] if s.split() else s
+    s = re.sub(r"(제?\d+)?(가)?(본)?(동|읍|면|리)$", "", s)
+    return re.sub(r"\d+$", "", s)
+
+def km(a, b, c, d):
+    return math.hypot((a - c) * 111.0, (b - d) * 111.0 * math.cos(math.radians(a)))
+
+def pip(lat, lng, poly):
+    bb = poly["bbox"]
+    if not (bb[0] <= lat <= bb[2] and bb[1] <= lng <= bb[3]):
+        return False
+    for ring in poly["rings"]:
+        inside, j = False, len(ring) - 1
+        for i in range(len(ring)):
+            yi, xi = ring[i]; yj, xj = ring[j]
+            if (yi > lat) != (yj > lat) and lng < (xj - xi) * (lat - yi) / (yj - yi + 1e-12) + xi:
+                inside = not inside
+            j = i
+        if inside:
+            return True
+    return False
+
+def centroid(poly):
+    ring = max(poly["rings"], key=len)
+    A = cx = cy = 0.0
+    for (y1, x1), (y2, x2) in zip(ring, ring[1:] + ring[:1]):
+        c = x1 * y2 - x2 * y1
+        A += c; cx += (x1 + x2) * c; cy += (y1 + y2) * c
+    if abs(A) < 1e-12:
+        return sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
+    return cy / (3 * A), cx / (3 * A)
+
+ADM = json.loads((IN / "osm" / "osm_admin_sudogwon.json").read_text(encoding="utf-8"))
+LPOLY = {}
+for i, l in enumerate(LEAF):
+    cs = [g for g in ADM if g["lv"] in (6, 7) and g["name"] == l["n"]]
+    cs = [g for g in cs if km(*centroid(g), l["lat"], l["lng"]) < 30]
+    if cs:
+        g = min(cs, key=lambda g: km(*centroid(g), l["lat"], l["lng"]))
+        LPOLY[i] = g
+        la, lo = centroid(g)
+        if pip(la, lo, g):          # 오목한 모양이면 대략값 유지
+            l["lat"], l["lng"] = round(la, 5), round(lo, 5)
+for i, g in LPOLY.items():                # 규제지역 표시용 구 경계(가볍게 솎음)
+    LEAF[i]["poly"] = [[[round(p[0], 4), round(p[1], 4)] for p in rg[:: max(1, len(rg) // 300)]] for rg in g["rings"] if len(rg) > 20]
+print("구 경계 찾음:", len(LPOLY), "/", len(LEAF), "없음:", [l["f"] for i, l in enumerate(LEAF) if i not in LPOLY])
+DONG = defaultdict(list)            # (leaf, 동 기본이름) → 동 경계들
+for g in ADM:
+    if g["lv"] != 8:
+        continue
+    la, lo = centroid(g)
+    for i, lp in LPOLY.items():
+        if pip(la, lo, lp):
+            DONG[(i, dbase(g["name"]))].append(g)
+            break
+
+def leaf_of(la, lo, hint):
+    if hint in LPOLY and pip(la, lo, LPOLY[hint]):
+        return hint
+    return None
+
+OSM = defaultdict(list)
+with open(IN / "osm" / "osm_apts_sudogwon.csv", encoding="utf-8-sig") as f:
+    for r in csv.DictReader(f):
+        n = norm(r["name"])
+        if len(n) < 2 or re.fullmatch(r"[0-9a-z]*동?|제?\d+동|[a-z]동", n):
+            continue
+        OSM[n].append((float(r["lat"]), float(r["lng"])))
+OSM_KEYS = sorted(k for k in OSM if len(k) >= 4)
+
+def cluster(pts, best):
+    near = [p for p in pts if km(best[0], best[1], p[0], p[1]) <= 0.6]
+    return round(sum(p[0] for p in near) / len(near), 6), round(sum(p[1] for p in near) / len(near), 6)
+
+def locate(name, li, umd):
+    n = norm(name)
+    if len(n) < 2 or li not in LPOLY:
+        return None
+    cands = OSM.get(n, [])
+    if not cands and len(n) >= 4:
+        cands = [p for k in OSM_KEYS if k.startswith(n) or n.startswith(k) for p in OSM[k]]
+    own = [p for p in cands if leaf_of(p[0], p[1], li) == li]
+    if not own:
+        return None
+    dongs = DONG.get((li, dbase(umd)), [])
+    same = [p for p in own if any(pip(p[0], p[1], g) for g in dongs)]
+    if same:
+        return cluster(same, same[0]) + (True,)
+    spots = {(round(p[0], 2), round(p[1], 2)) for p in own}
+    if len(spots) == 1 or (len(spots) <= 2 and max(km(*own[0], *p) for p in own) <= 1.2):
+        return cluster(own, own[0]) + (False,)   # 구 안에 그 이름이 한 곳뿐
+    return None
+
+def dong_pos(li, umd):
+    gs = DONG.get((li, dbase(umd)))
+    if not gs:
+        return None
+    cs = [centroid(g) for g in gs]
+    return round(sum(c[0] for c in cs) / len(cs), 6), round(sum(c[1] for c in cs) / len(cs), 6)
+
+stat = defaultdict(int)
+LOC = {k: locate(a[0], a[1], a[2]) for k, a in apts.items()}
+# 같은 점을 다른 동의 단지가 함께 가져가면(동 일치 아닌 경우) 모두 동 위치로 낮춤
+claim = defaultdict(set)
+for k, r in LOC.items():
+    if r:
+        claim[(apts[k][1], r[0], r[1])].add(apts[k][2])
+for k, r in LOC.items():
+    if r and not r[2] and len(claim[(apts[k][1], r[0], r[1])]) > 1:
+        LOC[k] = None
+for k, a in apts.items():
+    r = LOC[k]
+    if r:
+        a.append([r[0], r[1], 1]); stat["단지"] += 1
+    else:
+        d = dong_pos(a[1], a[2])
+        a.append([d[0], d[1], 2] if d else None); stat["동" if d else "없음"] += 1
+
+APT = sorted(apts.values(), key=lambda a: (a[1], a[2], a[0]))
+
+# ── 학군: 한국교육시설안전원 초등학교 통학구역(SHP) + 학교학구도연계정보·초중등학교위치(API) ──
+SDIR = IN / "school"
+HAKGU, SCHOOLS, SCH_DT = [], [], ""
+if (SDIR / "hakgu_sudogwon.json").exists():
+    hk = json.loads((SDIR / "hakgu_sudogwon.json").read_text(encoding="utf-8"))
+    link = defaultdict(list)
+    lf = sorted(SDIR.glob("school_hakgu_link_*.csv"))[-1]
+    SCH_DT = lf.stem.rsplit("_", 1)[-1]
+    for r in csv.DictReader(open(lf, encoding="utf-8-sig")):
+        if r["학교급구분"] == "초등학교" and r["학교명"] not in link[r["학구ID"]]:
+            link[r["학구ID"]].append(r["학교명"])
+    for g in hk:
+        ys = [p[0] for rg in g["rings"] for p in rg]; xs = [p[1] for rg in g["rings"] for p in rg]
+        g["bbox"] = [min(ys), min(xs), max(ys), max(xs)]
+        g["sch"] = [s.replace("초등학교", "초") for s in link.get(g["id"], [])]
+    sd = defaultdict(int)
+    for a in APT:
+        names = []
+        if a[5] and a[5][2] == 1:
+            for g in hk:
+                if pip(a[5][0], a[5][1], g):
+                    for s in g["sch"] or [g["n"].replace("통학구역", "")]:
+                        if s not in names:
+                            names.append(s)
+        a.append(names); sd["배정 찾음" if names else "없음"] += 1
+    HAKGU = [[g["sch"] or [g["n"].replace("통학구역", "")], int(g["gb"]), g["rings"]] for g in hk]
+    LV = {"초등학교": "e", "중학교": "m", "고등학교": "h"}
+    for r in csv.DictReader(open(sorted(SDIR.glob("school_location_*.csv"))[-1], encoding="utf-8-sig")):
+        if r["운영상태"] == "운영" and r["학교급구분"] in LV and r["위도"]:
+            SCHOOLS.append([r["학교명"], LV[r["학교급구분"]], round(float(r["위도"]), 5), round(float(r["경도"]), 5), r["설립형태"][:1]])
+    print(f"학군: 통학구역 {len(HAKGU)}개, 학교 {len(SCHOOLS)}곳, 단지 배정 {dict(sd)} (기준 {SCH_DT})")
+else:
+    for a in APT:
+        a.append([])
+big = [a for a in APT if len(a[4]) >= 50]
+print("위치:", dict(stat), f"→ 단지 위치 {100*stat['단지']/len(APT):.0f}%",
+      f"(거래 10건 이상 단지 중 {100*sum(1 for a in big if a[5] and a[5][2]==1)/max(1,len(big)):.0f}%)")
+nt = sum(len(a[4]) // 5 for a in APT)
+
+# 택지지구 실제 경계(택지정보 공간자료 '지구경계', EPSG:5186) → 위경도
+ZPOLY = {}
+zp = IN / "town" / "the_geom"
+if zp.with_suffix(".shp").exists():
+    import shapefile
+    from pyproj import Transformer
+    tr = Transformer.from_crs(5186, 4326, always_xy=True)
+    sr = shapefile.Reader(str(zp), encoding="cp949")
+    for sh, rec in zip(sr.shapes(), sr.records()):
+        code = rec["zoneCode"]
+        if code[:2] not in ("11", "28", "41"):
+            continue
+        parts = list(sh.parts) + [len(sh.points)]
+        rings = []
+        for a, b in zip(parts, parts[1:]):
+            pts = [tr.transform(x, y) for x, y in sh.points[a:b]]
+            keep = [pts[0]]
+            for p in pts[1:]:
+                if abs(p[0] - keep[-1][0]) + abs(p[1] - keep[-1][1]) > 0.0003:
+                    keep.append(p)
+            if len(keep) >= 3:
+                rings.append([[round(y, 5), round(x, 5)] for x, y in keep])
+        if rings:
+            ZPOLY.setdefault(code, []).extend(rings)
+print("지구경계(수도권):", len(ZPOLY))
+# ── 택지지구(국토교통부·LX 택지정보 지구정보, 2026-10 고시 기준) ──
+TOWN = []
+tp = IN / "town" / "BLS5_DSTRC_INFO.csv"
+def fmt(d):
+    return f"{d[:4]}.{d[4:6]}.{d[6:8]}" if d and len(d) == 8 else ""
+if tp.exists():
+    with open(tp, encoding="cp949", errors="replace") as f:
+        rows = list(csv.DictReader(f))
+    for x in rows:
+        code = x["위치코드"]
+        if code[:2] not in ("11", "28", "41") or x["준공일자"].strip():
+            continue
+        # 위치: 위치명에 나온 동 이름들의 OSM 동 경계 중심 평균(근사)
+        toks = re.findall(r"([가-힣]+?\d*(?:동|리|읍|면))(?=[,\s]|$)", x["위치명"])
+        cs = []
+        for tk in toks:
+            base = dbase(tk)
+            for (li, bs), gs in DONG.items():
+                if bs == base and LEAF[li]["c"][:2] == code[:2] and (LEAF[li]["c"][:4] == code[:4] or not cs):
+                    cs += [centroid(g) for g in gs]
+        if not cs:
+            lf = [l for l in LEAF if l["c"] == code[:5]] or [l for l in LEAF if l["c"][:4] == code[:4]]
+            if not lf and x["지구지정번호"].strip() not in ZPOLY:
+                continue
+            cs = [(lf[0]["lat"], lf[0]["lng"])] if lf else [(0, 0)]
+        lat = sum(c[0] for c in cs) / len(cs); lng = sum(c[1] for c in cs) / len(cs)
+        poly = ZPOLY.get(x["지구지정번호"].strip())
+        if poly:
+            big = max(poly, key=len)
+            lat = sum(p[0] for p in big) / len(big); lng = sum(p[1] for p in big) / len(big)
+        area = float(x["면적"] or 0)
+        steps = [("지구지정", x["지구지정일자"]), ("개발계획승인", x["개발계획승인일자"]),
+                 ("실시계획승인", x["실시계획승인일자"])]
+        done = [s for s, d in steps if d.strip()]
+        TOWN.append({"n": x["지구명"].strip(), "t": x["택지구분코드명"], "loc": x["위치명"].strip(),
+                     "lat": round(lat, 5), "lng": round(lng, 5), "r": round(math.sqrt(area / math.pi)) if area else 300,
+                     "area": area, "pop": int(float(x["계획인구수"] or 0)), "hh": int(float(x["건설호수"] or 0)),
+                     "stage": done[-1] if done else "정보 없음",
+                     "dates": [[s, fmt(d.strip())] for s, d in steps] + [["준공예정", fmt(x["준공예정일자"].strip())]],
+                     "chg": max((fmt(x[k].strip()) for k in ("지구지정변경일자", "개발계획변경일자", "실시계획변경일자") if x[k].strip()), default=""),
+                     "upd": x["수정일시"][:10], "poly": poly})
+print("택지지구(수도권·미준공):", len(TOWN), "경계 있음:", sum(1 for x in TOWN if x["poly"]))
+# ── 큰 사업장(국민연금 가입 사업장 내역, 법인·가입자 1,000명 이상) ──
+JOBS = []
+nps = sorted((IN / "nps").glob("nps_sudogwon_*.csv")) if (IN / "nps").exists() else []
+JOB_YM = ""
+if nps:
+    JOB_YM = nps[-1].stem.split("_")[-1]
+    LBYF = {(l["s"], l["f"]): i for i, l in enumerate(LEAF)}
+    SIDO2 = {"서울특별시": "서울", "인천광역시": "인천", "경기도": "경기"}
+    with open(nps[-1], encoding="utf-8-sig") as f:
+        for x in csv.DictReader(f):
+            emp = int(x["가입자수"] or 0)
+            if emp < 1000 or x["사업장형태구분코드 1 법인 2 개인"] != "1":
+                continue
+            tk = x["사업장지번상세주소"].split()
+            sd = SIDO2.get(tk[0] if tk else "")
+            li = None
+            if sd and len(tk) >= 3:
+                li = LBYF.get((sd, f"{tk[1]} {tk[2]}")) if len(tk) >= 4 else None
+                li = li if li is not None else LBYF.get((sd, tk[1]))
+                if li is None and sd == "인천":
+                    li = next((i for i, l in enumerate(LEAF) if l["s"] == "인천" and l["n"] == tk[1]), None)
+            if li is None:
+                continue
+            umd = tk[-1]
+            p = dong_pos(li, umd)
+            q = 2 if p else 3
+            if not p:
+                p = (LEAF[li]["lat"], LEAF[li]["lng"])
+            JOBS.append([x["사업장명"].strip(), emp, x["사업장업종코드명"].strip(), li, umd, round(p[0], 5), round(p[1], 5), q])
+    JOBS.sort(key=lambda j: -j[1])
+print("큰 사업장(1,000명+):", len(JOBS), JOB_YM, [j[0] + f"({j[1]})" for j in JOBS[:12]])
+# ── 운행 중 지하철·전철(OSM) ──
+TRANSIT = {"lines": [], "stations": []}
+tp2 = IN / "osm" / "osm_transit.json"
+if tp2.exists():
+    tj = json.loads(tp2.read_text(encoding="utf-8"))
+    LABEL = {"경의·중앙": "경의중앙선", "경춘": "경춘선", "수인·분당": "수인분당선", "공항철도": "공항철도", "경강": "경강선",
+             "서해": "서해선", "U": "의정부경전철", "인천1": "인천1호선", "I2": "인천2호선", "GTX-A": "GTX-A", "신분당": "신분당선",
+             "W": "우이신설선", "용인": "용인경전철", "김포 골드라인": "김포골드라인", "Silim": "신림선"}
+    for l in tj["lines"]:
+        if re.search(r"셔틀|차량기지|월미|^AM$", l["n"]):
+            continue
+        nm = f'{l["n"]}호선' if l["n"].isdigit() else LABEL.get(l["n"], l["n"])
+        ways = []
+        for w in l["ways"]:
+            keep = [w[0]]
+            for p in w[1:]:
+                if abs(p[0] - keep[-1][0]) + abs(p[1] - keep[-1][1]) > 0.0005:
+                    keep.append(p)
+            if keep[-1] != w[-1]:
+                keep.append(w[-1])
+            ways.append(keep)
+        TRANSIT["lines"].append({"n": nm, "c": l["color"] or "#888", "w": ways})
+    TRANSIT["stations"] = [[s["n"], s["lat"], s["lng"]] for s in tj["stations"]]
+print("운행 노선:", len(TRANSIT["lines"]), "역:", len(TRANSIT["stations"]))
+# ── 철도 개발호재 노선(OSM) ──
+SHORT = {"수도권광역급행철도에이선": "GTX-A", "수도권광역급행철도비선": "GTX-B", "수도권광역급행철도씨선": "GTX-C",
+         "서울 경전철 동북선": "동북선", "서울 지하철 7호선 도봉산옥정선": "도봉산옥정선"}
+RAIL = []
+rp = IN / "osm" / "osm_rail_dev.json"
+if rp.exists():
+    for name, v in json.loads(rp.read_text(encoding="utf-8")).items():
+        if re.search(r"기지선|연결선|역$|춘천속초|평택~오송", name):
+            continue
+        lines = []
+        for l in v["lines"]:
+            keep = [l[0]]
+            for p in l[1:]:
+                if abs(p[0] - keep[-1][0]) + abs(p[1] - keep[-1][1]) > 0.0006:
+                    keep.append(p)
+            if keep[-1] != l[-1]:
+                keep.append(l[-1])
+            lines.append(keep)
+        nm = SHORT.get(name, name)
+        ex = next((r for r in RAIL if r["n"] == nm), None)
+        if ex:
+            ex["lines"] += lines
+            ex["st"] = "·".join(sorted(set(ex["st"].split("·")) | set(v["st"].split("·"))))
+        else:
+            RAIL.append({"n": nm, "short": nm.replace("서울 지하철 ", ""), "st": v["st"], "lines": lines})
+    RAIL.sort(key=lambda r: (not r["n"].startswith("GTX"), r["n"]))
+print("철도 노선:", len(RAIL), [r["n"] for r in RAIL])
+
+# ── 출력(docs/) ──
+import shutil, statistics
+from datetime import datetime, timezone
+J = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":"))
+def band(x):
+    return "59" if 55 <= x < 65 else "84" if 80 <= x < 90 else "L" if x >= 100 else "etc"
+if (OUT / "data").exists():
+    shutil.rmtree(OUT / "data")
+(OUT / "data" / "apt").mkdir(parents=True)
+byleaf = defaultdict(list)
+SEARCH = []
+for gi, a in enumerate(APT):
+    f = a[4]
+    T = [(f[k], f[k + 1], f[k + 2], f[k + 4]) for k in range(0, len(f), 5)]
+    ok = [t for t in T if not t[3]]
+    last = max(ok, key=lambda t: t[0])[2] if ok else None
+    byleaf[a[1]].append((gi, a, ok, last))
+    SEARCH.append([gi, a[0], a[1], a[2], len(ok)])
+for li, l in enumerate(LEAF):
+    rows = byleaf.get(li, [])
+    by = defaultdict(list)
+    for gi, a, ok, last in rows:
+        for t in ok:
+            by[band(t[1])].append(t[2]); by["all"].append(t[2])
+    l["nn"] = {k: len(by[k]) for k in ("59", "84", "L", "all")}
+    l["med"] = {k: (statistics.median(by[k]) if len(by[k]) >= 10 else None) for k in ("59", "84", "L", "all")}
+    l["napt"] = len(rows)
+    l["top"] = [[gi, a[0], a[2], last] for gi, a, ok, last in sorted(rows, key=lambda r: -len(r[2]))[:8]]
+    pts = [(a[5][0], a[5][1]) for gi, a, ok, last in rows if a[5]] + [p for rg in l.get("poly", []) for p in rg]
+    if pts:
+        l["bb"] = [round(min(p[0] for p in pts) - .003, 4), round(min(p[1] for p in pts) - .003, 4),
+                   round(max(p[0] for p in pts) + .003, 4), round(max(p[1] for p in pts) + .003, 4)]
+    (OUT / "data" / "apt" / f'{l["c"]}.json').write_text(J([[gi, a[0], a[2], a[3], a[4], a[5], a[6]] for gi, a, ok, last in rows]), encoding="utf-8")
+META = {"t0": T0.isoformat(), "start": START_YM, "end": END_YM, "jobYm": JOB_YM, "schDt": SCH_DT, "regAsOf": REG_AS_OF,
+        "built": datetime.now(timezone.utc).strftime("%Y-%m-%d"), "nApt": len(APT), "nTrade": nt}
+(OUT / "data" / "core.json").write_text(J({"meta": META, "LEAF": LEAF, "D": D, "JOBS": JOBS, "TRANSIT": TRANSIT, "RAIL": RAIL, "TOWN": TOWN}), encoding="utf-8")
+(OUT / "data" / "search.json").write_text(J(SEARCH), encoding="utf-8")
+(OUT / "data" / "school.json").write_text(J(SCHOOLS), encoding="utf-8")
+(OUT / "data" / "hakgu.json").write_text(J(HAKGU), encoding="utf-8")
+page = (ROOT / "pipeline" / "template.html").read_text(encoding="utf-8")
+page = page.replace("__VWORLD_KEY__", os.environ.get("VWORLD_KEY", "")).replace("__REGASOF__", REG_AS_OF).replace("__SCHDT__", SCH_DT)
+(OUT / "index.html").write_text(page, encoding="utf-8")
+(OUT / ".nojekyll").write_text("", encoding="utf-8")
+print("규제지역:", sum(1 for l in LEAF if l["reg"] == 1), "곳")
+for p in sorted((OUT / "data").glob("*.json")):
+    print(f"  {p.name}: {p.stat().st_size/1e6:.2f}MB")
+ap = list((OUT / "data" / "apt").glob("*.json"))
+print(f"  apt/: {len(ap)}개, 최대 {max(p.stat().st_size for p in ap)/1e6:.2f}MB, 합계 {sum(p.stat().st_size for p in ap)/1e6:.1f}MB")
+print(f"실거래 {START_YM}~{END_YM}, 구·시 {len(LEAF)}개, 단지 {len(APT)}개, 거래 {nt}건 → {OUT}")
