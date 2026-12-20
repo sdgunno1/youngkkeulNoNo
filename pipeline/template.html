@@ -242,7 +242,7 @@ table.cmp td,table.cmp th{text-align:center!important;white-space:nowrap;padding
 :root{--ink:#1f2937;--paper:#fff;--bw:1px;--sh:0 1px 4px #0f172a2e;--line:#e5e7eb}
 html,body,button,input,select,.src,table.tr,.ind,details table,.sh .meta,.wk small,#workres small{font-family:"Pretendard Variable",Pretendard,"Malgun Gothic",sans-serif}
 .sh h2,.kv .big,.maxbox b,.db span,.am b,.pop h5,.sec h4,.facts b,.supy b,.pl em,.apl b,.aca b{font-family:"Pretendard Variable",Pretendard,sans-serif!important;font-weight:700!important;letter-spacing:-.2px}
-#map{background:#f4f5f7}
+#map{background:#eef0ec}.leaflet-tile-pane{filter:saturate(.8) brightness(1.07) contrast(.86)}
 .am{background:#fff;border:1px solid #d5d9e0;border-radius:8px;box-shadow:0 1px 4px #0f172a33;color:#6b7280;padding:2px 7px 3px;margin-top:-6px}
 .am b{font-size:12.5px;color:#111827;letter-spacing:-.3px}.am small{font-size:9.5px;color:#8b93a1}
 .am:after{border-right:1px solid #d5d9e0;border-bottom:1px solid #d5d9e0;width:6px;height:6px;bottom:-4px}
@@ -389,7 +389,7 @@ const map=L.map("map",{zoomControl:false,minZoom:7,maxZoom:17,attributionControl
 map.attributionControl.addAttribution('지도 자료 &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors (ODbL)');
 // 배경: OSM 표준 지도(색을 연하게). 호갱노노 수준의 국내 지도는 브이월드·카카오 등 키가 필요한 서비스로 교체 검토
 const VK="__VWORLD_KEY__";
-if(VK&&!VK.startsWith("__"))L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VK}/white/{z}/{y}/{x}.png`,{opacity:.82,minZoom:6,maxZoom:19,keepBuffer:4,updateWhenZooming:false,attribution:"배경지도 &copy; 브이월드(국토교통부)"}).addTo(map);
+if(VK&&!VK.startsWith("__"))L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VK}/Base/{z}/{y}/{x}.png`,{minZoom:6,maxZoom:19,keepBuffer:4,updateWhenZooming:false,attribution:"배경지도 &copy; 브이월드(국토교통부)"}).addTo(map);
 else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,className:"soft",attribution:"&copy; OpenStreetMap contributors"}).addTo(map);
 const USE_BASE=false;const gDong=L.layerGroup().addTo(map);
 function drawBase(){if(!USE_BASE)return;const z=map.getZoom();
