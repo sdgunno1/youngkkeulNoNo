@@ -17,7 +17,7 @@ function grade(){const v=LEAF.filter(l=>l.med["84"]!=null).sort((a,b)=>b.med["84
   LEAF.forEach(l=>{l.g=0;l.gp=0;});v.forEach((l,i)=>{l.g=Math.floor(i*5/n)+1;l.gp=Math.max(1,Math.round((i+1)/n*100));});GN=n;}
 let GN=0;
 const gTxt=l=>l.g?`<span class="tag g${l.g}" title="영끌노노 급지: 국토부 실거래 84㎡형 중위가 순위 ${GN}곳 중 상위 ${l.gp}% (공식 등급 아님)">${l.g}급지</span>`:"";
-function setGrade(){S.layer=S.layer==="grade"?"price":"grade";$("#cGrade").classList.toggle("on",S.layer==="grade");if(map.getZoom()>=AZ)map.setZoom(11);else redraw();}
+function setGrade(){S.layer=S.layer==="grade"?"price":"grade";railState();if(map.getZoom()>=AZ)map.setZoom(11);else redraw();}
 function initCore(c){
   META=c.meta;LEAF=c.LEAF;D=c.D;JOBS=c.JOBS;TRANSIT=c.TRANSIT;RAIL=c.RAIL;RSTN=c.RSTN||[];PLAN5=c.PLAN5||[];TOWN=c.TOWN;ACAD=c.ACAD||[];SIDOS=c.SIDOS||[];JOB_YM=META.jobYm;
   T0=new Date(META.t0+"T00:00:00");YEAR=+META.end.slice(0,4);HD0=Math.round((new Date(META.hist.slice(0,4)+"-"+META.hist.slice(4)+"-01T00:00:00")-T0)/864e5);
@@ -43,6 +43,8 @@ function viewApts(b){const out=[];LEAF.forEach(l=>{if(!l.bounds||!b.intersects(l
   if(l.st===2)out.push(...l.apts);else if(!l.st)loadLeaf(l.i).then(()=>{if(map.getZoom()>=AZ)drawA();});});return out;}
 // ── 상태 ──
 const S={poi:new Set(JSON.parse(localStorage.ynPoi||"[]")),zone:localStorage.ynZone==="1",aca:false,hh:0,cm:0,apl:true,pmin:0,pmax:40,nmin:0,near:{},pol:{},hide:{},job:false,sub:true,size:"84",age:"0",fit:false,layer:"price",dev:false,sel:null,work:JSON.parse(localStorage.getItem("ynWork")||"null"),...Object.assign({bon:false,inc:6000,cash:1.5,first:false,hm:3,dual:false,nw:false,bb:false,k2:false},JSON.parse(localStorage.getItem("ynBud")||"{}")),fav:new Set(JSON.parse(localStorage.getItem("ynFav2")||"[]"))};
+// 위쪽 칩(React Chips)에 보일 글자
+const CHIP={bud:"내 예산 -",on2:false,apl:"청약"};
 const SIZES=[["84","84㎡형"],["59","59㎡형"],["L","대형"],["all","전체 면적"]];
 const AGES=[["0","전체"],["5","5년 이내"],["10","10년 이내"],["20","20년 이내"],["99","20년 넘음"]];
 const next=(arr,v)=>arr[(arr.findIndex(x=>x[0]===v)+1)%arr.length];
@@ -255,33 +257,26 @@ const gApl=L.layerGroup().addTo(map);let APL=null;
 const ymd=s=>s?new Date(s+"T00:00:00+09:00"):null,dday=d=>Math.ceil((d-Date.now())/864e5);
 function aplSt(r){const sp=ymd(r[10]),en=ymd(r[11]),an=ymd(r[12]),now=Date.now();
   if(sp&&now<sp)return ["pre",`접수 D-${dday(sp)}`];if(en&&now<en.getTime()+864e5)return ["on","접수 중"];if(an&&now<an.getTime()+864e5)return ["ann","발표 대기"];return ["end","청약 마감"];}
-function drawApl(){if(!S.apl)return syncM(gApl,CP,[]);if(!APL){APL=[];getJ("data/apply.json").then(d=>{APL=d;const n=d.rows.filter(r=>aplSt(r)[0]!=="end").length;$("#cApl").textContent=`청약 ${n}`;drawApl();});return;}if(!APL.rows)return;
+function drawApl(){if(!S.apl)return syncM(gApl,CP,[]);if(!APL){APL=[];getJ("data/apply.json").then(d=>{APL=d;const n=d.rows.filter(r=>aplSt(r)[0]!=="end").length;CHIP.apl=`청약 ${n}`;railState();drawApl();});return;}if(!APL.rows)return;
   const z=map.getZoom(),b=map.getBounds().pad(.2),it=[];APL.rows.forEach((r,i)=>{if(!b.contains([r[3],r[4]]))return;const [k,t]=aplSt(r);if((k==="end"&&z<AZ)||z<SZ)return;
     if(z<12){it.push({k:i,ll:[r[3],r[4]],z:k==="end"?3000:8000,h:`<div class="apld ${k}"></div>`,t:`청약 ${t} · ${r[1].replace(/\(.*?\)/g,"")}`,c:()=>openApl(i)});return;}
     const nm=r[1].replace(/\(.*?\)/g,"").trim();it.push({k:i,ll:[r[3],r[4]],z:k==="end"?3000:8000,h:`<div class="apl ${k}${r[5]>1?" ap":""}"><b><em>청약</em>${t}</b>${z>=AZ?`<span>${nm.length>14?nm.slice(0,14)+"…":nm}</span>`:""}</div>`,c:()=>openApl(i)});});
   syncM(gApl,CP,it);}
+// 청약 목록·단지 화면은 React(web/src/MapSheets.tsx)가 그린다
 function aplSheet(){if(!APL||!APL.rows){setTimeout(aplSheet,300);if(!APL)drawApl();return;}const o={on:0,pre:1,ann:2,end:3};
   const rows=APL.rows.map((r,i)=>[r,i,aplSt(r)]).sort((a,b)=>o[a[2][0]]-o[b[2][0]]||(a[0][10]||"").localeCompare(b[0][10]||"")*(a[2][0]==="end"?-1:1));
-  show(`<div class="sh"><h2>청약·분양</h2><div class="meta">최근 180일 모집공고 · 전국 ${rows.length}곳 (청약홈 ${APL.asOf} 받음)</div><div class="act"><button onclick="hideSheet()">✕</button></div></div>
-  <div class="sec list" style="border-top:0">${rows.map(([r,i,[k,t]])=>`<div onclick="map.setView([${r[3]},${r[4]}],14);openApl(${i})"><span><span class="tag apl-t ${k}">${t}</span> ${r[1].replace(/\(.*?\)/g,"")}<small style="display:block;color:#888;margin-top:2px">${r[2].split(" ").slice(0,3).join(" ")} · ${(r[8]||0).toLocaleString()}세대</small></span><span style="white-space:nowrap;color:#888;font-size:12px">${(r[10]||"").slice(5).replace("-",".")}</span></div>`).join("")}</div>`,"full");
+  showR("aplList",{asOf:APL.asOf,rows:rows.map(([r,i,[k,t]])=>({i,k,t,name:r[1].replace(/\(.*?\)/g,""),addr:r[2].split(" ").slice(0,3).join(" "),hh:r[8]||0,date:(r[10]||"").slice(5).replace("-",".")}))},"full");
   if(!S.apl){S.apl=true;drawApl();}}
-function spBox(r){const m=r[16];if(!m||!m.sp)return "";const [gen,sp,nw,lf,bb,mc,op,ins,yg,tr,etc]=m.sp,pub=r[7]==="국민",pc=incPct(),D=S.dual;
+function aplGo(i){const r=APL.rows[i];map.setView([r[3],r[4]],14);openApl(i);}
+function spBox(r){const m=r[16];if(!m||!m.sp)return null;const [gen,sp,nw,lf,bb,mc,op,ins,yg,tr,etc]=m.sp,pub=r[7]==="국민",pc=incPct(),D=S.dual;
   // [유형, 세대수, 우선 %, 일반 % (맞벌이 아닐 때/맞벌이)] — 청약홈 특별공급 안내 기준
   const T=pub?[["신혼부부",nw,D?120:100,D?140:130],["생애최초",lf,D?120:100,D?140:130],["신생아",bb,D?120:100,D?150:140],["다자녀",mc,D?130:120,null],["노부모",op,D?130:120,null],["청년",yg,140,null]]
              :[["신혼부부",nw,D?120:100,D?160:140],["생애최초",lf,130,160],["신생아",bb,130,160],["다자녀",mc,null,null],["노부모",op,null,null]];
-  const rows=T.filter(t=>t[1]>0).map(([n,c,a,b])=>`<tr><td>${n}</td><td>${c}세대</td><td>${a==null?"소득기준 없음":pc<=a?"✅ 우선":b&&pc<=b?"🟡 일반":"❌ 초과"}</td></tr>`).join("");
-  return `<div style="margin-top:12px"><h4 style="margin:0 0 6px">공급 세대수</h4><div class="sm2">일반 ${gen}세대 · 특별공급 ${sp}세대${m.amt.length?` · 분양가(최고가 기준) ${eokM(m.amt[0])}${m.amt[1]!==m.amt[0]?"~"+eokM(m.amt[1]):""}`:""}</div>
-   <table class="tr"><tr><th>특별공급</th><th>세대</th><th>내 소득 ${pc}% (${S.hm||3}인${D?"·맞벌이":""})</th></tr>${rows}${ins?`<tr><td>기관추천</td><td>${ins}세대</td><td>추천기관 선정</td></tr>`:""}</table>
-   ${ins?`<div class="fit na" style="margin-top:8px;font-size:12px;line-height:1.6"><b>중소기업 다니면 기관추천도 보세요.</b> 기관추천 물량 일부를 지방중소벤처기업청이 중소기업 근로자에게 추천해요. 예: 경기지방중소벤처기업청 공고(2026.12.17.) — 중소기업 재직 합산 5년 이상 또는 같은 회사 3년 이상, 고용보험 가입, 무주택세대구성원. 단지마다 추천 공고가 따로 나요. <a href="https://mss.go.kr/site/gyeonggi/ex/bbs/View.do?cbIdx=323&bcIdx=1073402&parentSeq=1073402" target="_blank">공고 예시</a></div>`:""}
-   <div class="src">내 소득 % = 내 예산의 가구 연봉 ÷ 12 ÷ 2025년도 도시근로자 ${S.hm||3}인 가구 월평균소득(청약홈 게시 기준). ${pub?"공공(국민)주택":"민영주택"} 기준표로 판정했어요. 자산·청약통장·무주택 기간 등 다른 조건과 정확한 소득 기준은 모집공고로 확인하세요.</div></div>`;}
+  return {gen,sp,amt:m.amt.length?` · 분양가(최고가 기준) ${eokM(m.amt[0])}${m.amt[1]!==m.amt[0]?"~"+eokM(m.amt[1]):""}`:"",pc,hm:S.hm||3,dual:!!D,pub,ins:ins||0,
+    rows:T.filter(t=>t[1]>0).map(([n,c,a,b])=>[n,c,a==null?"소득기준 없음":pc<=a?"✅ 우선":b&&pc<=b?"🟡 일반":"❌ 초과"])};}
 function openApl(i){const r=APL.rows[i],[k,t]=aplSt(r),d=s=>s?s.replace(/-/g,".").slice(2):"-";
-  show(hdr(r[1],`<span class="tag apl-t ${k}">${t}</span> ${r[6]}${r[7]?" · "+r[7]:""} · ${r[8].toLocaleString()}세대${r[15]?" · 분양가상한제":""}`)+
-  `<div class="sec" style="border-top:0"><table class="tr"><tr><td>공급 위치</td><td>${r[2]}</td></tr><tr><td>모집공고일</td><td>${d(r[9])}</td></tr><tr><td>청약 접수</td><td>${d(r[10])} ~ ${d(r[11])}</td></tr>
-   <tr><td>당첨자 발표</td><td>${d(r[12])}</td></tr><tr><td>입주 예정</td><td>${r[13]?r[13].slice(0,4)+"."+r[13].slice(4):"-"}</td></tr></table>
-   ${spBox(r)}
-   ${r[5]>1?`<div class="fit na" style="margin-top:10px;font-size:12px">주소가 '○○동 일원'처럼 넓게 적혀 있어 지도 위치는 동 중심 근사예요.</div>`:""}
-   <a class="btn g" style="background:#7048e8" href="${r[14]}" target="_blank">청약홈에서 모집공고 보기</a>
-   <div class="src" style="margin-top:8px">출처: 한국부동산원 청약홈 분양정보(공공데이터포털, ${APL.asOf} 받음). 일정·자격은 반드시 모집공고 원문으로 확인하세요.</div></div>`,"peek");}
+  showR("apl",{name:r[1],k,t,kind:r[6],kind2:r[7]||"",hh:r[8],cap:!!r[15],addr:r[2],ann:d(r[9]),rcpt:`${d(r[10])} ~ ${d(r[11])}`,win:d(r[12]),
+    move:r[13]?r[13].slice(0,4)+"."+r[13].slice(4):"-",sp:spBox(r),approx:r[5]>1,url:r[14],asOf:APL.asOf},"peek");}
 function redraw(){
   const z=map.getZoom();
   if(z<AZ){map.addLayer(gD);drawD();syncM(gA,CA,[]);$("#hint").textContent=`${LAYERS[S.layer][1]} · 확대하면 단지별 시세`;}
@@ -319,14 +314,10 @@ function drawSch(){gSch.clearLayers();gHak.clearLayers();needSch();const z=map.g
     const t={e:"초",m:"중",h:"고"}[lv],lab=z>=15||hot?nm.replace(/(초등학교|중학교|고등학교)$/,m=>m[0]):"";
     L.marker([la,lo],{icon:L.divIcon({className:"",html:`<div class="sch ${lv}${hot?" sp":""}"><i>${t}</i>${lab}${sp?`<em>${sp}</em>`:""}</div>`,iconSize:null}),zIndexOffset:hot?300:-200}).bindTooltip(`${nm} (${ty==="사"?"사립":ty==="국"?"국립":"공립"}${sp?" · "+sp:""})${cr?" · 눌러서 진학 실적":""}`).on("click",()=>schPop(nm,lv,la,lo,ty,sp,cr)).addTo(gSch);});}
 // 졸업생 진로(교육부 학교알리미 공시)
-function schPop(nm,lv,la,lo,ty,sp,cr){const fd=ty==="사"?"사립":ty==="국"?"국립":"공립",pc=(x,g)=>g?(x/g*100).toFixed(1)+"%":"-";
-  const row=(t,x,g,c)=>`<div class="crw"><span>${t}</span><b style="--w:${g?Math.min(100,x/g*100):0}%;--c:${c}"><i></i></b><em>${x.toLocaleString()}명 · ${pc(x,g)}</em></div>`;
-  let b="";if(cr&&lv==="m"){const [g,sci,fl,ja,ge,tk,art,mei,jg]=cr,top=sci+fl+ja;
-    b=`<div class="crh">졸업 ${g.toLocaleString()}명 · <b>과학고·외고·국제고·자사고 ${pc(top,g)}</b></div>${row("과학고",sci,g,"#e8590c")}${row("외고·국제고",fl,g,"#f08c00")}${row("자사고",ja,g,"#d6336c")}${row("일반고",ge,g,"#4c6ef5")}${row("특성화고",tk,g,"#868e96")}${art+mei+jg?row("예·체·마이스터·자공고",art+mei+jg,g,"#adb5bd"):""}`;}
-  else if(cr&&lv==="h"){const [g,u4,u2,ab,job]=cr;
-    b=`<div class="crh">졸업 ${g.toLocaleString()}명 · <b>4년제 대학 ${pc(u4,g)}</b></div>${row("4년제 대학",u4,g,"#4c6ef5")}${row("전문대학",u2,g,"#15aabf")}${row("국외 진학",ab,g,"#7048e8")}${row("취업",job,g,"#868e96")}<div class="crn">나머지는 '기타'(재수·진로 미정 등)로 공시돼요.</div>`;}
-  else b=`<div class="crn">${lv==="e"?"초등학교는 진학 실적 공시가 없어요.":"이 학교의 졸업생 진로 공시를 찾지 못했어요."}</div>`;
-  L.popup({maxWidth:300,className:"crp"}).setLatLng([la,lo]).setContent(`<div class="crt">${esc(nm)} <small>${fd}${sp?" · "+sp:""}</small></div>${b}<div class="crs">출처: 교육부 학교알리미 ${META.careerYr||""}년 공시(졸업생 진로 현황)</div>`).openOn(map);}
+// 말풍선 내용은 React(web/src/SchoolPop.tsx)가 빈 div에 그린다
+function schPop(nm,lv,la,lo,ty,sp,cr){const el=document.createElement("div");
+  dispatchEvent(new CustomEvent("yn:schpop",{detail:{el,d:{nm,lv,ty,sp:sp||"",cr:cr||null,yr:META.careerYr||""}}}));
+  L.popup({maxWidth:300,className:"crp"}).setLatLng([la,lo]).setContent(el).openOn(map);}
 function drawReg(){gReg.clearLayers();if(!S.pol.reg)return;
   LEAF.forEach(l=>{if(!l.reg||!l.poly)return;L.polygon(l.poly,{color:l.reg===1?"#dc2626":"#d97706",weight:1.5,dashArray:l.reg===2?"6 5":null,fillColor:l.reg===1?"#ef4444":"#f59e0b",fillOpacity:.07,interactive:false}).addTo(gReg);});}
 // ── 오른쪽 메뉴(필터·주변·정책·숨김) ──
@@ -335,13 +326,13 @@ let POP=null;
 function openPop(k){POP=k;dispatchEvent(new CustomEvent("yn:pop",{detail:k}));}
 function closePop(){POP=null;dispatchEvent(new CustomEvent("yn:pop",{detail:null}));}
 function railState(){dispatchEvent(new Event("yn:state"));}
-function fSize(v){S.size=v;$("#cSize").textContent=SIZES.find(x=>x[0]===v)[1];redraw();openPop("filter");}
+function fSize(v){S.size=v;redraw();openPop("filter");}
 function fAge(v){S.age=v;redraw();openPop("filter");}
 function fN(v){S.nmin=+v;redraw();openPop("filter");}
 function fHH(v){S.hh=+v;redraw();railState();openPop("filter");}
 function fCM(v){S.cm=+v;redraw();railState();openPop("filter");}
 function fFit(v){S.fit=v==="1";redraw();openPop("filter");}
-function fReset(){S.size="84";S.age="0";S.nmin=0;S.fit=false;S.pmin=0;S.pmax=40;S.hh=0;S.cm=0;$("#cSize").textContent="84㎡형";redraw();openPop("filter");}
+function fReset(){S.size="84";S.age="0";S.nmin=0;S.fit=false;S.pmin=0;S.pmax=40;S.hh=0;S.cm=0;redraw();openPop("filter");}
 const prTxt=()=>S.pmin===0&&S.pmax>=40?"전체":`${S.pmin}억~${S.pmax>=40?"":S.pmax+"억"}`;
 function tg(k){k==="sub"?setSub(!S.sub):setJob(!S.job);openPop("near");}
 function tZone(){S.zone=!S.zone;localStorage.ynZone=S.zone?"1":"0";setZone();openPop("near");if(S.zone&&map.getZoom()<14)alertBox("지도를 더 확대하면 상업지역이 보여요");}
@@ -350,7 +341,7 @@ function tp(k){S.pol[k]=!S.pol[k];drawReg();openPop("policy");}
 function th(k){S.hide[k]=!S.hide[k];redraw();openPop("hide");}
 function tAca(){S.aca=!S.aca;drawAca();openPop("near");}
 function tApl(){S.apl=!S.apl;drawApl();openPop("near");}
-window.YN={S,map,SIZES,AGES,PC,SCH_DT,prTxt};dispatchEvent(new Event("yn:ready"));
+window.YN={S,map,SIZES,AGES,PC,SCH_DT,prTxt,CHIP};dispatchEvent(new Event("yn:ready"));
 map.on("click",closePop);
 
 // ── 시트 ──
@@ -485,28 +476,12 @@ function openApt(a,fa,keep){
     jeonse:js.slice().sort((x,y)=>y.d-x.d).slice(0,30).map(t=>({d:dstr(t.d).slice(2),a:Math.floor(t.a),p:eokM(t.p)})),
     region:indicators(l)},keep?sheet.className||"peek":"peek");
   drawA();
-}function openTown(i){
-  const d=TOWN[i],ha=d.area/1e4;
-  show(hdr(`🏗️ ${d.n}`,`${d.t} 택지 · 현재 단계: <b>${d.stage}</b>`)+
-  `<div class="sec" style="border-top:0"><h4>공식 단계</h4><table class="tr">${d.dates.map(([s,v])=>`<tr><td>${s}</td><td>${v||'<span class="tag">자료 없음</span>'}</td></tr>`).join("")}
-    ${d.chg?`<tr><td>최근 계획 변경</td><td>${d.chg}</td></tr>`:""}</table>
-    <div class="src" style="margin-top:6px">준공예정은 계획상 날짜라 바뀔 수 있어요. 토지보상·착공·청약 일정은 이 자료에 없어요.</div></div>
-   <div class="sec"><h4>규모</h4><table class="tr"><tr><td>면적</td><td>${ha>=1?Math.round(ha).toLocaleString()+"ha":Math.round(d.area).toLocaleString()+"㎡"}</td></tr>
-    <tr><td>계획인구</td><td>${d.pop?d.pop.toLocaleString()+"명":"-"}</td></tr><tr><td>건설호수</td><td>${d.hh?d.hh.toLocaleString()+"호":"-"}</td></tr>
-    <tr><td>위치</td><td style="text-align:left">${d.loc}</td></tr></table></div>
-   <div class="sec src">출처: 국토교통부·한국국토정보공사 택지정보 지구정보(2026-10 고시 기준, 자료 수정일 ${d.upd}). 가격 전망은 제공하지 않아요.<br>${d.poly?"지도 위 경계: 택지정보 공간자료 지구경계(2026-11-26).":"이 지구는 경계 자료가 없어 동 중심에 면적만큼 원으로 그린 근사예요."}</div>`);
-}function openRail(i){
-  const r=RAIL[i];
-  show(hdr(`🚆 ${r.n}`,`철도 · 지도상 상태: ${r.st}`)+
-  `<div class="sec" style="border-top:0"><table class="tr">
-    <tr><td>노선 모양</td><td>오픈스트리트맵 선로 자료(실제 위치)</td></tr>
-    <tr><td>지도상 상태</td><td>${r.st} <span class="src">(파랑 실선 운행 · 보라 긴 점선 공사 · 자주 짧은 점선 계획)</span></td></tr>
-    <tr><td>개통 목표</td><td>${r.open?`<b>${r.open}</b> <a class="src" href="${r.src}" target="_blank" rel="noopener">공식 출처</a>`:'<span class="tag">공식 자료 확인 후 표시</span>'}</td></tr>
-    <tr><td>예정역</td><td>${RSTN.filter(x=>x[3]===r.n).map(x=>x[0]).join(" · ")||"-"} <span class="src">(오픈스트리트맵 위치)</span></td></tr>
-    <tr><td>근거 계획</td><td>국가철도망 구축계획 · 대도시권 광역교통 시행계획 (확인 후 연결)</td></tr></table>
-    <div class="fit na" style="margin-top:10px;font-size:12px">지도상 상태는 오픈스트리트맵 자원봉사자가 입력한 값이라 공식 단계와 다를 수 있어요. 가격 전망은 쓰지 않아요.</div>
-    <div class="src" style="margin-top:6px">노선 자료 © OpenStreetMap contributors (ODbL)</div></div>`);
-}
+}// 택지지구·철도 화면은 React(web/src/MapSheets.tsx)가 그린다
+function openTown(i){const d=TOWN[i],ha=d.area/1e4;
+  showR("town",{n:d.n,t:d.t,stage:d.stage,dates:d.dates,chg:d.chg||"",area:ha>=1?Math.round(ha).toLocaleString()+"ha":Math.round(d.area).toLocaleString()+"㎡",
+    pop:d.pop||0,hh:d.hh||0,loc:d.loc,upd:d.upd,poly:!!d.poly});}
+function openRail(i){const r=RAIL[i];
+  showR("rail",{n:r.n,st:r.st,open:r.open||"",src:r.src||"",stations:RSTN.filter(x=>x[3]===r.n).map(x=>x[0]).join(" · ")});}
 // 내 예산 화면은 React(web/src/BudgetSheet.tsx)가 그린다. 값이 바뀌면 budChanged, 표시할 숫자는 budView
 function budSheet(){showR("bud",true,"full");}
 function budChanged(){localStorage.setItem("ynBud",JSON.stringify({bon:S.bon,inc:S.inc,cash:S.cash,first:S.first,hm:S.hm,dual:S.dual,nw:S.nw,bb:S.bb,k2:S.k2}));renderBud();drawWork();redraw();}
@@ -525,7 +500,7 @@ function polLoans(bank){const inc=S.inc,c=S.cash,P=[];
 // 청약 특별공급 소득기준: 청약홈 '2025년도 도시근로자 가구원수별 월평균소득'(100%, 원), 6~8인은 LH청약플러스
 const UW={1:7533763,2:7533763,3:7533763,4:8802202,5:9326985,6:9906263};
 function incPct(){return Math.round(S.inc*1e4/12/UW[Math.min(6,S.hm||3)]*100);}
-function renderBud(){const b0=budget(false),cb=$("#cBud");cb.textContent=S.bon?`내 예산 ${eok(b0.max)}`:"내 예산 끔";cb.classList.toggle("on2",S.bon);railState();}
+function renderBud(){const b0=budget(false);CHIP.bud=S.bon?`내 예산 ${eok(b0.max)}`:"내 예산 끔";CHIP.on2=S.bon;railState();}
 function budView(){
   const b0=budget(false),b1=budget(true),b2=budget(false,true);
   const byInc=b0.cash+b0.loanCap,byLtv=b0.cash/(1-b0.ltv),top=Math.max(byInc,byLtv,0.01),w=v=>Math.min(100,v/top*100).toFixed(0);
@@ -555,7 +530,7 @@ function laySheet(){
    <label>🚆 철도 노선(OSM) + 🏗️ 택지지구(국토부 공식 단계)<small>크게 확대하면 택지 안 토지이용계획(LH)을 용도별 색으로 보여 줘요</small><input type="checkbox" class="sw" id="lDev" ${S.dev?"checked":""}></label>
    <label>🔨 재개발·재건축 정비구역<small>시제품: 서울시·경기도 공식 정비구역 자료 연결</small><span class="tag">준비 중</span></label></div>
   <div class="sec lay"><h4>매물</h4><label>🏠 매물 표시<small>공식 공개 API가 없어 지도에 직접 못 올려요. 단지 화면에서 네이버 검색으로 연결</small><span class="tag off">불가</span></label></div>`,"full");
-  $$('input[name=ly]').forEach(r=>r.onchange=()=>{S.layer=r.value;$("#cGrade").classList.toggle("on",S.layer==="grade");if(map.getZoom()>=AZ)map.setZoom(11);else redraw();});
+  $$('input[name=ly]').forEach(r=>r.onchange=()=>{S.layer=r.value;railState();if(map.getZoom()>=AZ)map.setZoom(11);else redraw();});
   $("#lDev").onchange=e=>setDev(e.target.checked);
   $("#lZone").onchange=e=>{S.zone=e.target.checked;localStorage.ynZone=S.zone?"1":"0";setZone();};
 }
@@ -587,18 +562,14 @@ function blogSheet(){showR("blog",true,"peek");}
 function setTab(t){dispatchEvent(new CustomEvent("yn:tab",{detail:t}));}
 function goTab(t){setTab(t);if(t==="map")hideSheet();if(t==="bud")budSheet();if(t==="fav")favSheet();if(t==="blog")blogSheet();if(t==="info")showR("info",true,"full");}
 function setDev(on){S.dev=on;drawDev();drawLU();railState();}
-$("#cBud").onclick=()=>{setTab("bud");budSheet();};
-$("#cSize").onclick=e=>{const n=next(SIZES,S.size);S.size=n[0];e.target.textContent=n[1];e.target.classList.toggle("on",true);redraw();if(POP==="filter")openPop("filter");};
+function cycleSize(){const n=next(SIZES,S.size);S.size=n[0];redraw();railState();if(POP==="filter")openPop("filter");}
 $("#bLayer").onclick=laySheet;
 $("#bWork").onclick=()=>{setTab("bud");budSheet();setTimeout(()=>$("#workq").focus(),250);};
-// 검색
-const q=$("#q"),sr=$("#sres");
-q.addEventListener("input",function srch(){const s=q.value.trim();if(!s){sr.style.display="none";return;}
-  if(!SEARCH){SEARCH=[];sr.innerHTML="<div>불러오는 중…</div>";sr.style.display="block";getJ("data/search.json").then(x=>{SEARCH=x;srch();});return;}
-  const ls=LEAF.filter(l=>l.f.includes(s)).slice(0,4).map(l=>`<div onclick="goLeaf(${l.i})">📍 ${l.s} ${l.f}</div>`);
-  const as=SEARCH.filter(([gi,nm,li,umd])=>nm.includes(s)||umd.includes(s)).sort((x,y)=>y[4]-x[4]).slice(0,10).map(([gi,nm,li,umd])=>`<div onclick="sr.style.display='none';goApt(${gi},${li})">🏢 ${nm}<small>${LEAF[li].f} ${umd}</small></div>`);
-  sr.innerHTML=(ls.join("")+as.join(""))||"<div>결과 없음</div>";sr.style.display="block";});
-function goLeaf(i){const l=LEAF[i];sr.style.display="none";q.blur();map.setView([l.lat,l.lng],12);openLeaf(l);}
+// 검색: 검색칸·결과 목록은 React(web/src/SearchBox.tsx). 검색 자료를 처음 받는 중이면 null을 주고, 다 받으면 again()을 부름
+function searchFind(s,again){if(!SEARCH){SEARCH=[];getJ("data/search.json").then(x=>{SEARCH=x;again();});return null;}
+  return {ls:LEAF.filter(l=>l.f.includes(s)).slice(0,4).map(l=>({i:l.i,t:`${l.s} ${l.f}`})),
+    as:SEARCH.filter(([gi,nm,li,umd])=>nm.includes(s)||umd.includes(s)).sort((x,y)=>y[4]-x[4]).slice(0,10).map(([gi,nm,li,umd])=>({gi,li,nm,sub:`${LEAF[li].f} ${umd}`}))};}
+function goLeaf(i){const l=LEAF[i];map.setView([l.lat,l.lng],12);openLeaf(l);}
 
 getJ("data/core.json").then(c=>{initCore(c);grade();{const m=location.hash.match(/^#(3[3-8]\.\d+),(12[4-9]\.\d+|13[01]\.\d+),(\d+)(,dev)?/);if(m){if(m[4])S.dev=true;map.setView([+m[1],+m[2]],+m[3]);}else goMe(true);}initSub();renderBud();drawWork();setSub(false);redraw();railState();
   const ft=$("#foot");if(ft)ft.textContent=`실거래 ${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)} · ${META.built} 갱신`;})

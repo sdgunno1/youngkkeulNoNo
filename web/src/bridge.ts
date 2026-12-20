@@ -12,6 +12,7 @@ export interface YN {
   PC: Record<string, [string, string]>;
   SCH_DT: string;
   prTxt: () => string;
+  CHIP: { bud: string; on2: boolean; apl: string };
 }
 declare global {
   interface Window {
