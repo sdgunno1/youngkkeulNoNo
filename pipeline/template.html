@@ -42,7 +42,8 @@ html,body{margin:0;height:100%;font-family:"Noto Sans KR","Malgun Gothic",sans-s
 .chip.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:700}
 .chip.bud{border-color:var(--in);color:var(--in);font-weight:700}
 /* 오른쪽 버튼 */
-.fab{position:absolute;right:12px;z-index:500;display:flex;flex-direction:column;gap:8px;top:118px}
+.fab{position:absolute;left:10px;right:auto;z-index:500;display:flex;flex-direction:column;gap:6px;top:122px}
+@media (max-width:820px){.fab button{width:44px;height:42px;font-size:10px}.fab button b{font-size:15px}}
 .fab button{width:46px;height:46px;border-radius:12px;border:0;background:#fff;box-shadow:0 2px 8px #0003;font-size:11px;cursor:pointer;font-family:inherit;line-height:1.1;color:#374151}
 .fab button b{display:block;font-size:17px}
 .fab button.on{background:var(--brand);color:#fff}
@@ -232,6 +233,7 @@ table.cmp td,table.cmp th{text-align:center!important;white-space:nowrap;padding
 .plc{transform:translate(-50%,-115%);background:#7c4dff;color:#fff;border:1.5px solid #fff;box-shadow:0 0 0 1.5px #3b3355;border-radius:12px;padding:3px 9px;white-space:nowrap;text-align:center;line-height:1.25}.plc b{display:block;font-size:12px}.plc span{font-size:11px;opacity:.95}
 .ic[onclick]{cursor:pointer}.ic[onclick]:hover{background:#efe9ff}
 .ideab{width:100%;border:var(--bw) solid var(--ink);border-radius:14px;background:#7c4dff;color:#fff;font:inherit;font-size:14px;font-weight:700;padding:11px;cursor:pointer;box-shadow:var(--sh)}.ideab:disabled{opacity:.6}
+.admi{border:1px solid #e5e0f0;border-radius:12px;padding:8px 10px;margin:8px 0;background:#fff}.admi p{margin:6px 0;white-space:pre-wrap;font-size:13.5px}.admi small{color:#8a83a0}.admi .st{color:#16a34a;font-size:12px}.admb{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}.admb button{border:1px solid var(--ink);background:#fff;border-radius:10px;padding:3px 9px;font:inherit;font-size:12px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -406,9 +408,25 @@ const LAYERS={price:["시세","실거래 중위가"],grade:["급지","84㎡형 �
 // ── 방문 수·개선 제안(운영자 구글 시트에 저장, 개인정보 받지 않음) ──
 const FB="__FEEDBACK_URL__",FBON=FB.startsWith("https://script.google.com/");
 function fbPost(o){return fetch(FB,{method:"POST",body:JSON.stringify(o)}).then(r=>r.json());}
-// 관리자 브라우저 표시: 주소 끝에 ?admin 을 붙여 한 번 열면 그 브라우저는 방문 수에 안 셈(?admin=off 로 해제)
-(function(){const q=new URLSearchParams(location.search);if(!q.has("admin"))return;try{if(q.get("admin")==="off"){delete localStorage.ynAdmin;}else localStorage.ynAdmin="1";}catch(e){}
-  history.replaceState(null,"",location.pathname+location.hash);setTimeout(()=>alertBox(q.get("admin")==="off"?"관리자 표시를 해제했어요":"이 브라우저는 방문 수에서 빠져요(관리자)"),800);})();
+// 관리자: 비밀번호는 운영자 앱스 스크립트(스크립트 속성)에서만 확인. 이 창을 닫으면 로그인도 사라짐(sessionStorage)
+let ADM=null;
+function admSheet(){const pw=sessionStorage.ynPw;if(pw)return admLoad(pw);
+  show(`<div class="sh"><h2>관리자</h2><div class="act"><button onclick="hideSheet()">✕</button></div></div><div class="sec" style="border-top:0">
+   <input id="apw" type="password" autocomplete="current-password" placeholder="관리자 비밀번호" onkeydown="if(event.key==='Enter')admLogin()" style="width:100%;box-sizing:border-box;border:var(--bw) solid var(--ink);border-radius:12px;padding:10px;font:inherit;font-size:14px">
+   <button class="ideab" id="alog" style="margin-top:10px" onclick="admLogin()">로그인</button><div class="src" id="aerr" style="margin-top:8px;color:#c0392b"></div></div>`,"full");setTimeout(()=>$("#apw")&&$("#apw").focus(),100);}
+function admLogin(){const pw=$("#apw").value;if(!pw)return;$("#alog").disabled=true;admLoad(pw);}
+function admLoad(pw,extra){return fbPost({t:"admin",pw,a:"list",...(extra||{})}).then(o=>{
+    if(!o.ok){delete sessionStorage.ynPw;if($("#aerr")){$("#aerr").textContent=o.err||"로그인하지 못했어요";$("#alog").disabled=false;}else admSheet();return;}
+    sessionStorage.ynPw=pw;try{localStorage.ynAdmin="1";}catch(e){}ADM=o;admRender();})
+  .catch(()=>{if($("#aerr")){$("#aerr").textContent="연결하지 못했어요";$("#alog").disabled=false;}});}
+function admDone(row,st){admLoad(sessionStorage.ynPw,{a:"done",row,s:st});}
+function admOut(){delete sessionStorage.ynPw;ADM=null;hideSheet();alertBox("로그아웃했어요");}
+function admRender(){const o=ADM,mx=Math.max(1,...o.visits.map(v=>v[1]));
+  show(`<div class="sh"><h2>관리자</h2><div class="meta">누적 방문 ${o.stats.total.toLocaleString()}회 · 오늘 ${o.stats.today.toLocaleString()}회 · 제안 ${o.ideas.length}건 · 이 브라우저는 방문 수에서 빠짐</div><div class="act"><button onclick="admOut()" title="로그아웃">⎋</button><button onclick="hideSheet()">✕</button></div></div>
+  <div class="sec" style="border-top:0"><h4>날짜별 방문 (최근 60일)</h4><div style="display:flex;align-items:flex-end;gap:2px;height:70px">${o.visits.map(([d,n])=>`<i title="${d} · ${n}회" style="flex:1;background:#7c4dff;border-radius:2px 2px 0 0;height:${Math.max(2,n/mx*100)}%"></i>`).join("")||'<span class="src">아직 기록이 없어요</span>'}</div></div>
+  <div class="sec"><h4>제안 (최근 것부터)</h4>${o.ideas.map(([row,t,k,m,v,st])=>`<div class="admi"><div><span class="tag">${esc(k)}</span> <small>${t}</small>${st?` <b class="st">${esc(st)}</b>`:""}</div><p>${esc(m)}</p>${v?`<small>${String(v).startsWith("#")?`<a href="${esc(String(v).split(" · ")[0])}" onclick="setTimeout(()=>location.reload(),50)">보던 화면</a>`:""} ${esc(String(v).split(" · ")[1]||"")}</small>`:""}
+     <div class="admb">${["반영함","검토 중","보류"].map(x=>`<button onclick="admDone(${row},'${x}')">${x}</button>`).join("")}${st?`<button onclick="admDone(${row},'')">표시 지움</button>`:""}</div></div>`).join("")||'<span class="src">아직 제안이 없어요</span>'}</div>`,"full");}
+const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 (function visitPing(){if(!FBON||location.hostname!=="sdgunno1.github.io")return;const d=new Date().toISOString().slice(0,10);try{if(localStorage.ynAdmin==="1"||localStorage.ynVd===d)return;localStorage.ynVd=d;}catch(e){}setTimeout(()=>fbPost({t:"visit"}).catch(()=>{}),3000);})();
 function visitStat(){const el=$("#vstat");if(!el||!FBON)return;fetch(FB).then(r=>r.json()).then(o=>{el.textContent=`누적 방문 ${o.total.toLocaleString()}회 · 오늘 ${o.today.toLocaleString()}회 (브라우저당 하루 1회로 셈)${localStorage.ynAdmin==="1"?" · 이 브라우저는 관리자라 안 셈":""}`;}).catch(()=>{});}
 function ideaSheet(){setTab("info");
@@ -863,7 +881,7 @@ function blogSheet(){
   show(`<div class="sh"><h2>영끌노노 임장기</h2><div class="meta">블로그 글로 연결돼요</div><div class="act"><button onclick="hideSheet()">✕</button></div></div><div class="sec" style="border-top:0"><div class="list">${posts.map(p=>`<div onclick="window.open('${p[1]}')"><span>${p[0]}</span><span style="color:#888;font-size:12px">${p[2]}</span></div>`).join("")}</div></div>`,"peek");
 }
 function setTab(t){$$(".tabbar button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));}
-$$(".tabbar button").forEach(b=>b.onclick=()=>{const t=b.dataset.t;setTab(t);if(t==="map")hideSheet();if(t==="bud")budSheet();if(t==="fav")favSheet();if(t==="blog")blogSheet();if(t==="info"){show(`<div class="sh"><h2>안내</h2><div class="act"><button onclick="hideSheet()">✕</button></div></div><div class="sec" style="border-top:0"><button class="ideab" onclick="ideaSheet()">💬 개선 제안·오류 신고 보내기</button><div id="vstat" class="src" style="margin-top:8px"></div></div><div class="sec" style="font-size:13px;line-height:1.65">${document.querySelector(".note").innerHTML}</div>`,"full");visitStat();}});
+$$(".tabbar button").forEach(b=>b.onclick=()=>{const t=b.dataset.t;setTab(t);if(t==="map")hideSheet();if(t==="bud")budSheet();if(t==="fav")favSheet();if(t==="blog")blogSheet();if(t==="info"){show(`<div class="sh"><h2>안내</h2><div class="act"><button onclick="hideSheet()">✕</button></div></div><div class="sec" style="border-top:0"><button class="ideab" onclick="ideaSheet()">💬 개선 제안·오류 신고 보내기</button><div id="vstat" class="src" style="margin-top:8px"></div>${FBON?`<a href="javascript:admSheet()" class="src" style="display:inline-block;margin-top:6px;text-decoration:underline">관리자</a>`:""}</div><div class="sec" style="font-size:13px;line-height:1.65">${document.querySelector(".note").innerHTML}</div>`,"full");visitStat();}});
 function setDev(on){S.dev=on;drawDev();drawLU();railState();}
 $("#cBud").onclick=()=>{setTab("bud");budSheet();};
 $("#cSize").onclick=e=>{const n=next(SIZES,S.size);S.size=n[0];e.target.textContent=n[1];e.target.classList.toggle("on",true);redraw();if(POP==="filter")openPop("filter");};
