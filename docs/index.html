@@ -268,6 +268,8 @@ html,body,button,input,select,.src,table.tr,.ind,details table,.sh .meta,.wk sma
 .db.g1,.db.g2,.db.g3,.db.g4,.db.g5{color:#fff}
 .dvt{transform:translate(-50%,-50%);white-space:nowrap;text-align:center;color:#d6336c;font-weight:800;font-size:13px;letter-spacing:-.3px;cursor:pointer;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff,0 0 4px #fff}.dvt small{display:block;font-size:10.5px;font-weight:600;color:#a61e4d}
 .dvr{transform:translate(-50%,-50%);white-space:nowrap;background:#fff;border:1.5px solid var(--c);border-radius:6px;padding:1px 7px 2px 1px;font-size:11.5px;font-weight:700;color:#222;box-shadow:0 1px 4px #0003;cursor:pointer;display:flex;align-items:center;gap:5px}.dvr i{font-style:normal;background:var(--c);color:#fff;border-radius:4px;padding:1px 5px;font-size:10.5px;margin:1px 0 0 1px}
+.crt{font-weight:800;font-size:14px;margin-bottom:6px}.crt small{font-weight:500;color:#6b7280;font-size:11.5px}.crh{font-size:12.5px;margin-bottom:6px}.crh b{color:#d6336c}.crw{display:grid;grid-template-columns:78px 1fr auto;gap:6px;align-items:center;font-size:11.5px;margin:3px 0}.crw b{height:8px;background:#f1f3f5;border-radius:4px;overflow:hidden}.crw i{display:block;height:100%;width:var(--w);background:var(--c)}.crw em{font-style:normal;color:#495057;white-space:nowrap}.crn{font-size:11.5px;color:#6b7280;margin-top:4px}.crs{font-size:10.5px;color:#9ca3af;margin-top:8px}
+.dvr small{font-weight:600;color:var(--c);font-size:10.5px;margin-left:2px}.dvs{position:relative}.dvs b{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--c);box-sizing:border-box}.dvs span{position:absolute;left:9px;top:-9px;white-space:nowrap;font-size:11.5px;font-weight:700;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}.dvs small{margin-left:3px;font-size:10px;color:var(--c);font-weight:700}
 .lf{transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:#fff;border:1.5px solid var(--pc);box-shadow:0 1px 3px #0003;display:grid;place-items:center;font-size:12px;line-height:1;cursor:pointer}.lf.cv{--pc:#2f9e44}.lf.mt{--pc:#1971c2}.lf.cf{--pc:#9c6644}.lf.ph{--pc:#e03131}.lf.hp,.lf.cl{--pc:#d6336c}
 .acg{transform:translate(-50%,-50%);white-space:nowrap;border-radius:8px;padding:2px 8px 3px;color:#fff;text-align:center;box-shadow:0 2px 6px #0003;cursor:pointer;line-height:1.2}.acg b{font-size:12.5px;font-weight:700}.acg small{display:block;font-size:10px;opacity:.92}.acg.a4{background:#e8590c}.acg.a3{background:#f76707}.acg.a2{background:#fd9a3c}.acg.a1{background:#f59f00}
 .amd{width:9px;height:9px;border-radius:50%;background:#2b3a55;border:1.5px solid #fff;box-shadow:0 1px 3px #0005;transform:translate(-50%,-50%);cursor:pointer}.amd.in{background:#0ca678}.amd.near{background:#f08c00}
@@ -339,7 +341,7 @@ html,body,button,input,select,.src,table.tr,.ind,details table,.sh .meta,.wk sma
 </div>
 
 <script>
-let HKT={},SIDOS=[],ACAD=[],HD0=-730,LEAF=[],D=[],TOWN=[],JOBS=[],TRANSIT={lines:[],stations:[]},RAIL=[],META={};
+let HKT={},SIDOS=[],ACAD=[],HD0=-730,LEAF=[],D=[],TOWN=[],JOBS=[],TRANSIT={lines:[],stations:[]},RAIL=[],RSTN=[],PLAN5=[],META={};
 let JOB_YM="",T0=new Date(),YEAR=new Date().getFullYear();
 let HAKGU=null,SCHOOLS=null,SEARCH=null;  // 필요할 때 불러옴
 const BASE={},SCH_DT="20260920";
@@ -360,7 +362,7 @@ let GN=0;
 const gTxt=l=>l.g?`<span class="tag g${l.g}" title="영끌노노 급지: 국토부 실거래 84㎡형 중위가 순위 ${GN}곳 중 상위 ${l.gp}% (공식 등급 아님)">${l.g}급지</span>`:"";
 function setGrade(){S.layer=S.layer==="grade"?"price":"grade";$("#cGrade").classList.toggle("on",S.layer==="grade");if(map.getZoom()>=AZ)map.setZoom(11);else redraw();}
 function initCore(c){
-  META=c.meta;LEAF=c.LEAF;D=c.D;JOBS=c.JOBS;TRANSIT=c.TRANSIT;RAIL=c.RAIL;TOWN=c.TOWN;ACAD=c.ACAD||[];SIDOS=c.SIDOS||[];JOB_YM=META.jobYm;
+  META=c.meta;LEAF=c.LEAF;D=c.D;JOBS=c.JOBS;TRANSIT=c.TRANSIT;RAIL=c.RAIL;RSTN=c.RSTN||[];PLAN5=c.PLAN5||[];TOWN=c.TOWN;ACAD=c.ACAD||[];SIDOS=c.SIDOS||[];JOB_YM=META.jobYm;
   T0=new Date(META.t0+"T00:00:00");YEAR=+META.end.slice(0,4);HD0=Math.round((new Date(META.hist.slice(0,4)+"-"+META.hist.slice(4)+"-01T00:00:00")-T0)/864e5);
   LEAF.forEach((l,i)=>{l.i=i;l.apts=[];l.r=l.ri>=0?D[l.ri]:null;l.st=0;if(l.bb)l.bounds=L.latLngBounds([l.bb[0],l.bb[1]],[l.bb[2],l.bb[3]]);});
 }
@@ -561,7 +563,17 @@ function drawDev(){
       L.polyline(l,{color:col,weight:w,opacity:.95,lineCap:"round",...sty}).bindTooltip(`${r.n} (${r.st})`,{sticky:true}).on("click",()=>openRail(i)).addTo(gDev);});
     if(z<10)return;const L0=r.lines.reduce((a,b)=>b.length>a.length?b:a),m=L0[Math.floor(L0.length/2)];if(!vb.contains(m))return;
     const tag=run?"운행":wk?"공사중":"계획";
-    L.marker(m,{icon:L.divIcon({className:"",html:`<div class="dvr" style="--c:${col}"><i>${tag}</i>${r.short}</div>`,iconSize:null}),zIndexOffset:6000}).on("click",()=>openRail(i)).addTo(gDev);});
+    L.marker(m,{icon:L.divIcon({className:"",html:`<div class="dvr" style="--c:${col}"><i>${tag}</i>${r.short}${r.open?`<small>${r.open}</small>`:""}</div>`,iconSize:null}),zIndexOffset:6000}).on("click",()=>openRail(i)).addTo(gDev);});
+  // 예정역(OSM 위치) — 12단계~ 점, 13단계~ 이름
+  if(z>=12){const RC={};RAIL.forEach(r=>RC[r.n]=r);RSTN.forEach(([nm,la,lo,ln])=>{if(!vb.contains([la,lo]))return;const r=RC[ln]||{},wk=(r.st||"").includes("공사"),col=wk?"#7048e8":"#c2255c";
+    L.marker([la,lo],{icon:L.divIcon({className:"",html:`<div class="dvs" style="--c:${col}"><b></b>${z>=13?`<span>${nm}<small>${(m=>m&&!/착공|사업기간|다름/.test(r.open)?m[0]+" 예정":"예정")((r.open||"").match(/20\d\d(\.\d+)?/))}</small></span>`:""}</div>`,iconSize:null}),zIndexOffset:5800})
+     .bindTooltip(`${nm}역(예정) · ${r.short||ln}${r.open?" · 개통 목표 "+r.open:""}`).on("click",()=>{const i=RAIL.indexOf(r);if(i>=0)openRail(i);}).addTo(gDev);});}
+  // 제5차 국가철도망 구축계획(안) 신규사업 — 공식 문서의 시·종점만 잇는 개략선
+  PLAN5.forEach(p=>{const ll=p.pts.map(x=>[x[1],x[2]]),tip=`제5차 국가철도망 구축계획(안) · ${p.n}<br><small>2026.12.4 공청회 계획안(고시 전) · 시·종점을 이은 개략선, 실제 노선 아님</small>`;
+    L.polyline(ll,{color:"#fff",weight:8,opacity:.9,interactive:false}).addTo(gDev);
+    L.polyline(ll,{color:"#f76707",weight:4,opacity:.95,dashArray:"1 7",lineCap:"round"}).bindTooltip(tip,{sticky:true}).addTo(gDev);
+    if(z>=8){const a=ll[0],b=ll[ll.length-1],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];if(vb.contains(m))L.marker(m,{icon:L.divIcon({className:"",html:`<div class="dvr" style="--c:#f76707"><i>5차(안)</i>${p.n}</div>`,iconSize:null}),zIndexOffset:5900}).bindTooltip(tip).addTo(gDev);}
+    if(z>=11)p.pts.forEach(x=>L.circleMarker([x[1],x[2]],{radius:4,color:"#f76707",weight:2,fillColor:"#fff",fillOpacity:1,interactive:false}).addTo(gDev));});
   const tb=[];TOWN.map((d,i)=>[d,i]).sort((x,y)=>y[0].area-x[0].area).forEach(([d,i])=>{const big=d.area>=3e6;
     (d.poly?L.polygon(d.poly,{color:"#e8366e",weight:z<12?2:2.6,opacity:.95,dashArray:"3 5",fillColor:"#ff6b9a",fillOpacity:z<13?.2:.07}):L.circle([d.lat,d.lng],{radius:d.r,color:"#e8366e",weight:2,dashArray:"3 5",fillColor:"#ff6b9a",fillOpacity:.15})).bindTooltip(`${d.n} · ${d.stage}`,{sticky:true}).on("click",()=>openTown(i)).addTo(gDev);
     if(!(big&&z>=10||d.area>=1e6&&z>=11||z>=13)||!vb.contains([d.lat,d.lng]))return;
@@ -669,9 +681,18 @@ function drawSch(){gSch.clearLayers();gHak.clearLayers();needSch();const z=map.g
     (h._p||(h._p=L.polygon(h[2],{color:"#2f9e44",weight:h[1]?1:1.3,opacity:.55,dashArray:h[1]?"4 4":null,fillColor:"#40c057",fillOpacity:h[1]?.02:.04,smoothFactor:1.5})
      .bindTooltip("🎒 "+h[0].join(" · ")+(h[1]?" (공동)":""),{sticky:true}))).addTo(gHak);});
   if(z<14)return;
-  (SCHOOLS||[]).forEach(([nm,lv,la,lo,ty,sp])=>{if(!n[lv]||!bd.contains([la,lo]))return;const hot=sp&&sp!=="특성화고";
+  (SCHOOLS||[]).forEach(([nm,lv,la,lo,ty,sp,cr])=>{if(!n[lv]||!bd.contains([la,lo]))return;const hot=sp&&sp!=="특성화고";
     const t={e:"초",m:"중",h:"고"}[lv],lab=z>=15||hot?nm.replace(/(초등학교|중학교|고등학교)$/,m=>m[0]):"";
-    L.marker([la,lo],{icon:L.divIcon({className:"",html:`<div class="sch ${lv}${hot?" sp":""}"><i>${t}</i>${lab}${sp?`<em>${sp}</em>`:""}</div>`,iconSize:null}),zIndexOffset:hot?300:-200}).bindTooltip(`${nm} (${ty==="사"?"사립":ty==="국"?"국립":"공립"}${sp?" · "+sp:""})`).addTo(gSch);});}
+    L.marker([la,lo],{icon:L.divIcon({className:"",html:`<div class="sch ${lv}${hot?" sp":""}"><i>${t}</i>${lab}${sp?`<em>${sp}</em>`:""}</div>`,iconSize:null}),zIndexOffset:hot?300:-200}).bindTooltip(`${nm} (${ty==="사"?"사립":ty==="국"?"국립":"공립"}${sp?" · "+sp:""})${cr?" · 눌러서 진학 실적":""}`).on("click",()=>schPop(nm,lv,la,lo,ty,sp,cr)).addTo(gSch);});}
+// 졸업생 진로(교육부 학교알리미 공시)
+function schPop(nm,lv,la,lo,ty,sp,cr){const fd=ty==="사"?"사립":ty==="국"?"국립":"공립",pc=(x,g)=>g?(x/g*100).toFixed(1)+"%":"-";
+  const row=(t,x,g,c)=>`<div class="crw"><span>${t}</span><b style="--w:${g?Math.min(100,x/g*100):0}%;--c:${c}"><i></i></b><em>${x.toLocaleString()}명 · ${pc(x,g)}</em></div>`;
+  let b="";if(cr&&lv==="m"){const [g,sci,fl,ja,ge,tk,art,mei,jg]=cr,top=sci+fl+ja;
+    b=`<div class="crh">졸업 ${g.toLocaleString()}명 · <b>과학고·외고·국제고·자사고 ${pc(top,g)}</b></div>${row("과학고",sci,g,"#e8590c")}${row("외고·국제고",fl,g,"#f08c00")}${row("자사고",ja,g,"#d6336c")}${row("일반고",ge,g,"#4c6ef5")}${row("특성화고",tk,g,"#868e96")}${art+mei+jg?row("예·체·마이스터·자공고",art+mei+jg,g,"#adb5bd"):""}`;}
+  else if(cr&&lv==="h"){const [g,u4,u2,ab,job]=cr;
+    b=`<div class="crh">졸업 ${g.toLocaleString()}명 · <b>4년제 대학 ${pc(u4,g)}</b></div>${row("4년제 대학",u4,g,"#4c6ef5")}${row("전문대학",u2,g,"#15aabf")}${row("국외 진학",ab,g,"#7048e8")}${row("취업",job,g,"#868e96")}<div class="crn">나머지는 '기타'(재수·진로 미정 등)로 공시돼요.</div>`;}
+  else b=`<div class="crn">${lv==="e"?"초등학교는 진학 실적 공시가 없어요.":"이 학교의 졸업생 진로 공시를 찾지 못했어요."}</div>`;
+  L.popup({maxWidth:300,className:"crp"}).setLatLng([la,lo]).setContent(`<div class="crt">${esc(nm)} <small>${fd}${sp?" · "+sp:""}</small></div>${b}<div class="crs">출처: 교육부 학교알리미 ${META.careerYr||""}년 공시(졸업생 진로 현황)</div>`).openOn(map);}
 function drawReg(){gReg.clearLayers();if(!S.pol.reg)return;
   LEAF.forEach(l=>{if(!l.reg||!l.poly)return;L.polygon(l.poly,{color:l.reg===1?"#dc2626":"#d97706",weight:1.5,dashArray:l.reg===2?"6 5":null,fillColor:l.reg===1?"#ef4444":"#f59e0b",fillOpacity:.07,interactive:false}).addTo(gReg);});}
 // ── 오른쪽 메뉴(필터·주변·정책·숨김) ──
@@ -865,8 +886,9 @@ function openApt(a,fa,keep){
   show(hdr(`🚆 ${r.n}`,`철도 · 지도상 상태: ${r.st}`)+
   `<div class="sec" style="border-top:0"><table class="tr">
     <tr><td>노선 모양</td><td>오픈스트리트맵 선로 자료(실제 위치)</td></tr>
-    <tr><td>지도상 상태</td><td>${r.st} <span class="src">(실선 운행 · 긴 점선 공사 · 짧은 점선 계획)</span></td></tr>
-    <tr><td>공식 단계·일정</td><td><span class="tag">공식 자료 확인 후 표시</span></td></tr>
+    <tr><td>지도상 상태</td><td>${r.st} <span class="src">(파랑 실선 운행 · 보라 긴 점선 공사 · 자주 짧은 점선 계획)</span></td></tr>
+    <tr><td>개통 목표</td><td>${r.open?`<b>${r.open}</b> <a class="src" href="${r.src}" target="_blank" rel="noopener">공식 출처</a>`:'<span class="tag">공식 자료 확인 후 표시</span>'}</td></tr>
+    <tr><td>예정역</td><td>${RSTN.filter(x=>x[3]===r.n).map(x=>x[0]).join(" · ")||"-"} <span class="src">(오픈스트리트맵 위치)</span></td></tr>
     <tr><td>근거 계획</td><td>국가철도망 구축계획 · 대도시권 광역교통 시행계획 (확인 후 연결)</td></tr></table>
     <div class="fit na" style="margin-top:10px;font-size:12px">지도상 상태는 오픈스트리트맵 자원봉사자가 입력한 값이라 공식 단계와 다를 수 있어요. 가격 전망은 쓰지 않아요.</div>
     <div class="src" style="margin-top:6px">노선 자료 © OpenStreetMap contributors (ODbL)</div></div>`);

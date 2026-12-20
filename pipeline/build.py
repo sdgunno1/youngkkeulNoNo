@@ -371,6 +371,38 @@ if (SDIR / "hakgu.json").exists():
         if r["운영상태"] == "운영" and r["학교급구분"] in LV and r["위도"]:
             SCHOOLS.append([r["학교명"], LV[r["학교급구분"]], round(float(r["위도"]), 5), round(float(r["경도"]), 5), r["설립형태"][:1],
                             hs_label(HST.get(f'{r["시도교육청명"]}|{r["학교명"]}')) if r["학교급구분"] == "고등학교" else ""])
+    # 졸업생 진로(교육부 학교알리미 공시) — 학교명 + 주소로 짝지어 7번째 칸에 붙임
+    _cf = sorted((IN / "schoolinfo").glob("career_*.jsonl")) if (IN / "schoolinfo").exists() else []
+    if _cf:
+        CYR = _cf[-1].stem.split("_")[-1]
+        byn = defaultdict(list)
+        for l in open(_cf[-1], encoding="utf-8"):
+            c = json.loads(l)
+            if c.get("v") and c.get("grad"):
+                byn[c["nm"]].append(c)
+        addr = {}
+        for r in csv.DictReader(open(sorted(SDIR.glob("school_location_*.csv"))[-1], encoding="utf-8-sig")):
+            addr[(r["학교명"], round(float(r["위도"] or 0), 5))] = r["소재지도로명주소"]
+        hit = 0
+        for x in SCHOOLS:
+            x.append(None)
+            if x[1] not in ("m", "h") or x[0] not in byn:
+                continue
+            cs = byn[x[0]]
+            if len(cs) > 1:
+                ad = addr.get((x[0], x[2]), "")
+                cs = [c for c in cs if c["sgg"] and c["sgg"].split()[0] in ad] or [c for c in cs if c["addr"][:12] == ad[:12]]
+            if len(cs) != 1:
+                continue
+            c = cs[0]; v = c["v"]
+            if x[1] == "m":
+                x[6] = [c["grad"], v.get("특수목적고과학고", 0), v.get("특수목적고외고국제고", 0), v.get("자율고자율형사립고", 0), v.get("일반고", 0),
+                        v.get("특성화고", 0), v.get("특수목적고예고체고", 0), v.get("특수목적고마이스터고", 0), v.get("자율고자율형공립고", 0)]
+            else:
+                x[6] = [c["grad"], v.get("대학", 0), v.get("전문대학", 0), v.get("국외진학", 0), v.get("취업자", 0)]
+            hit += 1
+        META_CAREER = CYR
+        print(f"  진로 공시({CYR}): 중·고 {sum(1 for x in SCHOOLS if x[1] in 'mh')}곳 중 {hit}곳 연결")
     print(f"학군: 통학구역 {len(HAKGU)}개, 학교 {len(SCHOOLS)}곳, 단지 배정 {dict(sd)} (기준 {SCH_DT})")
 else:
     for a in APT:
@@ -537,6 +569,46 @@ if rp.exists():
             RAIL.append({"n": nm, "short": nm.replace("서울 지하철 ", ""), "st": v["st"], "lines": lines})
     RAIL.sort(key=lambda r: (not r["n"].startswith("GTX"), r["n"]))
 print("철도 노선:", len(RAIL), [r["n"] for r in RAIL])
+# 예정역(OSM 공사·계획 역 중 개발 노선 200m 안, 운행역 250m 밖) + 개통 목표(공식 출처, input/rail/rail_open.json)
+RSTN, PLAN5 = [], []
+_ro = IN / "rail" / "rail_open.json"
+ROPEN = json.loads(_ro.read_text("utf-8")) if _ro.exists() else {}
+for r in RAIL:
+    o = ROPEN.get(r["n"])
+    if o:
+        r["open"], r["src"] = o["open"], o["src"]
+_sp = IN / "osm" / "osm_rail_stn.json"
+if _sp.exists() and RAIL:
+    def _segd(p, a, b):
+        ax, ay, bx, by, px, py = a[1]*88000, a[0]*111000, b[1]*88000, b[0]*111000, p[1]*88000, p[0]*111000
+        dx, dy = bx-ax, by-ay; L2 = dx*dx+dy*dy
+        t = 0 if L2 == 0 else max(0, min(1, ((px-ax)*dx+(py-ay)*dy)/L2))
+        return math.hypot(px-ax-t*dx, py-ay-t*dy)
+    ops = TRANSIT["stations"]; seen = set()
+    for x in json.loads(_sp.read_text("utf-8"))["elements"]:
+        t = x["tags"]; nm = (t.get("name") or "").strip()
+        if not nm or re.fullmatch(r"[\dA-Z\-]+", nm) or t.get("railway") in ("yard", "service_station"):
+            continue
+        la = x.get("lat") or x["center"]["lat"]; lo = x.get("lon") or x["center"]["lon"]
+        best = None
+        for r in RAIL:
+            if r["st"] == "운행":
+                continue
+            for l in r["lines"]:
+                for a2, b2 in zip(l, l[1:]):
+                    d = _segd((la, lo), a2, b2)
+                    if d < 200 and (best is None or d < best[0]):
+                        best = (d, r["n"])
+        if not best or any(math.hypot((la-s2[1])*111000, (lo-s2[2])*88000) < 250 for s2 in ops):
+            continue
+        nm = re.sub(r"역$", "", nm)
+        if (nm, best[1]) in seen:
+            continue
+        seen.add((nm, best[1])); RSTN.append([nm, round(la, 5), round(lo, 5), best[1]])
+_p5 = IN / "rail" / "plan5.json"
+if _p5.exists():
+    PLAN5 = json.loads(_p5.read_text("utf-8"))
+print("예정역:", len(RSTN), "· 5차 철도망 노선:", len(PLAN5), "· 개통 목표 붙은 노선:", sum(1 for r in RAIL if r.get("open")))
 
 # ── 출력(docs/) ──
 import shutil, statistics
@@ -683,8 +755,8 @@ TRANSIT["sl"] = SL
 TRANSIT["g"] = sorted(EDGES)
 print("지하철 그래프: 역", sum(1 for x in SL if x), "연결", len(EDGES))
 META = {"t0": T0.isoformat(), "start": START_YM, "end": END_YM, "hist": HIST_YM, "months": MONTHS, "migYm": MIG_YM, "supAsOf": SUP.get("asOf", ""), "acadAsOf": ACAD_AS, "jobYm": JOB_YM, "schDt": SCH_DT, "regAsOf": REG_AS_OF,
-        "built": datetime.now(timezone.utc).strftime("%Y-%m-%d"), "nApt": len(APT), "nTrade": nt}
-(OUT / "data" / "core.json").write_text(J({"meta": META, "LEAF": LEAF, "D": D, "JOBS": JOBS, "TRANSIT": TRANSIT, "RAIL": RAIL, "TOWN": TOWN, "ACAD": ACAD, "SIDOS": SIDOS}), encoding="utf-8")
+        "built": datetime.now(timezone.utc).strftime("%Y-%m-%d"), "nApt": len(APT), "nTrade": nt, "careerYr": globals().get("META_CAREER", "")}
+(OUT / "data" / "core.json").write_text(J({"meta": META, "LEAF": LEAF, "D": D, "JOBS": JOBS, "TRANSIT": TRANSIT, "RAIL": RAIL, "RSTN": RSTN, "PLAN5": PLAN5, "TOWN": TOWN, "ACAD": ACAD, "SIDOS": SIDOS}), encoding="utf-8")
 (OUT / "data" / "search.json").write_text(J(SEARCH), encoding="utf-8")
 (OUT / "data" / "school.json").write_text(J(SCHOOLS), encoding="utf-8")
 HKT = defaultdict(list)                  # 통학구역을 0.5° 칸으로 나눠 필요한 칸만 받게
