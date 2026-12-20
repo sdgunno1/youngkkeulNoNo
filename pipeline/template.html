@@ -231,6 +231,7 @@ table.cmp td,table.cmp th{text-align:center!important;white-space:nowrap;padding
 .db.sd{padding:4px 12px}.db.sd b{font-size:13px}
 .plc{transform:translate(-50%,-115%);background:#7c4dff;color:#fff;border:1.5px solid #fff;box-shadow:0 0 0 1.5px #3b3355;border-radius:12px;padding:3px 9px;white-space:nowrap;text-align:center;line-height:1.25}.plc b{display:block;font-size:12px}.plc span{font-size:11px;opacity:.95}
 .ic[onclick]{cursor:pointer}.ic[onclick]:hover{background:#efe9ff}
+.ideab{width:100%;border:var(--bw) solid var(--ink);border-radius:14px;background:#7c4dff;color:#fff;font:inherit;font-size:14px;font-weight:700;padding:11px;cursor:pointer;box-shadow:var(--sh)}.ideab:disabled{opacity:.6}
 </style>
 </head>
 <body>
@@ -260,6 +261,7 @@ table.cmp td,table.cmp th{text-align:center!important;white-space:nowrap;padding
     <button id="bLayer"><b>🗂️</b>레이어</button>
     <button id="bWork"><b>🏢</b>직장</button>
     <button id="bMe" onclick="goMe(false)"><b>📍</b>내 위치</button>
+    <button id="bIdea" onclick="ideaSheet()"><b>💬</b>제안</button>
   </div>
   <div id="sheet"><div class="grab" id="grab"></div><div id="sbody"></div></div>
   <div class="rbar" id="rbar">
@@ -393,7 +395,7 @@ function setJob(on){S.job=on;on?gJob.addTo(map):map.removeLayer(gJob);drawJob();
 function openJob(i){const j=JOBS[i],l=LEAF[j[3]];
   show(hdr(`🏢 ${j[0]}`,`${l.s} ${l.f} ${j[4]} · ${j[2]}`)+
   `<div class="sec" style="border-top:0"><div class="kv"><div><div class="sm">국민연금 가입자 수</div><div class="big">${j[1].toLocaleString()}명</div><div class="sm">${JOB_YM} 기준</div></div></div>
-   <div class="fit na" style="margin-top:10px;font-size:12px">회사가 본사 한 곳에 직원을 모아 신고하기도 해서, 이 숫자가 이 위치에서 일하는 사람 수와 다를 수 있어요. 지도 위치는 ${j[7]===2?"동 중심(근사)":"구 중심(근사)"}이에요.</div></div>
+   <div class="fit na" style="margin-top:10px;font-size:12px">회사가 본사 한 곳에 직원을 모아 신고하기도 해서, 이 숫자가 이 위치에서 일하는 사람 수와 다를 수 있어요. 지도 위치는 ${j[7]===1?"브이월드 장소 검색으로 찾은 사업장 위치":j[7]===2?"동 중심(근사)":"구 중심(근사)"}이에요.</div></div>
    <div class="sec"><h4>${l.f} 지역 지표</h4>${indicators(l)}</div>
    <div class="sec src">출처: 국민연금공단 국민연금 가입 사업장 내역(공공데이터포털, ${JOB_YM}). 법인이면서 가입자 1,000명 이상만 표시.</div>`);}
 function nearJobs(a){return JOBS.map((j,i)=>({i,j,d:km(a,{lat:j[5],lng:j[6]})})).filter(x=>x.d<=10).sort((x,y)=>y.j[1]-x.j[1]).slice(0,5);}
@@ -401,6 +403,21 @@ function setSub(on){S.sub=on;on?(gSub.addTo(map),gStn.addTo(map)):(map.removeLay
 const AZ=13;
 const LAYERS={price:["시세","실거래 중위가"],grade:["급지","84㎡형 실거래 중위가 순 5단계(1급지가 가장 비쌈)"],job:["일자리","일자리 자족도",0],edu:["학군","천 명당 학원",1],green:["녹지","녹지 비율",2],life:["생활시설","10만 명당 문화시설",3],inc:["주민소득","주민 평균 급여",4]};
 
+// ── 방문 수·개선 제안(운영자 구글 시트에 저장, 개인정보 받지 않음) ──
+const FB="__FEEDBACK_URL__",FBON=FB.startsWith("https://script.google.com/");
+function fbPost(o){return fetch(FB,{method:"POST",body:JSON.stringify(o)}).then(r=>r.json());}
+(function visitPing(){if(!FBON)return;const d=new Date().toISOString().slice(0,10);try{if(localStorage.ynVd===d)return;localStorage.ynVd=d;}catch(e){}setTimeout(()=>fbPost({t:"visit"}).catch(()=>{}),3000);})();
+function visitStat(){const el=$("#vstat");if(!el||!FBON)return;fetch(FB).then(r=>r.json()).then(o=>{el.textContent=`누적 방문 ${o.total.toLocaleString()}회 · 오늘 ${o.today.toLocaleString()}회 (브라우저당 하루 1회로 셈)`;}).catch(()=>{});}
+function ideaSheet(){setTab("info");
+  show(`<div class="sh"><h2>개선 제안</h2><div class="meta">불편한 점, 틀린 자료, 있었으면 하는 기능을 알려 주세요</div><div class="act"><button onclick="hideSheet()">✕</button></div></div>
+  <div class="sec" style="border-top:0">${FBON?`<div class="seg" id="ik">${["기능 제안","오류 신고","자료가 틀려요","기타"].map((k,i)=>`<button class="${i?"":"on"}" onclick="$$('#ik button').forEach(b=>b.classList.remove('on'));this.classList.add('on')">${k}</button>`).join("")}</div>
+   <textarea id="im" maxlength="1000" rows="6" placeholder="예) 출퇴근 시간에 버스도 넣어 주세요 / ○○아파트 위치가 실제와 달라요" style="width:100%;margin-top:10px;box-sizing:border-box;border:var(--bw) solid var(--ink);border-radius:12px;padding:10px;font:inherit;font-size:14px;resize:vertical"></textarea>
+   <input id="ihp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+   <div class="src" style="margin:6px 0 10px">이름·전화번호 같은 개인정보는 적지 마세요. 보던 화면 위치(지도 좌표)가 함께 전달돼요. 답장은 블로그에 개선 소식으로 올려요.</div>
+   <button class="ideab" id="isend" onclick="ideaSend()">보내기</button>`:`<div class="src">제안 받기 준비 중이에요. 그동안은 블로그 댓글로 알려 주세요.</div><a class="ideab" style="display:block;text-align:center;text-decoration:none" href="https://blog.naver.com/sdgunno11" target="_blank">블로그로 가기</a>`}</div>`,"full");}
+function ideaSend(){const m=$("#im").value.trim();if(m.length<2)return alertBox("내용을 적어 주세요");const b=$("#isend");b.disabled=true;b.textContent="보내는 중…";
+  const k=($("#ik .on")||{}).textContent||"기타",v=location.hash+(S.sel!=null&&AP[S.sel]?" · "+AP[S.sel].name:"");
+  fbPost({t:"idea",k,m,v,hp:$("#ihp").value}).then(o=>{if(!o.ok)throw 0;alertBox("고맙습니다! 잘 받았어요");hideSheet();}).catch(()=>{b.disabled=false;b.textContent="보내기";alertBox("보내지 못했어요. 잠시 뒤 다시 해 주세요");});}
 // 내 위치: 브라우저에서만 쓰고 어디에도 보내거나 저장하지 않음
 const gMe=L.layerGroup().addTo(map);
 function goMe(auto){if(!navigator.geolocation){if(!auto)alertBox("이 브라우저는 위치를 지원하지 않아요");return;}
@@ -843,7 +860,7 @@ function blogSheet(){
   show(`<div class="sh"><h2>영끌노노 임장기</h2><div class="meta">블로그 글로 연결돼요</div><div class="act"><button onclick="hideSheet()">✕</button></div></div><div class="sec" style="border-top:0"><div class="list">${posts.map(p=>`<div onclick="window.open('${p[1]}')"><span>${p[0]}</span><span style="color:#888;font-size:12px">${p[2]}</span></div>`).join("")}</div></div>`,"peek");
 }
 function setTab(t){$$(".tabbar button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));}
-$$(".tabbar button").forEach(b=>b.onclick=()=>{const t=b.dataset.t;setTab(t);if(t==="map")hideSheet();if(t==="bud")budSheet();if(t==="fav")favSheet();if(t==="blog")blogSheet();if(t==="info")show(`<div class="sh"><h2>안내</h2><div class="act"><button onclick="hideSheet()">✕</button></div></div><div class="sec" style="border-top:0;font-size:13px;line-height:1.65">${document.querySelector(".note").innerHTML}</div>`,"full");});
+$$(".tabbar button").forEach(b=>b.onclick=()=>{const t=b.dataset.t;setTab(t);if(t==="map")hideSheet();if(t==="bud")budSheet();if(t==="fav")favSheet();if(t==="blog")blogSheet();if(t==="info"){show(`<div class="sh"><h2>안내</h2><div class="act"><button onclick="hideSheet()">✕</button></div></div><div class="sec" style="border-top:0"><button class="ideab" onclick="ideaSheet()">💬 개선 제안·오류 신고 보내기</button><div id="vstat" class="src" style="margin-top:8px"></div></div><div class="sec" style="font-size:13px;line-height:1.65">${document.querySelector(".note").innerHTML}</div>`,"full");visitStat();}});
 function setDev(on){S.dev=on;drawDev();drawLU();railState();}
 $("#cBud").onclick=()=>{setTab("bud");budSheet();};
 $("#cSize").onclick=e=>{const n=next(SIZES,S.size);S.size=n[0];e.target.textContent=n[1];e.target.classList.toggle("on",true);redraw();if(POP==="filter")openPop("filter");};
