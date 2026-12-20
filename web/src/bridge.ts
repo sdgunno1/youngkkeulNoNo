@@ -1,11 +1,13 @@
-// 기존 지도 코드(legacy/app.js)와 React 부품을 잇는 통로
-// - 기존 코드는 window.YN 에 상태(S)·지도(map)·상수를 올려 두고, "yn:ready" "yn:pop" "yn:state" 신호를 보낸다
-// - 기존 코드의 function 선언(fSize, tPoi 등)은 전역이라 call("이름", 인자)로 부른다
+// 지도 코드(map/)와 React 부품을 잇는 통로
+// - 지도 코드는 window.YN 에 상태(S)·지도(map)·상수를 올려 두고, "yn:ready" "yn:pop" "yn:state" "yn:tab" "yn:sheet" 신호를 보낸다
+// - 지도 코드의 함수는 register()로 등록되고, React는 call("이름", 인자)로 부른다
 import { useEffect, useReducer, useState } from "react";
+import type { State } from "./map/state";
 
 export type Pair = [string, string];
+type Fn = (...a: any[]) => unknown;
 export interface YN {
-  S: any;
+  S: State;
   map: any;
   SIZES: Pair[];
   AGES: Pair[];
@@ -13,6 +15,10 @@ export interface YN {
   SCH_DT: string;
   prTxt: () => string;
   CHIP: { bud: string; on2: boolean; apl: string };
+  /** 전역 번호 → 단지(불러온 것만) */
+  AP: Record<number, any>;
+  /** 등록된 지도 함수(점검·자동 확인용) */
+  fn: Record<string, Fn>;
 }
 declare global {
   interface Window {
@@ -20,12 +26,17 @@ declare global {
   }
 }
 
+/** 지도 코드가 등록한 함수들 */
+export const API: Record<string, Fn> = {};
+export const register = (f: Record<string, Fn>) => { Object.assign(API, f); };
+
 export const call = (name: string, ...args: unknown[]) => {
-  const f = (window as unknown as Record<string, unknown>)[name];
-  if (typeof f === "function") return (f as (...a: unknown[]) => unknown)(...args);
+  const f = API[name];
+  if (typeof f === "function") return f(...args);
+  console.warn("등록되지 않은 함수:", name);
 };
 
-/** 기존 코드가 준비되면 YN을 돌려주고, 상태가 바뀔 때마다 다시 그린다 */
+/** 지도 코드가 준비되면 YN을 돌려주고, 상태가 바뀔 때마다 다시 그린다 */
 export function useYN(): YN | undefined {
   const [yn, setYn] = useState<YN | undefined>(window.YN);
   const [, force] = useReducer((x: number) => x + 1, 0);

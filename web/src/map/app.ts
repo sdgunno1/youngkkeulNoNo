@@ -1,14 +1,19 @@
+// @ts-nocheck — 지도 본체(옛 legacy/app.js). 크기가 커서 아직 타입을 붙이지 않았다.
+// React 부품과 이어지는 부분(상태 S·칩·예산 계산·도구 함수)은 타입이 있는 state.ts·budget.ts·util.ts 에 있다.
+// React 쪽은 bridge의 call("이름")으로 여기 함수를 부른다(아래 register). 전역(window)에는
+// 아직 HTML 문자열 안 onclick이 부르는 함수만 올린다.
+import { register, API } from "../bridge";
+import { $, $$, getJ, eok, eokM, band, med, esc, km, dist, next } from "./util";
+import { S, CHIP, SIZES, AGES, PC, PG, SCH_DT, railState, prTxt } from "./state";
+import { PER1, PAY, budget, incPct, renderBud } from "./budget";
+import { visitPing } from "./visit";
+declare const L: any;
+
 let HKT={},SIDOS=[],ACAD=[],HD0=-730,LEAF=[],D=[],TOWN=[],JOBS=[],TRANSIT={lines:[],stations:[]},RAIL=[],RSTN=[],PLAN5=[],META={};
 let JOB_YM="",T0=new Date(),YEAR=new Date().getFullYear();
 let HAKGU=null,SCHOOLS=null,SEARCH=null;  // 필요할 때 불러옴
-const BASE={},SCH_DT="__SCHDT__";
+const BASE={};
 const AP={};  // 전역 번호 → 단지(구·시 파일을 불러올 때 채움)
-const getJ=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(u+" "+r.status);return r.json();});
-const PER1=66.53, PAY={4:47.74,6:59.96};
-const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
-const eok=v=>v==null?"-":(v>=10?v.toFixed(1):v.toFixed(2).replace(/0$/,""))+"억";
-const eokM=m=>m==null?"-":eok(m/10000);
-const band=a=>a>=55&&a<65?"59":a>=80&&a<90?"84":a>=100?"L":"etc";
 const dstr=d=>{const t=new Date(T0.getTime()+d*864e5);return `${t.getFullYear()}.${String(t.getMonth()+1).padStart(2,"0")}.${String(t.getDate()).padStart(2,"0")}`};
 const med=a=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
 
@@ -42,19 +47,6 @@ function loadLeaf(li){const l=LEAF[li];if(l.st===2)return Promise.resolve(l);if(
 function viewApts(b){const out=[];LEAF.forEach(l=>{if(!l.bounds||!b.intersects(l.bounds))return;
   if(l.st===2)out.push(...l.apts);else if(!l.st)loadLeaf(l.i).then(()=>{if(map.getZoom()>=AZ)drawA();});});return out;}
 // ── 상태 ──
-const S={poi:new Set(JSON.parse(localStorage.ynPoi||"[]")),zone:localStorage.ynZone==="1",aca:false,hh:0,cm:0,apl:true,pmin:0,pmax:40,nmin:0,near:{},pol:{},hide:{},job:false,sub:true,size:"84",age:"0",fit:false,layer:"price",dev:false,sel:null,work:JSON.parse(localStorage.getItem("ynWork")||"null"),...Object.assign({bon:false,inc:6000,cash:1.5,first:false,hm:3,dual:false,nw:false,bb:false,k2:false},JSON.parse(localStorage.getItem("ynBud")||"{}")),fav:new Set(JSON.parse(localStorage.getItem("ynFav2")||"[]"))};
-// 위쪽 칩(React Chips)에 보일 글자
-const CHIP={bud:"내 예산 -",on2:false,apl:"청약"};
-const SIZES=[["84","84㎡형"],["59","59㎡형"],["L","대형"],["all","전체 면적"]];
-const AGES=[["0","전체"],["5","5년 이내"],["10","10년 이내"],["20","20년 이내"],["99","20년 넘음"]];
-const next=(arr,v)=>arr[(arr.findIndex(x=>x[0]===v)+1)%arr.length];
-
-// 금융위 2025.6.27·10.15 대책: 6억 한도와 생애최초 LTV 70%는 수도권·규제지역만, 지방 생애최초는 80%
-function budget(reg,jb){
-  const dsr=S.inc*0.4/12/PER1,loanCap=(jb&&!reg)?dsr:Math.min(dsr,6),ltv=S.first?((jb&&!reg)?0.8:0.7):(reg?0.4:0.7);
-  const byLtv=S.cash/(1-ltv),max=Math.min(S.cash+loanCap,byLtv);
-  return {cash:S.cash,dsr,loanCap,ltv,max,limit:(S.cash+loanCap<=byLtv)?"소득(DSR)":"모은 돈(LTV)"};
-}
 function fitCls(p,l){if(p==null)return "na";if(!S.bon)return "";const m=budget(l.reg>0,!(l.m??1)).max,v=p/10000;return v<=m?"in":v<=m*1.1?"near":"out";}
 const sk=()=>S.size;
 const ageOk=a=>S.age==="0"?true:!a.age?false:S.age==="99"?a.age>20:a.age<=+S.age;
@@ -129,14 +121,10 @@ function setSub(on){S.sub=on;on?(gSub.addTo(map),gStn.addTo(map)):(map.removeLay
 const AZ=13;
 const LAYERS={price:["시세","실거래 중위가"],grade:["급지","84㎡형 실거래 중위가 순 5단계(1급지가 가장 비쌈)"],job:["일자리","일자리 자족도",0],edu:["학군","천 명당 학원",1],green:["녹지","녹지 비율",2],life:["생활시설","10만 명당 문화시설",3],inc:["주민소득","주민 평균 급여",4]};
 
-// ── 방문 수·개선 제안(운영자 구글 시트에 저장, 개인정보 받지 않음) ──
-const FB="__FEEDBACK_URL__",FBON=FB.startsWith("https://script.google.com/");
-function fbPost(o){return fetch(FB,{method:"POST",body:JSON.stringify(o)}).then(r=>r.json());}
+// ── 개선 제안·관리자(운영자 구글 시트에 저장, 개인정보 받지 않음) ──
 // 관리자 화면·개선 제안 화면은 React(web/src/InfoSheets.tsx)가 그린다. 비밀번호는 그쪽에서 sessionStorage에만 둔다
 function admSheet(){showR("adm",true,"full");}
-const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-(function visitPing(){if(!FBON||location.hostname!=="sdgunno1.github.io"||/Headless/.test(navigator.userAgent)||navigator.webdriver)return;  // 자동 확인용 브라우저는 세지 않음
-  const d=new Date().toISOString().slice(0,10);try{if(localStorage.ynAdmin==="1"||localStorage.ynVd===d)return;localStorage.ynVd=d;}catch(e){}setTimeout(()=>fbPost({t:"visit"}).catch(()=>{}),3000);})();
+visitPing();
 function ideaSheet(){setTab("info");showR("idea",true,"full");}
 const selName=()=>S.sel!=null&&AP[S.sel]?AP[S.sel].name:"";
 // 내 위치: 브라우저에서만 쓰고 어디에도 보내거나 저장하지 않음
@@ -286,7 +274,6 @@ function redraw(){
 let _rq=0;const redrawSoon=()=>{if(_rq)return;_rq=requestAnimationFrame(()=>{_rq=0;redraw();});};map.on("moveend",redrawSoon);map.on("moveend",setZone);setTimeout(setZone,0);map.on("moveend",()=>{const c=map.getCenter();history.replaceState(null,"",`#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}${S.dev?",dev":""}`);});
 
 // ── 생활시설(소상공인시장진흥공단 상가정보) — 크게 확대(16단계~)했을 때만 ──
-const PC={cv:["🏪","편의점"],mt:["🛒","슈퍼마켓"],cf:["☕","카페"],ph:["💊","약국"],hp:["🏥","병원"],cl:["🩺","내과·소아과"]},PG={cv:"cv",mt:"mt",cf:"cf",ph:"ph",hp:"hp",cl:"hp"};
 const gPoi=L.layerGroup().addTo(map),CPo=new Map(),PT={};let PIX=null;
 function drawPoi(){const it=[],on=S.poi;if(!on.size||map.getZoom()<16)return syncM(gPoi,CPo,it);
   if(!PIX){PIX="…";getJ("data/poi/index.json").then(d=>{PIX=new Set(d);drawPoi();}).catch(()=>{PIX=new Set();});}if(!(PIX instanceof Set))return syncM(gPoi,CPo,it);
@@ -325,7 +312,6 @@ function drawReg(){gReg.clearLayers();if(!S.pol.reg)return;
 let POP=null;
 function openPop(k){POP=k;dispatchEvent(new CustomEvent("yn:pop",{detail:k}));}
 function closePop(){POP=null;dispatchEvent(new CustomEvent("yn:pop",{detail:null}));}
-function railState(){dispatchEvent(new Event("yn:state"));}
 function fSize(v){S.size=v;redraw();openPop("filter");}
 function fAge(v){S.age=v;redraw();openPop("filter");}
 function fN(v){S.nmin=+v;redraw();openPop("filter");}
@@ -333,7 +319,6 @@ function fHH(v){S.hh=+v;redraw();railState();openPop("filter");}
 function fCM(v){S.cm=+v;redraw();railState();openPop("filter");}
 function fFit(v){S.fit=v==="1";redraw();openPop("filter");}
 function fReset(){S.size="84";S.age="0";S.nmin=0;S.fit=false;S.pmin=0;S.pmax=40;S.hh=0;S.cm=0;redraw();openPop("filter");}
-const prTxt=()=>S.pmin===0&&S.pmax>=40?"전체":`${S.pmin}억~${S.pmax>=40?"":S.pmax+"억"}`;
 function tg(k){k==="sub"?setSub(!S.sub):setJob(!S.job);openPop("near");}
 function tZone(){S.zone=!S.zone;localStorage.ynZone=S.zone?"1":"0";setZone();openPop("near");if(S.zone&&map.getZoom()<14)alertBox("지도를 더 확대하면 상업지역이 보여요");}
 function tn(k){S.near[k]=!S.near[k];drawSch();openPop("near");}
@@ -341,7 +326,7 @@ function tp(k){S.pol[k]=!S.pol[k];drawReg();openPop("policy");}
 function th(k){S.hide[k]=!S.hide[k];redraw();openPop("hide");}
 function tAca(){S.aca=!S.aca;drawAca();openPop("near");}
 function tApl(){S.apl=!S.apl;drawApl();openPop("near");}
-window.YN={S,map,SIZES,AGES,PC,SCH_DT,prTxt,CHIP};dispatchEvent(new Event("yn:ready"));
+window.YN={S,map,SIZES,AGES,PC,SCH_DT,prTxt,CHIP,AP,fn:API};dispatchEvent(new Event("yn:ready"));
 map.on("click",closePop);
 
 // ── 시트 ──
@@ -365,7 +350,6 @@ function goSchool(nm){const go=()=>{const a=AP[S.sel];if(!a)return;const b=nm.re
 function hideSheet(){gPl.clearLayers();sheet.className="";S.sel=null;drawA();setTab("map");}
 $("#grab").onclick=()=>{sheet.className=sheet.className==="full"?"peek":"full";};
 const regTxt=l=>l.reg===1?' · <span style="color:#b03a2e">규제지역<small style="color:#8a83a0"> (__REGASOF__ 국토부 발표)</small></span>':l.reg===2?' · <span style="color:#b37900">일부 규제(확인 필요)</span>':"";
-const km=(a,b)=>{const r=Math.PI/180,h=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lng-a.lng)*r/2)**2;return 12742*Math.asin(Math.sqrt(h));};
 const workL=()=>S.work;
 const workTxt=l=>{const w=workL();return w?` · 직장까지 직선 ${km(l,w).toFixed(0)}km`:"";};
 function hdr(t,m,extra=""){return `<div class="sh"><h2>${t}</h2><div class="meta">${m}</div><div class="act">${extra}<button onclick="hideSheet()">✕</button></div></div>`;}
@@ -439,8 +423,8 @@ function chart(T,fa,J){
   return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}${js.map(t=>`<circle cx="${x(t.d)}" cy="${y(t.p)}" r="2.4" fill="#20c997" fill-opacity=".55"/>`).join("")}${ts.map(t=>t.x?`<path d="M${x(t.d)-3},${y(t.p)-3}l6,6m0,-6l-6,6" stroke="#c0392b" stroke-width="1.5"/>`:t.r?`<circle cx="${x(t.d)}" cy="${y(t.p)}" r="3.2" fill="#fff" stroke="#f08c00" stroke-width="1.6"/>`:`<circle cx="${x(t.d)}" cy="${y(t.p)}" r="3" fill="#4c6ef5" fill-opacity=".7"/>`).join("")}</svg>
   <div class="lg"><span><i style="background:#4c6ef5"></i>매매</span><span><i style="border:1.6px solid #f08c00;background:#fff"></i>직거래</span>${js.length?'<span><i style="background:#20c997"></i>전세</span>':""}<span style="color:#c0392b">✕ 해제</span><span>점선 오른쪽 = 최근 1년</span></div>`;
 }
-function toggleFav(i){const k=AP[i].key;S.fav.has(k)?S.fav.delete(k):S.fav.add(k);localStorage.setItem("ynFav2",JSON.stringify([...S.fav]));openApt(AP[i],window._fa,true);drawA();}
-function dist(d){return d<1?Math.round(d*1000)+"m":d.toFixed(1)+"km";}
+let _fa=null;  // 단지 화면에서 고른 면적(관심단지 별을 눌러 다시 그릴 때 유지)
+function toggleFav(i){const k=AP[i].key;S.fav.has(k)?S.fav.delete(k):S.fav.add(k);localStorage.setItem("ynFav2",JSON.stringify([...S.fav]));openApt(AP[i],_fa,true);drawA();}
 function nearestDev(a){let best=null;RAIL.forEach(r=>r.lines.forEach(l=>l.forEach(p=>{const k=km(a,{lat:p[0],lng:p[1]});if(!best||k<best.d)best={n:r.n,d:k,ic:"🚆",lat:p[0],lng:p[1]};})));
   TOWN.forEach(t=>{const k=km(a,t);if(!best||k<best.d)best={n:t.n.replace(/ ?(공공주택지구|도시개발구역|택지개발지구|지구)$/,""),d:k,ic:"🏗️",lat:t.lat,lng:t.lng};});return best&&best.d<=5?best:null;}
 function focusApt(a){if(!a||a.lat==null)return;const sz=map.getSize(),pt=map.latLngToContainerPoint([a.lat,a.lng]),mob=innerWidth<=820;
@@ -449,7 +433,7 @@ function focusApt(a){if(!a||a.lat==null)return;const sz=map.getSize(),pt=map.lat
 function openApt(a,fa,keep){
   if(S.sel!==a.i)gPl.clearLayers();S.sel=a.i;if(!keep)setTimeout(()=>focusApt(a),80);const l=LEAF[a.li],areas={};a.T.forEach(t=>{const k=Math.floor(t.a);areas[k]=(areas[k]||0)+1;});
   const keys=Object.keys(areas).sort((x,y)=>areas[y]-areas[x]);
-  if(fa==null)fa=(S.size!=="all"&&keys.find(k=>band(+k)===S.size))||keys[0];window._fa=fa;
+  if(fa==null)fa=(S.size!=="all"&&keys.find(k=>band(+k)===S.size))||keys[0];_fa=fa;
   const ts=a.T.filter(t=>fa==="all"||Math.floor(t.a)==fa),okA=ts.filter(t=>!t.x),ok=okA.filter(t=>t.d>=0),last=okA[0],md=med(ok.map(t=>t.p));
   const pk=okA.reduce((m,t)=>!m||t.p>m.p?t:m,null),drop=last&&pk?Math.round((last.p/pk.p-1)*100):null;
   const js=a.J.filter(t=>t.d>=0&&(fa==="all"||Math.floor(t.a)==fa)),jmd=med(js.map(t=>t.p)),jr=jmd&&md?Math.round(jmd/md*100):null;
@@ -485,28 +469,6 @@ function openRail(i){const r=RAIL[i];
 // 내 예산 화면은 React(web/src/BudgetSheet.tsx)가 그린다. 값이 바뀌면 budChanged, 표시할 숫자는 budView
 function budSheet(){showR("bud",true,"full");}
 function budChanged(){localStorage.setItem("ynBud",JSON.stringify({bon:S.bon,inc:S.inc,cash:S.cash,first:S.first,hm:S.hm,dual:S.dual,nw:S.nw,bb:S.bb,k2:S.k2}));renderBud();drawWork();redraw();}
-// 정책 주택구입대출(주택도시기금, 2026-12-20 확인 · 2025.6.27. 이후 계약분 한도). 수도권은 LTV 70%, DTI 60%(금리 상단·30년으로 보수 계산)
-const POL_SRC="https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030101.jsp";
-function payPer1(r){const i=r/1200;return 1e4*i/(1-Math.pow(1+i,-360));}
-function polLoans(bank){const inc=S.inc,c=S.cash,P=[];
-  const add=(n,ok,why,cap,lim,r0,r1,u)=>{if(!ok){P.push({n,why});return;}
-    const dti=inc*0.6/12/payPer1(r1),loan=Math.min(lim,dti),mx=Math.min(cap,c+loan,c/0.3),ln=Math.max(0,Math.min(loan,mx-c));
-    P.push({n,mx:eok(mx),ln:eok(ln),r0,r1,cap,lim,u,up:mx>bank,capHit:mx>=cap});};
-  const cap1=(S.nw||S.k2)?6:5,lim1=(S.nw||S.k2)?3.2:S.first?2.4:2,inc1=S.nw?8500:(S.first||S.k2)?7000:6000;
-  add("내집마련 디딤돌",inc<=inc1,`부부합산 연소득 ${inc1.toLocaleString()}만 원 초과`,cap1,lim1,2.85,4.15,POL_SRC);
-  if(S.nw)add("신혼부부전용 구입자금",S.first&&inc<=8500,!S.first?"생애최초 구입만 가능":"부부합산 연소득 8,500만 원 초과",6,3.2,2.55,3.85,"https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030601.jsp");
-  if(S.bb)add("신생아 특례 디딤돌",inc<=(S.dual?20000:13000),`부부합산 연소득 ${S.dual?"2억":"1.3억"} 초과`,9,4,1.8,4.5,"https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030801.jsp");
-  return P;}
-// 청약 특별공급 소득기준: 청약홈 '2025년도 도시근로자 가구원수별 월평균소득'(100%, 원), 6~8인은 LH청약플러스
-const UW={1:7533763,2:7533763,3:7533763,4:8802202,5:9326985,6:9906263};
-function incPct(){return Math.round(S.inc*1e4/12/UW[Math.min(6,S.hm||3)]*100);}
-function renderBud(){const b0=budget(false);CHIP.bud=S.bon?`내 예산 ${eok(b0.max)}`:"내 예산 끔";CHIP.on2=S.bon;railState();}
-function budView(){
-  const b0=budget(false),b1=budget(true),b2=budget(false,true);
-  const byInc=b0.cash+b0.loanCap,byLtv=b0.cash/(1-b0.ltv),top=Math.max(byInc,byLtv,0.01),w=v=>Math.min(100,v/top*100).toFixed(0);
-  return {first:S.first,max0:eok(b0.max),max1:eok(b1.max),max2:eok(b2.max),dsrOver:b0.dsr>6,cash:eok(b0.cash),loanCap:eok(b0.loanCap),
-    byInc:eok(byInc),byLtv:eok(byLtv),ltvPct:Math.round(b0.ltv*100),ltvLoan:eok(byLtv-b0.cash),wInc:w(byInc),wLtv:w(byLtv),incMin:byInc<=byLtv,ltvMin:byLtv<byInc,
-    dsr:eok(b0.dsr),bank:eok(b0.max),pol:polLoans(b0.max)};}
 // 직장 검색: 브이월드 검색 API(장소·도로명 주소), 고른 위치는 이 기기에만 저장
 let _wn=0;
 function vwSearch(q,type){return new Promise(res=>{const cb="_vw"+(++_wn),sc=document.createElement("script");
@@ -564,6 +526,8 @@ function goTab(t){setTab(t);if(t==="map")hideSheet();if(t==="bud")budSheet();if(
 function setDev(on){S.dev=on;drawDev();drawLU();railState();}
 function cycleSize(){const n=next(SIZES,S.size);S.size=n[0];redraw();railState();if(POP==="filter")openPop("filter");}
 $("#bLayer").onclick=laySheet;
+$("#bMe").onclick=()=>goMe(false);
+$("#bIdea").onclick=()=>ideaSheet();
 $("#bWork").onclick=()=>{setTab("bud");budSheet();setTimeout(()=>$("#workq").focus(),250);};
 // 검색: 검색칸·결과 목록은 React(web/src/SearchBox.tsx). 검색 자료를 처음 받는 중이면 null을 주고, 다 받으면 again()을 부름
 function searchFind(s,again){if(!SEARCH){SEARCH=[];getJ("data/search.json").then(x=>{SEARCH=x;again();});return null;}
@@ -574,3 +538,10 @@ function goLeaf(i){const l=LEAF[i];map.setView([l.lat,l.lng],12);openLeaf(l);}
 getJ("data/core.json").then(c=>{initCore(c);grade();{const m=location.hash.match(/^#(3[3-8]\.\d+),(12[4-9]\.\d+|13[01]\.\d+),(\d+)(,dev)?/);if(m){if(m[4])S.dev=true;map.setView([+m[1],+m[2]],+m[3]);}else goMe(true);}initSub();renderBud();drawWork();setSub(false);redraw();railState();
   const ft=$("#foot");if(ft)ft.textContent=`실거래 ${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)} · ${META.built} 갱신`;})
  .catch(e=>{document.body.insertAdjacentHTML("afterbegin",`<div style="position:fixed;z-index:9999;top:0;left:0;right:0;background:#c0392b;color:#fff;padding:10px">자료를 불러오지 못했어요: ${e.message}</div>`);});
+
+// React 부품이 call("이름")으로 부르는 함수
+register({admSheet,alertBox,aplGo,aplSheet,budChanged,budSheet,closePop,cmpSheet,cycleSize,fAge,fCM,fFit,fHH,fReset,fSize,favSheet,goApt,goLeaf,goMe,
+  goPlace,goSchool,goTab,hideSheet,ideaSheet,openAptI,openApt,openPop,openTown,openRail,openApl,laySheet,railState,redraw,searchFind,selName,setDev,setGrade,setTab,setWork,
+  tAca,tApl,tPoi,tZone,tg,th,tn,toggleFav,tp,workFind,openLeaf,openJob,schPop,loadLeaf});
+// 아직 HTML 문자열 안 onclick="..."에서 부르는 함수만 전역으로(openLeaf 목록·주변 개발호재·시트 닫기 버튼)
+Object.assign(window,{goApt,hideSheet,openTown,openRail});

@@ -1,8 +1,10 @@
-// 시작점: React 화면을 붙인다. 아직 옮기지 않은 기존 지도 코드는 App이 화면을 붙인 뒤 실행한다.
+// 시작점: 지도 본체(map/)를 불러오고 React 화면을 붙인다.
 import { createRoot } from "react-dom/client";
 import "./styles/tokens.css";
 import "./legacy/app.css";
 import { App } from "./App";
+// 지도 본체(ES 모듈). 정적 HTML(#map·#sheet 등)만 쓰고, React 부품은 window.YN·신호로 상태를 받는다
+import "./map/app";
 
 createRoot(document.getElementById("react-root")!).render(<App />);
 

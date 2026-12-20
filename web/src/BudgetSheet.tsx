@@ -1,14 +1,9 @@
 // 내 예산(시트 안): 입력칸은 S에 바로 반영하고 이 기기(localStorage "ynBud")에만 저장
-// 최대 집값·정책대출 계산은 기존 코드(budView)가 하고, 여기서는 배치만 맡는다
+// 최대 집값·정책대출 계산은 map/budget.ts(budView)가 하고, 여기서는 배치만 맡는다
 import { useEffect, useRef, useState } from "react";
 import { call, useYN } from "./bridge";
-
-export interface PolLoan { n: string; why?: string; mx?: string; ln?: string; r0?: number; r1?: number; cap?: number; lim?: number; u?: string; up?: boolean; capHit?: boolean }
-export interface BudView {
-  first: boolean; max0: string; max1: string; max2: string; dsrOver: boolean; cash: string; loanCap: string;
-  byInc: string; byLtv: string; ltvPct: number; ltvLoan: string; wInc: string; wLtv: string; incMin: boolean; ltvMin: boolean; dsr: string;
-  bank: string; pol: PolLoan[];
-}
+import { budView, type BudView } from "./map/budget";
+import type { State } from "./map/state";
 export interface WorkRow { n: string; sub?: string; lat: number; lng: number }
 
 const Bar = ({ t, v, on, w }: { t: string; v: string; on: boolean; w: string }) => (
@@ -50,7 +45,7 @@ function PolBox({ v }: { v: BudView }) {
   );
 }
 
-/** 직장 검색: 검색은 기존 코드(workFind, 브이월드)가 하고 결과 목록만 여기서 그림 */
+/** 직장 검색: 검색은 지도 코드(workFind, 브이월드)가 하고 결과 목록만 여기서 그림 */
 function WorkSearch() {
   const [rows, setRows] = useState<WorkRow[] | "wait" | null>(null);
   const t = useRef(0);
@@ -85,8 +80,8 @@ export function BudgetSheet() {
   // 숫자 칸은 적는 그대로 보여 주고(빈칸 허용), S에는 숫자로 넣는다(예전 동작: +값||0)
   const [txt, setTxt] = useState(() => ({ inc: String(S?.inc ?? ""), cash: String(S?.cash ?? "") }));
   if (!yn || !S) return null;
-  const v = call("budView") as BudView;
-  const set = (k: Key, val: boolean | number) => {
+  const v = budView();
+  const set = <K extends Key>(k: K, val: State[K]) => {
     if (k !== "bon") S.bon = true; // 값을 고치면 예산 색칠을 켠다
     S[k] = val;
     call("budChanged");
