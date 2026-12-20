@@ -266,6 +266,7 @@ html,body,button,input,select,.src,table.tr,.ind,details table,.sh .meta,.wk sma
 .db b{color:#ffffffbf;font-weight:500}.db span{color:#fff;font-size:14px}
 .db.in{background:#0ca678}.db.in span{color:#fff}.db.near{background:#f08c00}.db.near span{color:#fff}
 .db.g1,.db.g2,.db.g3,.db.g4,.db.g5{color:#fff}
+.acg{transform:translate(-50%,-50%);white-space:nowrap;border-radius:8px;padding:2px 8px 3px;color:#fff;text-align:center;box-shadow:0 2px 6px #0003;cursor:pointer;line-height:1.2}.acg b{font-size:12.5px;font-weight:700}.acg small{display:block;font-size:10px;opacity:.92}.acg.a4{background:#e8590c}.acg.a3{background:#f76707}.acg.a2{background:#fd9a3c}.acg.a1{background:#f59f00}
 </style>
 </head>
 <body>
@@ -565,11 +566,17 @@ function drawLU(){gLU.clearLayers();const z=map.getZoom();if(!S.dev||z<15)return
     LUC[k].forEach(f=>{const c=luCat(f.t);L.polygon(f.g,{color:"#ffffff",weight:1,fillColor:c[2],fillOpacity:.85}).bindTooltip(`${f.t} · ${f.z}`,{sticky:true}).addTo(gLU);
       if(z>=16&&c[0]!=="도로")L.marker(f.c,{interactive:false,icon:L.divIcon({className:"",html:`<div class="lul">${f.t.replace(/용지$/,"")}</div>`,iconSize:null})}).addTo(gLU);});}
 }
-// ── 학원가(나이스 학원교습소정보, 동별 입시·검정 및 보습 학원·교습소 수) ──
+// ── 학원가(소상공인시장진흥공단 상가정보 입시·교과학원 좌표를 밀도로 묶은 영역) ──
 const gAca=L.layerGroup().addTo(map);
-function drawAca(){const it=[];if(!S.aca)return syncM(gAca,CC,it);const z=map.getZoom(),b=map.getBounds().pad(.2),min=z<11?60:z<13?20:5;
-  ACAD.forEach(([la,lo,tot,ex,dn])=>{if(ex<min||!b.contains([la,lo]))return;const r=Math.max(9,Math.min(46,Math.sqrt(ex)*2.2)),hot=ex>=300?"h3":ex>=100?"h2":"h1";
-    it.push({k:la+","+lo,ll:[la,lo],z:2000+ex,h:`<div class="aca ${hot}" style="width:${r*2}px;height:${r*2}px"><b>${z>=12||ex>=150?dn.replace(/\d+가$/,""):""}</b><span>${ex.toLocaleString()}</span></div>`,t:`${dn} 입시·보습 학원·교습소 ${ex.toLocaleString()}곳 (전체 ${tot.toLocaleString()}곳)`});});
+let ACAG=null;const gAcaP=L.layerGroup().addTo(map);
+function drawAca(){const it=[];gAcaP.clearLayers();if(!S.aca)return syncM(gAca,CC,it);
+  if(!ACAG){ACAG="…";fetch("data/acad.json").then(r=>r.json()).then(d=>{ACAG=d;drawAca();}).catch(()=>{ACAG=[];});}if(!Array.isArray(ACAG))return syncM(gAca,CC,it);
+  const z=map.getZoom(),b=map.getBounds().pad(.15),min=z<10?400:z<11?200:z<12?90:z<13?30:z<14?12:8;
+  ACAG.forEach(([la,lo,n,dn,sg,rg,sd,rs,h])=>{if(n<min||!b.contains([la,lo]))return;const tier=n>=200?"a4":n>=80?"a3":n>=30?"a2":"a1",col={a4:"#e8590c",a3:"#f76707",a2:"#fd9a3c",a1:"#fcc419"}[tier];
+    if(z>=12&&h.length>2)L.polygon(h,{color:col,weight:1.5,opacity:.95,fillColor:col,fillOpacity:z>=15?.28:.42,interactive:false}).addTo(gAcaP);
+    const rk=rs<=3?`${sd} ${rs}위`:rg<=3?`${sg.split(" ").pop()} ${rg}위`:"",nm=z<13?dn+" ":"";
+    it.push({k:"a"+la+","+lo,ll:[la,lo],z:3000+n,h:`<div class="acg ${tier}"><b>${nm}${n.toLocaleString()}개</b>${rk&&(z>=12||rs<=3)?`<small>${rk}</small>`:""}</div>`,
+      t:`${dn} 학원가 · 입시·교과학원 ${n.toLocaleString()}곳 (${sg} ${rg}위 · ${sd} ${rs}위) · 소상공인시장진흥공단 상가정보`,c:()=>map.fitBounds(L.latLngBounds(h),{maxZoom:16,padding:[60,60]})});});
   syncM(gAca,CC,it);}
 // ── 청약·분양(청약홈 분양정보, 한국부동산원) ──
 const gApl=L.layerGroup().addTo(map);let APL=null;
