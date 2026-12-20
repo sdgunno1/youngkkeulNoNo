@@ -1,6 +1,7 @@
 // React 쪽 화면. 기존 화면을 부품 단위로 하나씩 이곳으로 옮겨 온다.
 import { useEffect } from "react";
 import { RightMenu } from "./RightMenu";
+import { TabBar } from "./TabBar";
 import legacy from "./legacy/app.js?raw";
 
 let started = false;
@@ -13,5 +14,10 @@ export function App() {
     s.textContent = legacy;
     document.body.appendChild(s);
   }, []);
-  return <RightMenu />;
+  return (
+    <>
+      <RightMenu />
+      <TabBar />
+    </>
+  );
 }
