@@ -130,38 +130,13 @@ const LAYERS={price:["시세","실거래 중위가"],grade:["급지","84㎡형 �
 // ── 방문 수·개선 제안(운영자 구글 시트에 저장, 개인정보 받지 않음) ──
 const FB="__FEEDBACK_URL__",FBON=FB.startsWith("https://script.google.com/");
 function fbPost(o){return fetch(FB,{method:"POST",body:JSON.stringify(o)}).then(r=>r.json());}
-// 관리자: 비밀번호는 운영자 앱스 스크립트(스크립트 속성)에서만 확인. 이 창을 닫으면 로그인도 사라짐(sessionStorage)
-let ADM=null;
-function admSheet(){const pw=sessionStorage.ynPw;if(pw)return admLoad(pw);
-  show(`<div class="sh"><h2>관리자</h2><div class="act"><button onclick="hideSheet()">✕</button></div></div><div class="sec" style="border-top:0">
-   <input id="apw" type="password" autocomplete="current-password" placeholder="관리자 비밀번호" onkeydown="if(event.key==='Enter')admLogin()" style="width:100%;box-sizing:border-box;border:var(--bw) solid var(--ink);border-radius:12px;padding:10px;font:inherit;font-size:14px">
-   <button class="ideab" id="alog" style="margin-top:10px" onclick="admLogin()">로그인</button><div class="src" id="aerr" style="margin-top:8px;color:#c0392b"></div></div>`,"full");setTimeout(()=>$("#apw")&&$("#apw").focus(),100);}
-function admLogin(){const pw=$("#apw").value;if(!pw)return;$("#alog").disabled=true;admLoad(pw);}
-function admLoad(pw,extra){return fbPost({t:"admin",pw,a:"list",...(extra||{})}).then(o=>{
-    if(!o.ok){delete sessionStorage.ynPw;if($("#aerr")){$("#aerr").textContent=o.err||"로그인하지 못했어요";$("#alog").disabled=false;}else admSheet();return;}
-    sessionStorage.ynPw=pw;try{localStorage.ynAdmin="1";}catch(e){}ADM=o;admRender();})
-  .catch(()=>{if($("#aerr")){$("#aerr").textContent="연결하지 못했어요";$("#alog").disabled=false;}});}
-function admDone(row,st){admLoad(sessionStorage.ynPw,{a:"done",row,s:st});}
-function admOut(){delete sessionStorage.ynPw;ADM=null;hideSheet();alertBox("로그아웃했어요");}
-function admRender(){const o=ADM,mx=Math.max(1,...o.visits.map(v=>v[1]));
-  show(`<div class="sh"><h2>관리자</h2><div class="meta">누적 방문 ${o.stats.total.toLocaleString()}회 · 오늘 ${o.stats.today.toLocaleString()}회 · 제안 ${o.ideas.length}건 · 이 브라우저는 방문 수에서 빠짐</div><div class="act"><button onclick="admOut()" title="로그아웃">⎋</button><button onclick="hideSheet()">✕</button></div></div>
-  <div class="sec" style="border-top:0"><h4>날짜별 방문 (최근 60일)</h4><div style="display:flex;align-items:flex-end;gap:2px;height:70px">${o.visits.map(([d,n])=>`<i title="${d} · ${n}회" style="flex:1;background:#7c4dff;border-radius:2px 2px 0 0;height:${Math.max(2,n/mx*100)}%"></i>`).join("")||'<span class="src">아직 기록이 없어요</span>'}</div></div>
-  <div class="sec"><h4>제안 (최근 것부터)</h4>${o.ideas.map(([row,t,k,m,v,st])=>`<div class="admi"><div><span class="tag">${esc(k)}</span> <small>${t}</small>${st?` <b class="st">${esc(st)}</b>`:""}</div><p>${esc(m)}</p>${v?`<small>${String(v).startsWith("#")?`<a href="${esc(String(v).split(" · ")[0])}" onclick="setTimeout(()=>location.reload(),50)">보던 화면</a>`:""} ${esc(String(v).split(" · ")[1]||"")}</small>`:""}
-     <div class="admb">${["반영함","검토 중","보류"].map(x=>`<button onclick="admDone(${row},'${x}')">${x}</button>`).join("")}${st?`<button onclick="admDone(${row},'')">표시 지움</button>`:""}</div></div>`).join("")||'<span class="src">아직 제안이 없어요</span>'}</div>`,"full");}
+// 관리자 화면·개선 제안 화면은 React(web/src/InfoSheets.tsx)가 그린다. 비밀번호는 그쪽에서 sessionStorage에만 둔다
+function admSheet(){showR("adm",true,"full");}
 const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 (function visitPing(){if(!FBON||location.hostname!=="sdgunno1.github.io"||/Headless/.test(navigator.userAgent)||navigator.webdriver)return;  // 자동 확인용 브라우저는 세지 않음
   const d=new Date().toISOString().slice(0,10);try{if(localStorage.ynAdmin==="1"||localStorage.ynVd===d)return;localStorage.ynVd=d;}catch(e){}setTimeout(()=>fbPost({t:"visit"}).catch(()=>{}),3000);})();
-function visitStat(){const el=$("#vstat");if(!el||!FBON)return;fetch(FB).then(r=>r.json()).then(o=>{el.textContent=`누적 방문 ${o.total.toLocaleString()}회 · 오늘 ${o.today.toLocaleString()}회 (브라우저당 하루 1회로 셈)${localStorage.ynAdmin==="1"?" · 이 브라우저는 관리자라 안 셈":""}`;}).catch(()=>{});}
-function ideaSheet(){setTab("info");
-  show(`<div class="sh"><h2>개선 제안</h2><div class="meta">불편한 점, 틀린 자료, 있었으면 하는 기능을 알려 주세요</div><div class="act"><button onclick="hideSheet()">✕</button></div></div>
-  <div class="sec" style="border-top:0">${FBON?`<div class="seg" id="ik">${["기능 제안","오류 신고","자료가 틀려요","기타"].map((k,i)=>`<button class="${i?"":"on"}" onclick="$$('#ik button').forEach(b=>b.classList.remove('on'));this.classList.add('on')">${k}</button>`).join("")}</div>
-   <textarea id="im" maxlength="1000" rows="6" placeholder="예) 출퇴근 시간에 버스도 넣어 주세요 / ○○아파트 위치가 실제와 달라요" style="width:100%;margin-top:10px;box-sizing:border-box;border:var(--bw) solid var(--ink);border-radius:12px;padding:10px;font:inherit;font-size:14px;resize:vertical"></textarea>
-   <input id="ihp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
-   <div class="src" style="margin:6px 0 10px">이름·전화번호 같은 개인정보는 적지 마세요. 보던 화면 위치(지도 좌표)가 함께 전달돼요. 답장은 블로그에 개선 소식으로 올려요.</div>
-   <button class="ideab" id="isend" onclick="ideaSend()">보내기</button>`:`<div class="src">제안 받기 준비 중이에요. 그동안은 블로그 댓글로 알려 주세요.</div><a class="ideab" style="display:block;text-align:center;text-decoration:none" href="https://blog.naver.com/sdgunno11" target="_blank">블로그로 가기</a>`}</div>`,"full");}
-function ideaSend(){const m=$("#im").value.trim();if(m.length<2)return alertBox("내용을 적어 주세요");const b=$("#isend");b.disabled=true;b.textContent="보내는 중…";
-  const k=($("#ik .on")||{}).textContent||"기타",v=location.hash+(S.sel!=null&&AP[S.sel]?" · "+AP[S.sel].name:"");
-  fbPost({t:"idea",k,m,v,hp:$("#ihp").value}).then(o=>{if(!o.ok)throw 0;alertBox("고맙습니다! 잘 받았어요");hideSheet();}).catch(()=>{b.disabled=false;b.textContent="보내기";alertBox("보내지 못했어요. 잠시 뒤 다시 해 주세요");});}
+function ideaSheet(){setTab("info");showR("idea",true,"full");}
+const selName=()=>S.sel!=null&&AP[S.sel]?AP[S.sel].name:"";
 // 내 위치: 브라우저에서만 쓰고 어디에도 보내거나 저장하지 않음
 const gMe=L.layerGroup().addTo(map);
 function goMe(auto){if(!navigator.geolocation){if(!auto)alertBox("이 브라우저는 위치를 지원하지 않아요");return;}
@@ -584,38 +559,33 @@ function laySheet(){
   $("#lDev").onchange=e=>setDev(e.target.checked);
   $("#lZone").onchange=e=>{S.zone=e.target.checked;localStorage.ynZone=S.zone?"1":"0";setZone();};
 }
+// 관심단지·비교 화면은 React(web/src/FavSheet.tsx)가 그린다. 여기서는 보여 줄 값만 만든다
 function cmpSheet(ids){if(ids.length<2||ids.length>4){alertBox("2~4곳을 골라 주세요");return;}const A=ids.map(i=>AP[i]),k=S.size==="all"?"84":S.size,C=["#4c6ef5","#f76707","#12b886","#ae3ec9"];
-  const row=(t,f)=>`<tr><td>${t}</td>${A.map(a=>`<td>${f(a)}</td>`).join("")}</tr>`;
   const T=a=>a.T.filter(t=>!t.x&&band(t.a)===k),T1=a=>T(a).filter(t=>t.d>=0),J1=a=>a.J.filter(t=>t.d>=0&&band(t.a)===k);
   const mm=a=>{const by={};T(a).forEach(t=>{const q=Math.floor((t.d-HD0)/91);(by[q]=by[q]||[]).push(t.p);});return Object.entries(by).map(([q,v])=>[+q,med(v)]);};
   const all=A.flatMap(a=>mm(a).map(x=>x[1])),lo=Math.min(...all),hi=Math.max(...all),W=340,H=140,pl=38,nq=Math.ceil((365-HD0)/91),x=q=>pl+(W-pl-8)*q/(nq-1||1),y=v=>8+(H-26)*(1-(v-lo)/((hi-lo)||1));
-  const svg=all.length?`<svg viewBox="0 0 ${W} ${H}" width="100%"><text x="${pl-3}" y="${y(hi)+3}" font-size="9" text-anchor="end" fill="#888">${eokM(hi)}</text><text x="${pl-3}" y="${y(lo)+3}" font-size="9" text-anchor="end" fill="#888">${eokM(lo)}</text>${A.map((a,j)=>{const p=mm(a).sort((u,v)=>u[0]-v[0]);return `<polyline fill="none" stroke="${C[j]}" stroke-width="2.2" points="${p.map(([q,v])=>x(q)+","+y(v)).join(" ")}"/>`+p.map(([q,v])=>`<circle cx="${x(q)}" cy="${y(v)}" r="2.5" fill="${C[j]}"/>`).join("");}).join("")}
-   ${[0,4,8].filter(q=>q<nq).map(q=>`<text x="${x(q)}" y="${H-3}" font-size="9" fill="#888">${dstr(HD0+q*91).slice(2,7)}</text>`).join("")}</svg>`:"";
+  const chart=all.length?{W,H,pl,hi:[y(hi)+3,eokM(hi)],lo:[y(lo)+3,eokM(lo)],lines:A.map(a=>mm(a).sort((u,v)=>u[0]-v[0]).map(([q,v])=>[x(q),y(v)])),
+    xl:[0,4,8].filter(q=>q<nq).map(q=>[x(q),dstr(HD0+q*91).slice(2,7)])}:null;
   const fmtJ=a=>{const s=med(T1(a).map(t=>t.p)),j=med(J1(a).map(t=>t.p));return s&&j?Math.round(j/s*100)+"%":"-";};
   const drop=a=>{const t=T(a);if(!t.length)return "-";const pk=Math.max(...t.map(u=>u.p)),la=t.sort((u,v)=>v.d-u.d)[0].p;return la===pk?"최고가":Math.round((la/pk-1)*100)+"%";};
-  show(`<div class="sh"><h2>단지 비교</h2><div class="meta">${k==="L"?"대형":k+"㎡형"} 기준 · 그래프는 3개월 묶음 중위가</div><div class="act"><button onclick="favSheet()">←</button><button onclick="hideSheet()">✕</button></div></div>
-  <div class="sec" style="border-top:0"><div class="lg">${A.map((a,j)=>`<span><i style="background:${C[j]}"></i>${a.name}</span>`).join("")}</div>${svg}
-  <div style="overflow-x:auto"><table class="tr cmp"><tr><th></th>${A.map((a,j)=>`<th style="color:${C[j]}">${a.name}</th>`).join("")}</tr>
-  ${row("위치",a=>LEAF[a.li].n+" "+a.umd)}${row("최근 거래",a=>{const t=T(a)[0];return t?eokM(t.p)+"<br><small>"+dstr(t.d).slice(2)+"</small>":"-";})}${row("1년 중위",a=>eokM(med(T1(a).map(t=>t.p))))}
-  ${row("3년 최고가 대비",drop)}${row("전세가율",fmtJ)}${row("1년 거래",a=>T1(a).length+"건")}${row("세대수",a=>a.K?a.K[0].toLocaleString():"-")}${row("연차",a=>a.age?a.age+"년차":"-")}
-  ${row("주차/세대",a=>a.K&&a.K[3]?(a.K[3]/a.K[0]).toFixed(2)+"대":"-")}${row("가까운 역",a=>{const s=nearStn(a);return s?s.n+"<br><small>"+dist(s.d)+"</small>":"-";})}${row("배정 초",a=>(a.es||[]).slice(0,2).join("<br>")||"-")}
-  ${S.work?row("출퇴근(추정)",a=>{const c=commute(a);return c!=null?"약 "+c+"분":"-";}):""}${row("규제지역",a=>LEAF[a.li].reg?"예":"아니오")}${row("급지",a=>LEAF[a.li].g?LEAF[a.li].g+"급지":"-")}</table></div>
-  <div class="src">국토교통부 매매·전월세 실거래, 공동주택관리정보. 거리는 직선, 출퇴근은 지하철 기준 추정. 가격 전망 없음.</div></div>`,"full");}
+  // 칸 하나 = {l: 줄들, s: 아래 작은 글씨}
+  const row=(t,f)=>({t,c:A.map(a=>{const v=f(a);return typeof v==="string"?{l:[v]}:v;})});
+  const rows=[row("위치",a=>LEAF[a.li].n+" "+a.umd),row("최근 거래",a=>{const t=T(a)[0];return t?{l:[eokM(t.p)],s:dstr(t.d).slice(2)}:"-";}),row("1년 중위",a=>eokM(med(T1(a).map(t=>t.p)))),
+    row("3년 최고가 대비",drop),row("전세가율",fmtJ),row("1년 거래",a=>T1(a).length+"건"),row("세대수",a=>a.K?a.K[0].toLocaleString():"-"),row("연차",a=>a.age?a.age+"년차":"-"),
+    row("주차/세대",a=>a.K&&a.K[3]?(a.K[3]/a.K[0]).toFixed(2)+"대":"-"),row("가까운 역",a=>{const s=nearStn(a);return s?{l:[s.n],s:dist(s.d)}:"-";}),row("배정 초",a=>{const e=(a.es||[]).slice(0,2);return e.length?{l:e}:"-";}),
+    ...(S.work?[row("출퇴근(추정)",a=>{const c=commute(a);return c!=null?"약 "+c+"분":"-";})]:[]),row("규제지역",a=>LEAF[a.li].reg?"예":"아니오"),row("급지",a=>LEAF[a.li].g?LEAF[a.li].g+"급지":"-")];
+  showR("cmp",{size:k==="L"?"대형":k+"㎡형",names:A.map(a=>a.name),colors:C,chart,rows},"full");}
 function alertBox(t){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),1800);}
 async function favSheet(){
   const keys=[...S.fav],lis=[...new Set(keys.map(k=>LEAF.findIndex(l=>l.c===k.split("|")[0])).filter(i=>i>=0))];
   await Promise.all(lis.map(loadLeaf));
   const list=keys.map(k=>Object.values(AP).find(a=>a.key===k)).filter(Boolean);
-  show(`<div class="sh"><h2>관심단지</h2><div class="meta">이 기기에만 저장돼요</div><div class="act"><button onclick="hideSheet()">✕</button></div></div><div class="sec" style="border-top:0">${list.length?`<div class="list cmpl">${list.map(a=>`<div><label><input type="checkbox" class="cmpk" value="${a.i}"></label><span onclick="goApt(${a.i},${a.li})" style="flex:1">${a.name} <small style="color:#888">${LEAF[a.li].f}</small></span><span>${eokM(a.last.all&&a.last.all.p)}</span></div>`).join("")}</div>
-   <button class="btn g" style="width:100%;border:0;cursor:pointer" onclick="cmpSheet([...document.querySelectorAll('.cmpk:checked')].map(x=>+x.value))">고른 단지 비교 (2~4곳)</button>`:'<div class="src">단지 화면에서 ☆를 누르면 여기 모여요. 2~3곳을 모아 비교해 보세요.</div>'}</div>`,"peek");
+  showR("fav",list.map(a=>({i:a.i,li:a.li,name:a.name,f:LEAF[a.li].f,p:eokM(a.last.all&&a.last.all.p)})),"peek");
 }
-function blogSheet(){
-  const posts=[["2022.11.05 루원, 검로푸, 검단","https://blog.naver.com/sdgunno11/222921205899","인천 서구"],["2022.12.17 부천/부평 임장기","https://blog.naver.com/sdgunno11/222958436589","부천시·부평구"],["부동산 어플 비교: 호갱노노와 네이버페이 부동산 쓰는 순서","https://blog.naver.com/sdgunno11/224522508470","앱 사용법"]];
-  show(`<div class="sh"><h2>영끌노노 임장기</h2><div class="meta">블로그 글로 연결돼요</div><div class="act"><button onclick="hideSheet()">✕</button></div></div><div class="sec" style="border-top:0"><div class="list">${posts.map(p=>`<div onclick="window.open('${p[1]}')"><span>${p[0]}</span><span style="color:#888;font-size:12px">${p[2]}</span></div>`).join("")}</div></div>`,"peek");
-}
+function blogSheet(){showR("blog",true,"peek");}
 // 하단 탭 화면은 React(web/src/TabBar.tsx)가 그린다. setTab은 선택 표시 신호만, goTab은 탭을 눌렀을 때 할 일
 function setTab(t){dispatchEvent(new CustomEvent("yn:tab",{detail:t}));}
-function goTab(t){setTab(t);if(t==="map")hideSheet();if(t==="bud")budSheet();if(t==="fav")favSheet();if(t==="blog")blogSheet();if(t==="info"){show(`<div class="sh"><h2>안내</h2><div class="act"><button onclick="hideSheet()">✕</button></div></div><div class="sec" style="border-top:0"><button class="ideab" onclick="ideaSheet()">💬 개선 제안·오류 신고 보내기</button><div id="vstat" class="src" style="margin-top:8px"></div>${FBON?`<a href="javascript:admSheet()" class="src" style="display:inline-block;margin-top:6px;text-decoration:underline">관리자</a>`:""}</div><div class="sec" style="font-size:13px;line-height:1.65">${document.querySelector(".note").innerHTML}</div>`,"full");visitStat();}}
+function goTab(t){setTab(t);if(t==="map")hideSheet();if(t==="bud")budSheet();if(t==="fav")favSheet();if(t==="blog")blogSheet();if(t==="info")showR("info",true,"full");}
 function setDev(on){S.dev=on;drawDev();drawLU();railState();}
 $("#cBud").onclick=()=>{setTab("bud");budSheet();};
 $("#cSize").onclick=e=>{const n=next(SIZES,S.size);S.size=n[0];e.target.textContent=n[1];e.target.classList.toggle("on",true);redraw();if(POP==="filter")openPop("filter");};
