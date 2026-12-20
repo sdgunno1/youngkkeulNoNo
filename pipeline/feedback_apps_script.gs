@@ -7,9 +7,11 @@
  *  3) [배포] → [새 배포] → 유형 '웹 앱' → 실행: 나, 액세스 권한: 모든 사용자 → [배포] → 권한 허용.
  *  4) 나온 '웹 앱 URL'(https://script.google.com/macros/s/.../exec)을 알려 주면 앱에 연결한다.
  *
- * 관리자 로그인(선택):
- *  - [프로젝트 설정(톱니)] → [스크립트 속성] → 속성 추가: 이름 ADMIN_PW, 값 = 관리자 비밀번호(12자 이상 권장) → 저장.
- *  - 비밀번호는 이 스크립트 속성에만 있고 깃허브·앱 화면에는 없다. 5번 틀리면 15분 잠김.
+ * 관리자 로그인(아이디 + 비밀번호):
+ *  - [프로젝트 설정(톱니)] → [스크립트 속성] → 속성 추가
+ *      ADMIN_ID = 관리자 아이디,  ADMIN_PW = 관리자 비밀번호(12자 이상 권장) → 저장.
+ *  - 아이디·비밀번호는 이 스크립트 속성에만 있고 깃허브·앱 화면에는 없다. 5번 틀리면 15분 잠김.
+ *  - 관리자 화면은 앱 화면에 메뉴가 없고, 주소 끝에 #admin 을 붙여 연다.
  *  - 코드를 바꾼 뒤에는 [배포] → [배포 관리] → 연필(수정) → 버전 '새 버전' → [배포] (URL 그대로 유지).
  *
  * 저장하는 것: 날짜별 방문 수, 제안 글(종류·내용·보던 화면·시각). IP·이름·연락처 등 개인정보는 받지 않는다.
@@ -45,17 +47,17 @@ function doGet() {
 }
 
 // 관리자 확인: 스크립트 속성 ADMIN_PW와 비교, 연속 실패 시 잠금
-function admin_(pw) {
-  const p = PropertiesService.getScriptProperties(), real = p.getProperty("ADMIN_PW") || "";
+function admin_(id, pw) {
+  const p = PropertiesService.getScriptProperties(), realId = p.getProperty("ADMIN_ID") || "", real = p.getProperty("ADMIN_PW") || "";
   const until = Number(p.getProperty("lock_until") || 0);
-  if (!real) return "관리자 비밀번호가 아직 설정되지 않았어요(스크립트 속성 ADMIN_PW)";
+  if (!realId || !real) return "관리자 아이디·비밀번호가 아직 설정되지 않았어요(스크립트 속성 ADMIN_ID, ADMIN_PW)";
   if (Date.now() < until) return "여러 번 틀려서 잠시 잠겼어요. 15분 뒤 다시 해 주세요";
-  if (String(pw || "") !== real) {
+  if (String(id || "") !== realId || String(pw || "") !== real) {
     const f = Number(p.getProperty("fail") || 0) + 1;
     if (f >= 5) p.setProperties({ fail: "0", lock_until: String(Date.now() + 15 * 60 * 1000) });
     else p.setProperty("fail", String(f));
     Utilities.sleep(800);
-    return "비밀번호가 맞지 않아요";
+    return "아이디 또는 비밀번호가 맞지 않아요";
   }
   p.setProperty("fail", "0");
   return "";
@@ -69,14 +71,14 @@ function adminData_() {
   return { ok: true, stats: stats_(), visits: visits, ideas: ideas };
 }
 
-// {t:"admin", pw, a:"list"} 관리자 화면 자료 / {t:"admin", pw, a:"done", row, s} 제안 처리 표시
+// {t:"admin", id, pw, a:"list"} 관리자 화면 자료 / {t:"admin", pw, a:"done", row, s} 제안 처리 표시
 // {t:"visit"} 방문 1회(브라우저당 하루 1번만 보냄) / {t:"idea", k, m, v} 개선 제안
 function doPost(e) {
   let d = {};
   try { d = JSON.parse(e.postData.contents || "{}"); } catch (err) { return json_({ ok: false }); }
   if (d.hp) return json_({ ok: true });   // 자동 입력 봇(숨은 칸을 채움)은 저장하지 않음
   if (d.t === "admin") {
-    const err = admin_(d.pw);
+    const err = admin_(d.id, d.pw);
     if (err) return json_({ ok: false, err: err });
     if (d.a === "done") {
       const sh = sheet_("제안", ["시각", "종류", "내용", "보던 화면", "처리"]), row = Number(d.row);

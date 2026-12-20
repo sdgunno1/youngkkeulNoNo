@@ -1,6 +1,6 @@
 // 임장기·안내·개선 제안·관리자 화면(시트 안)
 // - 제안은 운영자 구글 앱스 스크립트로 보냄. 이름·연락처 같은 개인정보 칸은 없음
-// - 관리자 비밀번호는 이 창의 sessionStorage("ynPw")에만 두고, 다른 곳에 저장하거나 기록하지 않음
+// - 관리자 아이디·비밀번호는 이 창의 sessionStorage("ynId"·"ynPw")에만 두고, 다른 곳에 저장하거나 기록하지 않음
 import { useEffect, useRef, useState } from "react";
 import { call } from "./bridge";
 import { FB, FBON, fbPost } from "./feedback";
@@ -42,7 +42,6 @@ export function InfoSheet() {
       <div className="sec" style={{ borderTop: 0 }}>
         <button className="ideab" onClick={() => call("ideaSheet")}>💬 개선 제안·오류 신고 보내기</button>
         <div id="vstat" className="src" style={{ marginTop: 8 }}>{vs}</div>
-        {FBON && <a href="#" onClick={(e) => { e.preventDefault(); call("admSheet"); }} className="src" style={{ display: "inline-block", marginTop: 6, textDecoration: "underline" }}>관리자</a>}
       </div>
       <div className="sec" style={{ fontSize: 13, lineHeight: 1.65 }} dangerouslySetInnerHTML={{ __html: note }} />
     </>
@@ -99,21 +98,22 @@ export function AdminSheet() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [login, setLogin] = useState(!sessionStorage.ynPw);
-  const pwEl = useRef<HTMLInputElement>(null);
-  const load = (pw: string, extra?: Record<string, unknown>) =>
-    fbPost({ t: "admin", pw, a: "list", ...(extra || {}) }).then((o) => {
-      if (!o.ok) { delete sessionStorage.ynPw; setData(null); setLogin(true); setErr(o.err || "로그인하지 못했어요"); setBusy(false); return; }
-      sessionStorage.ynPw = pw;
+  const pwEl = useRef<HTMLInputElement>(null), idEl = useRef<HTMLInputElement>(null);
+  const forget = () => { delete sessionStorage.ynId; delete sessionStorage.ynPw; };
+  const load = (id: string, pw: string, extra?: Record<string, unknown>) =>
+    fbPost({ t: "admin", id, pw, a: "list", ...(extra || {}) }).then((o) => {
+      if (!o.ok) { forget(); setData(null); setLogin(true); setErr(o.err || "로그인하지 못했어요"); setBusy(false); return; }
+      sessionStorage.ynId = id; sessionStorage.ynPw = pw;
       try { localStorage.ynAdmin = "1"; } catch (e) { /* 저장 못 해도 계속 */ }
       setData(o); setLogin(false); setBusy(false);
     }).catch(() => { setErr("연결하지 못했어요"); setBusy(false); setLogin(true); });
   useEffect(() => {
-    if (sessionStorage.ynPw) load(sessionStorage.ynPw);
-    else { const t = setTimeout(() => pwEl.current?.focus(), 100); return () => clearTimeout(t); }
+    if (sessionStorage.ynPw) load(sessionStorage.ynId || "", sessionStorage.ynPw);
+    else { const t = setTimeout(() => idEl.current?.focus(), 100); return () => clearTimeout(t); }
   }, []);
-  const submit = () => { const pw = pwEl.current!.value; if (!pw) return; setBusy(true); setErr(""); load(pw); };
-  const done = (row: number, s: string) => load(sessionStorage.ynPw, { a: "done", row, s });
-  const out = () => { delete sessionStorage.ynPw; setData(null); call("hideSheet"); alertBox("로그아웃했어요"); };
+  const submit = () => { const id = idEl.current!.value.trim(), pw = pwEl.current!.value; if (!id || !pw) { setErr("아이디와 비밀번호를 넣어 주세요"); return; } setBusy(true); setErr(""); load(id, pw); };
+  const done = (row: number, s: string) => load(sessionStorage.ynId || "", sessionStorage.ynPw, { a: "done", row, s });
+  const out = () => { forget(); setData(null); call("hideSheet"); alertBox("로그아웃했어요"); };
 
   if (login || !data)
     return (
@@ -122,6 +122,8 @@ export function AdminSheet() {
         <div className="sec" style={{ borderTop: 0 }}>
           {login ? (
             <>
+              <input id="aid" ref={idEl} type="text" autoComplete="username" autoCapitalize="off" spellCheck={false} placeholder="관리자 아이디"
+                onKeyDown={(e) => { if (e.key === "Enter") pwEl.current?.focus(); }} style={{ ...box, padding: 10, marginBottom: 8 }} />
               <input id="apw" ref={pwEl} type="password" autoComplete="current-password" placeholder="관리자 비밀번호"
                 onKeyDown={(e) => { if (e.key === "Enter") submit(); }} style={{ ...box, padding: 10 }} />
               <button className="ideab" id="alog" style={{ marginTop: 10 }} disabled={busy} onClick={submit}>로그인</button>
