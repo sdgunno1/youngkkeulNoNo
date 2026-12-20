@@ -1,19 +1,28 @@
-// 시트 내용(#sbody 안). 기존 코드가 show(html) 또는 showApt(값)을 부르면 곧바로(flushSync) 그린다
-// — 기존 코드가 그린 직후 안쪽 입력칸(#inc 등)을 찾기 때문에 동기로 그려야 한다
+// 시트 내용(#sbody 안). 기존 코드가 show(html) 또는 showR(종류, 값)을 부르면 곧바로(flushSync) 그린다
+// — 기존 코드가 그린 직후 안쪽 입력칸(#workq 등)을 찾기도 해서 동기로 그린다
 import { createPortal, flushSync } from "react-dom";
 import { useEffect, useState } from "react";
 import { AptSheet, type Apt } from "./AptSheet";
+import { BudgetSheet } from "./BudgetSheet";
 
-type Content = { html?: string; apt?: Apt };
+type Content = { html?: string; apt?: Apt; bud?: true };
 
 export function Sheet() {
-  const [c, setC] = useState<Content>({});
+  const [c, setC] = useState<{ d: Content; n: number }>({ d: {}, n: 0 });
   useEffect(() => {
-    const on = (e: Event) => { const d = (e as CustomEvent<Content>).detail; flushSync(() => setC(d)); };
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<Content>).detail;
+      flushSync(() => setC((o) => ({ d, n: o.n + 1 })));
+    };
     addEventListener("yn:sheet", on);
     return () => removeEventListener("yn:sheet", on);
   }, []);
   const host = document.getElementById("sbody");
   if (!host) return null;
-  return createPortal(c.apt ? <AptSheet a={c.apt} /> : <div style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: c.html ?? "" }} />, host);
+  const d = c.d;
+  // 단지 상세는 같은 부품을 이어 쓰고(펼친 내역 유지), 나머지 화면은 열 때마다 새로 그린다(예전 동작과 같음)
+  const body = d.apt ? <AptSheet a={d.apt} />
+    : d.bud ? <BudgetSheet key={c.n} />
+    : <div key={c.n} style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: d.html ?? "" }} />;
+  return createPortal(body, host);
 }

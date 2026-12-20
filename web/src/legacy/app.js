@@ -382,7 +382,8 @@ map.on("click",closePop);
 const sheet=$("#sheet"),SB=$("#sbody");
 // 시트 내용은 React(web/src/Sheet.tsx)가 #sbody 안에 그린다. html 문자열(아직 안 옮긴 화면) 또는 단지 상세 값
 function show(html,size="peek"){dispatchEvent(new CustomEvent("yn:sheet",{detail:{html}}));sheet.className=size;SB.scrollTop=0;}
-function showApt(d,size){dispatchEvent(new CustomEvent("yn:sheet",{detail:{apt:d}}));sheet.className=size;SB.scrollTop=0;}
+function showApt(d,size){showR("apt",d,size);}
+function showR(k,d,size="peek"){dispatchEvent(new CustomEvent("yn:sheet",{detail:{[k]:d}}));sheet.className=size;SB.scrollTop=0;}
 function openAptI(i,k){openApt(AP[i],k,1);}
 // 단지 → 장소: 직선 거리선과 도보 시간(직선 × 1.3, 시속 4.5km 가정)을 그리고 두 곳이 다 보이게 이동
 const gPl=L.layerGroup().addTo(map);
@@ -531,68 +532,43 @@ function openApt(a,fa,keep){
     <div class="fit na" style="margin-top:10px;font-size:12px">지도상 상태는 오픈스트리트맵 자원봉사자가 입력한 값이라 공식 단계와 다를 수 있어요. 가격 전망은 쓰지 않아요.</div>
     <div class="src" style="margin-top:6px">노선 자료 © OpenStreetMap contributors (ODbL)</div></div>`);
 }
-function budSheet(){
-  show(`<div class="sh"><h2>내 예산</h2><div class="meta">입력값은 이 기기에만 저장되고 서버로 보내지 않아요. 직장 검색어만 브이월드 검색으로 보내요</div><div class="act"><button onclick="hideSheet()">✕</button></div></div>
-  <div class="sec form" style="border-top:0">
-   <label class="tgl">예산으로 지도 색칠하기<input type="checkbox" id="bon" class="sw" ${S.bon?"checked":""}></label>
-   <div class="sm" style="font-size:12px;color:#8a83a0;margin:0 4px 6px">끄면 예산과 상관없이 모든 단지를 같은 색으로 보여 줘요</div>
-   <label>가구 연봉(만 원)<input type="number" id="inc" value="${S.inc}" step="500"></label>
-   <label>모은 돈(억 원)<input type="number" id="cash" value="${S.cash}" step="0.1"></label>
-   <label>생애최초 구입<input type="checkbox" id="first" class="sw" ${S.first?"checked":""}></label>
-   <label>가구원 수<select id="hm">${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${S.hm==n?"selected":""}>${n}${n===6?"명 이상":"명"}</option>`).join("")}</select></label>
-   <label>맞벌이<input type="checkbox" id="dual" class="sw" ${S.dual?"checked":""}></label>
-   <label>신혼(혼인 7년 이내)<input type="checkbox" id="nw" class="sw" ${S.nw?"checked":""}></label>
-   <label>2년 안에 출산·입양<input type="checkbox" id="bb" class="sw" ${S.bb?"checked":""}></label>
-   <label>자녀 2명 이상<input type="checkbox" id="k2" class="sw" ${S.k2?"checked":""}></label>
-   <div class="wk"><div class="wkh">직장 위치${S.work?`<span><b>${S.work.n}</b><button onclick="setWork(null)">지우기</button></span>`:""}</div>
-    <input id="workq" placeholder="회사·역·도로명 주소 검색" autocomplete="off"><div id="workres"></div></div>
-   <div class="maxbox" id="mbox"></div><div id="polbox"></div></div>`,"full");
-  const upd=e=>{if(e&&e.target.id!=="bon")$("#bon").checked=true;S.bon=$("#bon").checked;S.inc=+$("#inc").value||0;S.cash=+$("#cash").value||0;S.first=$("#first").checked;
-    S.hm=+$("#hm").value;S.dual=$("#dual").checked;S.nw=$("#nw").checked;S.bb=$("#bb").checked;S.k2=$("#k2").checked;
-    localStorage.setItem("ynBud",JSON.stringify({bon:S.bon,inc:S.inc,cash:S.cash,first:S.first,hm:S.hm,dual:S.dual,nw:S.nw,bb:S.bb,k2:S.k2}));renderBud();drawWork();redraw();};
-  ["bon","inc","cash","first","hm","dual","nw","bb","k2"].forEach(id=>$("#"+id).addEventListener("input",upd));$("#workq").addEventListener("input",workSearch);renderBud();
-}
+// 내 예산 화면은 React(web/src/BudgetSheet.tsx)가 그린다. 값이 바뀌면 budChanged, 표시할 숫자는 budView
+function budSheet(){showR("bud",true,"full");}
+function budChanged(){localStorage.setItem("ynBud",JSON.stringify({bon:S.bon,inc:S.inc,cash:S.cash,first:S.first,hm:S.hm,dual:S.dual,nw:S.nw,bb:S.bb,k2:S.k2}));renderBud();drawWork();redraw();}
 // 정책 주택구입대출(주택도시기금, 2026-12-20 확인 · 2025.6.27. 이후 계약분 한도). 수도권은 LTV 70%, DTI 60%(금리 상단·30년으로 보수 계산)
 const POL_SRC="https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030101.jsp";
 function payPer1(r){const i=r/1200;return 1e4*i/(1-Math.pow(1+i,-360));}
 function polLoans(bank){const inc=S.inc,c=S.cash,P=[];
-  const add=(n,ok,why,cap,lim,r0,r1,u)=>{if(!ok){P.push(`<div class="pl off"><b>${n}</b><span>${why}</span></div>`);return;}
+  const add=(n,ok,why,cap,lim,r0,r1,u)=>{if(!ok){P.push({n,why});return;}
     const dti=inc*0.6/12/payPer1(r1),loan=Math.min(lim,dti),mx=Math.min(cap,c+loan,c/0.3),ln=Math.max(0,Math.min(loan,mx-c));
-    P.push(`<div class="pl ${mx>bank?"up":""}"><b>${n}</b><span>최대 집값 <em>${eok(mx)}</em> · 대출 ${eok(ln)} · 금리 ${r0}~${r1}%</span><small>주택가격 ${cap}억 이하 · 한도 ${lim}억 · LTV 70%(지방 생애최초 80%) · DTI 60%${mx>=cap?" · 주택가격 상한이 한도":""} <a href="${u}" target="_blank">조건 원문</a></small></div>`);};
+    P.push({n,mx:eok(mx),ln:eok(ln),r0,r1,cap,lim,u,up:mx>bank,capHit:mx>=cap});};
   const cap1=(S.nw||S.k2)?6:5,lim1=(S.nw||S.k2)?3.2:S.first?2.4:2,inc1=S.nw?8500:(S.first||S.k2)?7000:6000;
   add("내집마련 디딤돌",inc<=inc1,`부부합산 연소득 ${inc1.toLocaleString()}만 원 초과`,cap1,lim1,2.85,4.15,POL_SRC);
   if(S.nw)add("신혼부부전용 구입자금",S.first&&inc<=8500,!S.first?"생애최초 구입만 가능":"부부합산 연소득 8,500만 원 초과",6,3.2,2.55,3.85,"https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030601.jsp");
   if(S.bb)add("신생아 특례 디딤돌",inc<=(S.dual?20000:13000),`부부합산 연소득 ${S.dual?"2억":"1.3억"} 초과`,9,4,1.8,4.5,"https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030801.jsp");
-  return `<div class="polw"><h4 style="margin:14px 0 6px">정책대출로 보면</h4>${P.join("")}
-   <div class="src">은행 대출 기준 최대(위) ${eok(bank)}와 비교해 더 크면 초록색이에요. 공통 조건: 무주택, 순자산 5.11억 원 이하, 전용 85㎡ 이하 등. 한도는 2025.6.27. 이후 계약분 기준(주택도시기금, 2026-12-20 확인). 소득·만기별 세부 금리와 보금자리론 조건은 공식 원문을 확인하지 못해 넣지 않았어요. 실제 가능 여부는 은행 심사로 정해져요.</div></div>`;}
+  return P;}
 // 청약 특별공급 소득기준: 청약홈 '2025년도 도시근로자 가구원수별 월평균소득'(100%, 원), 6~8인은 LH청약플러스
 const UW={1:7533763,2:7533763,3:7533763,4:8802202,5:9326985,6:9906263};
 function incPct(){return Math.round(S.inc*1e4/12/UW[Math.min(6,S.hm||3)]*100);}
-function renderBud(){
-  const b0=budget(false),b1=budget(true),b2=budget(false,true),cb=$("#cBud");cb.textContent=S.bon?`내 예산 ${eok(b0.max)}`:"내 예산 끔";cb.classList.toggle("on2",S.bon);
-  const mb=$("#mbox");if(!mb)return;const pb=$("#polbox");if(pb)pb.innerHTML=polLoans(b0.max);
+function renderBud(){const b0=budget(false),cb=$("#cBud");cb.textContent=S.bon?`내 예산 ${eok(b0.max)}`:"내 예산 끔";cb.classList.toggle("on2",S.bon);railState();}
+function budView(){
+  const b0=budget(false),b1=budget(true),b2=budget(false,true);
   const byInc=b0.cash+b0.loanCap,byLtv=b0.cash/(1-b0.ltv),top=Math.max(byInc,byLtv,0.01),w=v=>Math.min(100,v/top*100).toFixed(0);
-  const bar=(t,v,on)=>`<div class="bar2 ${on?"min":""}">${t} <b style="font-size:14px;color:inherit">${eok(v)}</b>${on?" ← 이게 한도":""}<i><s style="width:${w(v)}%"></s></i></div>`;
-  mb.innerHTML=`비규제지역 최대 <b>${eok(b0.max)}</b><br>규제지역 최대 ${eok(b1.max)}${S.first?" (생애최초 70%)":""}<br>지방(수도권 밖) 최대 ${eok(b2.max)}<small style="color:#8a83a0">${S.first?" (생애최초 80%)":""}${b0.dsr>6?" · 6억 상한 없음":""}</small>
-   <div style="margin-top:10px;font-size:13px">두 계산 중 <b style="font-size:13px;color:inherit">작은 쪽</b>이 살 수 있는 최대예요(수도권 비규제 기준)</div>
-   ${bar("① 연봉(DSR)으로: 모은 돈 "+eok(b0.cash)+" + 대출 "+eok(b0.loanCap),byInc,byInc<=byLtv)}${bar("② LTV "+Math.round(b0.ltv*100)+"%로: 모은 돈 "+eok(b0.cash)+" + 대출 "+eok(byLtv-b0.cash)+" (집값의 "+Math.round(b0.ltv*100)+"%)",byLtv,byLtv<byInc)}
-   <div class="src" style="margin-top:8px">${byLtv<byInc?"지금은 모은 돈이 한도예요. 연봉을 올려도 최대가 그대로이고, 모은 돈을 늘려야 올라가요.":"지금은 연봉이 한도예요. 연봉이 오르면 최대도 올라가요."}<br>DSR 40%(스트레스 금리 7%, 30년) 대출 ${eok(b0.dsr)}${b0.dsr>6?" → 수도권 대출 상한 6억 적용":""} · LTV 비규제 ${Math.round(b0.ltv*100)}%/규제 ${S.first?70:40}%</div>`;
-}
+  return {first:S.first,max0:eok(b0.max),max1:eok(b1.max),max2:eok(b2.max),dsrOver:b0.dsr>6,cash:eok(b0.cash),loanCap:eok(b0.loanCap),
+    byInc:eok(byInc),byLtv:eok(byLtv),ltvPct:Math.round(b0.ltv*100),ltvLoan:eok(byLtv-b0.cash),wInc:w(byInc),wLtv:w(byLtv),incMin:byInc<=byLtv,ltvMin:byLtv<byInc,
+    dsr:eok(b0.dsr),bank:eok(b0.max),pol:polLoans(b0.max)};}
 // 직장 검색: 브이월드 검색 API(장소·도로명 주소), 고른 위치는 이 기기에만 저장
-let _wt=0,_wn=0;
+let _wn=0;
 function vwSearch(q,type){return new Promise(res=>{const cb="_vw"+(++_wn),sc=document.createElement("script");
   const to=setTimeout(()=>{delete window[cb];sc.remove();res([]);},6000);
   window[cb]=d=>{clearTimeout(to);delete window[cb];sc.remove();const r=d&&d.response;res(r&&r.status==="OK"?r.result.items:[]);};
   sc.src=`https://api.vworld.kr/req/search?service=search&request=search&version=2.0&size=8&format=json&errorformat=json&query=${encodeURIComponent(q)}&type=${type}${type==="address"?"&category=road":""}&key=${VK}&callback=${cb}`;
   sc.onerror=()=>{clearTimeout(to);delete window[cb];sc.remove();res([]);};document.body.appendChild(sc);});}
-function workSearch(){clearTimeout(_wt);const q=$("#workq").value.trim(),box=$("#workres");if(q.length<2){box.innerHTML="";return;}
-  _wt=setTimeout(async()=>{box.innerHTML='<div class="sm">찾는 중…</div>';
-    const [pl,ad]=await Promise.all([vwSearch(q,"place"),vwSearch(q,"address")]);
-    const inSdg=it=>{const y=+it.point.y,x=+it.point.x;return y>36.85&&y<38.35&&x>125.9&&x<127.95;};
-    const rows=[...pl.filter(inSdg).map(it=>({n:it.title,sub:it.address.road||it.address.parcel,lat:+it.point.y,lng:+it.point.x})),
-                ...ad.filter(inSdg).map(it=>({n:(it.address.bldnm||it.address.road).replace(/ \(.*\)$/,""),sub:it.address.road,lat:+it.point.y,lng:+it.point.x}))].filter((r,i,a)=>a.findIndex(o=>o.n===r.n&&o.sub===r.sub)===i).slice(0,10);
-    window._wrows=rows;
-    box.innerHTML=rows.length?rows.map((r,i)=>`<div onclick="setWork(_wrows[${i}])"><b>${r.n}</b><small>${r.sub||""}</small></div>`).join(""):'<div class="sm">찾지 못했어요</div>';},300);}
+async function workFind(q){
+  const [pl,ad]=await Promise.all([vwSearch(q,"place"),vwSearch(q,"address")]);
+  const inSdg=it=>{const y=+it.point.y,x=+it.point.x;return y>36.85&&y<38.35&&x>125.9&&x<127.95;};
+  return [...pl.filter(inSdg).map(it=>({n:it.title,sub:it.address.road||it.address.parcel,lat:+it.point.y,lng:+it.point.x})),
+          ...ad.filter(inSdg).map(it=>({n:(it.address.bldnm||it.address.road).replace(/ \(.*\)$/,""),sub:it.address.road,lat:+it.point.y,lng:+it.point.x}))].filter((r,i,a)=>a.findIndex(o=>o.n===r.n&&o.sub===r.sub)===i).slice(0,10);}
 function setWork(w){S.work=w?{n:w.n,lat:w.lat,lng:w.lng}:null;w?localStorage.setItem("ynWork",JSON.stringify(S.work)):localStorage.removeItem("ynWork");
   drawWork();redraw();budSheet();if(w)map.setView([w.lat,w.lng],12);}
 function drawWork(){gW.clearLayers();const l=workL();if(!l)return;[10,20].forEach(r=>L.circle([l.lat,l.lng],{radius:r*1000,color:"#2563eb",weight:1,fillOpacity:.03,dashArray:"4 4"}).addTo(gW));L.marker([l.lat,l.lng],{icon:L.divIcon({className:"",html:'<div class="wpin">직장</div>',iconSize:null}),zIndexOffset:9000}).addTo(gW);}
