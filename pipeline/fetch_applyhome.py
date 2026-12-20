@@ -30,8 +30,8 @@ def get(url, tries=2):
     sys.exit(f"호출 실패({err}) — 중단")
 
 
-def fetch_list():
-    since = (datetime.date.today() - datetime.timedelta(days=180)).isoformat()
+def fetch_list(days=180):
+    since = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
     rows, page = [], 1
     while True:
         q = urllib.parse.urlencode({"page": page, "perPage": 500, "serviceKey": DKEY, "cond[RCRIT_PBLANC_DE::GTE]": since})
@@ -44,6 +44,23 @@ def fetch_list():
             break
         page += 1
     return [r for r in rows if r.get("SUBSCRPT_AREA_CODE_NM") in AREAS]
+
+
+MDL = "https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/getAPTLttotPblancMdl"
+SPF = ["SUPLY_HSHLDCO", "SPSPLY_HSHLDCO", "NWWDS_HSHLDCO", "LFE_FRST_HSHLDCO", "NWBB_HSHLDCO", "MNYCH_HSHLDCO",
+       "OLD_PARNTS_SUPORT_HSHLDCO", "INSTT_RECOMEND_HSHLDCO", "YGMN_HSHLDCO", "TRANSR_INSTT_ENFSN_HSHLDCO", "ETC_HSHLDCO"]
+
+
+def models(k):
+    """주택형별: 일반·특공 유형별 세대수 합, 분양가(최고가 기준 만원) 최소·최대, 주택형 목록"""
+    q = urllib.parse.urlencode({"page": 1, "perPage": 100, "serviceKey": DKEY, "cond[HOUSE_MANAGE_NO::EQ]": k})
+    d = get(f"{MDL}?{q}")
+    time.sleep(1)
+    rows = d.get("data") or []
+    num = lambda v: int(float(v)) if str(v or "").replace(".", "", 1).isdigit() else 0
+    tot = [sum(num(r.get(f)) for r in rows) for f in SPF]
+    am = [num(r.get("LTTOT_TOP_AMOUNT")) for r in rows if num(r.get("LTTOT_TOP_AMOUNT"))]
+    return {"sp": tot, "amt": [min(am), max(am)] if am else [], "ty": [str(r.get("HOUSE_TY") or "").strip() for r in rows][:12]}
 
 
 def vw(params):
@@ -92,7 +109,13 @@ def geocode(adr):
 
 
 def main():
-    rows = fetch_list()
+    allr = fetch_list(365 * 4)          # 입주물량용: 최근 4년 공고(입주예정 연월·공급세대수만 씀)
+    since = (datetime.date.today() - datetime.timedelta(days=180)).isoformat()
+    rows = [r for r in allr if (r.get("RCRIT_PBLANC_DE") or "") >= since]
+    sup = [[r["HOUSE_MANAGE_NO"], r["HSSPLY_ADRES"] or "", r.get("MVN_PREARNGE_YM") or "", r.get("TOT_SUPLY_HSHLDCO") or 0, r.get("RENT_SECD_NM") or ""]
+           for r in allr if r.get("MVN_PREARNGE_YM")]
+    sf = OUT / "supply.json"; tmp = sf.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"asOf": datetime.date.today().isoformat(), "rows": sup}, ensure_ascii=False), "utf-8"); tmp.replace(sf)
     gf = OUT / "geo.json"
     geo = json.loads(gf.read_text("utf-8")) if gf.exists() else {}
     out, miss = [], 0
@@ -108,10 +131,17 @@ def main():
         out.append([k, r["HOUSE_NM"], r["HSSPLY_ADRES"], g[0], g[1], g[2], r.get("RENT_SECD_NM") or "", r.get("HOUSE_DTL_SECD_NM") or "",
                     r.get("TOT_SUPLY_HSHLDCO") or 0, r.get("RCRIT_PBLANC_DE"), sp, r.get("RCEPT_ENDDE"), r.get("PRZWNER_PRESNATN_DE"),
                     r.get("MVN_PREARNGE_YM") or "", r.get("PBLANC_URL") or "", r.get("PARCPRC_ULS_AT") == "Y"])
+    mf = OUT / "models.json"
+    mdl = json.loads(mf.read_text("utf-8")) if mf.exists() else {}
+    for r in out:
+        if r[0] not in mdl:
+            mdl[r[0]] = models(r[0])
+        r.append(mdl[r[0]])
+    tmp = mf.with_suffix(".tmp"); tmp.write_text(json.dumps(mdl, ensure_ascii=False), "utf-8"); tmp.replace(mf)
     tmp = gf.with_suffix(".tmp"); tmp.write_text(json.dumps(geo, ensure_ascii=False), "utf-8"); tmp.replace(gf)
     f = OUT / "apply.json"; tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps({"asOf": datetime.date.today().isoformat(), "rows": out}, ensure_ascii=False), "utf-8"); tmp.replace(f)
-    print(f"청약 공고 {len(rows)}건 중 좌표 {len(out)}건(동 중심 근사 {sum(1 for x in out if x[5] == 2)}건, 못 찾음 {miss}건) → {f}")
+    print(f"입주물량용 공고 {len(sup)}건 · 청약 공고 {len(rows)}건 중 좌표 {len(out)}건(동 중심 근사 {sum(1 for x in out if x[5] == 2)}건, 못 찾음 {miss}건) → {f}")
 
 
 if __name__ == "__main__":

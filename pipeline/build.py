@@ -7,7 +7,7 @@
 - docs/data/school.json      학교 위치, docs/data/hakgu.json 초등학교 통학구역
 실거래 기간: input/molit에 있는 가장 최근 달까지 12개월
 """
-import csv, json, math, os, re
+import math, csv, json, math, os, re
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
@@ -22,6 +22,16 @@ if _m <= 0:
     _y, _m = _y - 1, _m + 12
 T0 = date(_y, _m, 1)
 START_YM = f"{_y}{_m:02d}"
+_hy, _hm = int(END_YM[:4]), int(END_YM[4:]) - 35       # 가격 흐름 그래프용 36개월
+while _hm <= 0:
+    _hy, _hm = _hy - 1, _hm + 12
+HIST_YM = f"{_hy}{_hm:02d}"
+MONTHS = []
+_yy, _mm = _hy, _hm
+while f"{_yy}{_mm:02d}" <= END_YM:
+    MONTHS.append(f"{_yy}{_mm:02d}"); _mm += 1
+    if _mm > 12:
+        _yy, _mm = _yy + 1, 1
 
 # 구·시 중심 근사 좌표(목업용, 수 km 오차 가능) — 시제품에서 통계청 경계 중심점으로 교체
 CEN = {
@@ -99,9 +109,10 @@ LI = {l["c"]: i for i, l in enumerate(LEAF)}
 
 # 단지별 거래 묶기
 apts = {}
+JIBUN = {}
 for p in sorted((IN / "molit").glob("*.csv")):
     code = p.name[:5]
-    if code not in LI or not (START_YM <= p.stem.split("_")[1] <= END_YM):
+    if code not in LI or not (HIST_YM <= p.stem.split("_")[1] <= END_YM):
         continue
     with open(p, encoding="utf-8-sig") as f:
         for r in csv.DictReader(f):
@@ -110,10 +121,14 @@ for p in sorted((IN / "molit").glob("*.csv")):
             if a is None:
                 by = int(r["buildYear"]) if r["buildYear"].isdigit() else 0
                 a = apts[key] = [r["aptNm"].strip(), LI[code], r["umdNm"].strip(), by, []]
+                JIBUN[key] = set()
+            if r.get("jibun"):
+                JIBUN[key].add((r["sggCd"], r["umdNm"].strip(), r["jibun"].strip()))
             d = (date(int(r["dealYear"]), int(r["dealMonth"]), int(r["dealDay"])) - T0).days
             fl = int(r["floor"]) if r["floor"].lstrip("-").isdigit() else 0
+            # [계약일(기준일부터 날수, 음수=1년 전보다 이전), 전용㎡, 가격(만원), 층, 해제, 직거래]
             a[4] += [d, round(float(r["excluUseAr"]), 2), int(r["dealAmount"].replace(",", "")), fl,
-                     1 if r["cdealType"].strip() else 0]
+                     1 if r["cdealType"].strip() else 0, 1 if r.get("dealingGbn", "").strip() == "직거래" else 0]
 
 # ── OSM으로 위치 넣기(© OpenStreetMap contributors, ODbL) ──
 # 1) 행정 경계(구·동)로 구 중심점을 실제 값으로 교체
@@ -244,6 +259,40 @@ for k, a in apts.items():
         d = dong_pos(a[1], a[2])
         a.append([d[0], d[1], 2] if d else None); stat["동" if d else "없음"] += 1
 
+# ── 전세(국토부 아파트 전월세 실거래, 최근 12개월, 월세 0원 = 전세) ──
+JEON = defaultdict(list)
+for p in sorted((IN / "rent").glob("*.csv")) if (IN / "rent").exists() else []:
+    if not (START_YM <= p.stem.split("_")[1] <= END_YM):
+        continue
+    for r in csv.DictReader(open(p, encoding="utf-8-sig")):
+        if (r["monthlyRent"] or "0").replace(",", "").strip() not in ("0", "") or not r["deposit"]:
+            continue
+        key = r["aptSeq"] or f'{p.name[:5]}|{r["umdNm"]}|{r["aptNm"]}'
+        d = (date(int(r["dealYear"]), int(r["dealMonth"]), int(r["dealDay"])) - T0).days
+        JEON[key] += [d, round(float(r["excluUseAr"]), 2), int(r["deposit"].replace(",", ""))]
+# ── 단지 정보(공동주택관리정보: 세대수·동수·사용승인·주차) — 시군구+법정동+지번으로 맞춤 ──
+KAPT, kstat, EXTRA = {}, defaultdict(int), {}
+_kf = IN / "kapt" / "info.json"
+if _kf.exists():
+    kinfo = json.loads(_kf.read_text("utf-8"))
+    kbjd = {k: b for v in json.loads((IN / "kapt" / "list.json").read_text("utf-8")).values() for k, _, b in v}
+    for k, v in kinfo.items():
+        toks = (v.get("adr") or "").split()
+        for i, t in enumerate(toks[:-1]):
+            if re.search(r"[동리가로]$", t) and re.match(r"^(산)?\d+(-\d+)?$", toks[i + 1]):
+                KAPT[(kbjd.get(k, "")[:5], t, toks[i + 1])] = v
+                break
+for key, a in apts.items():
+    hit = None
+    for sg, umd, jb in JIBUN.get(key, ()):
+        hit = KAPT.get((sg, umd, jb)) or KAPT.get((sg, umd, jb.split("-")[0]))
+        if hit:
+            break
+    a_k = [hit["hh"], hit["dong"], hit["use"][:6], hit["park"], hit["top"], hit["sale"] or ""] if hit and hit.get("hh") else None
+    kstat["맞춤" if a_k else "없음"] += 1
+    EXTRA[key] = (JEON.get(key, []), a_k)
+print("전세 단지", sum(1 for k in apts if JEON.get(k)), "· 단지 정보", dict(kstat))
+APT_KEYS = {id(a): k for k, a in apts.items()}
 APT = sorted(apts.values(), key=lambda a: (a[1], a[2], a[0]))
 
 # ── 학군: 한국교육시설안전원 초등학교 통학구역(SHP) + 학교학구도연계정보·초중등학교위치(API) ──
@@ -283,7 +332,7 @@ else:
 big = [a for a in APT if len(a[4]) >= 50]
 print("위치:", dict(stat), f"→ 단지 위치 {100*stat['단지']/len(APT):.0f}%",
       f"(거래 10건 이상 단지 중 {100*sum(1 for a in big if a[5] and a[5][2]==1)/max(1,len(big)):.0f}%)")
-nt = sum(len(a[4]) // 5 for a in APT)
+nt = sum(1 for a in APT for k in range(0, len(a[4]), 6) if a[4][k] >= 0)
 
 # 택지지구 실제 경계(택지정보 공간자료 '지구경계', EPSG:5186) → 위경도
 ZPOLY = {}
@@ -446,13 +495,28 @@ if (OUT / "data").exists():
 (OUT / "data" / "apt").mkdir(parents=True)
 byleaf = defaultdict(list)
 SEARCH = []
+from datetime import timedelta
+MI = {m: i for i, m in enumerate(MONTHS)}
+VOL = defaultdict(lambda: [0] * len(MONTHS)); M84 = defaultdict(lambda: [[] for _ in MONTHS])
 for gi, a in enumerate(APT):
     f = a[4]
-    T = [(f[k], f[k + 1], f[k + 2], f[k + 4]) for k in range(0, len(f), 5)]
-    ok = [t for t in T if not t[3]]
+    T = [(f[k], f[k + 1], f[k + 2], f[k + 4]) for k in range(0, len(f), 6)]
+    for t in T:
+        if not t[3]:
+            dd = T0 + timedelta(days=t[0]); mi = MI.get(f"{dd.year}{dd.month:02d}")
+            if mi is not None:
+                VOL[a[1]][mi] += 1
+                if band(t[1]) == "84":
+                    M84[a[1]][mi].append(t[2])
+    ok = [t for t in T if not t[3] and t[0] >= 0]          # 최근 12개월
     last = max(ok, key=lambda t: t[0])[2] if ok else None
     byleaf[a[1]].append((gi, a, ok, last))
     SEARCH.append([gi, a[0], a[1], a[2], len(ok)])
+# 구·시 순이동(KOSIS) — 일반구는 시 단위 값, 인천 새 구는 옛 구 값
+MIG = json.loads((IN / "kosis" / "migration.json").read_text("utf-8")) if (IN / "kosis" / "migration.json").exists() else {}
+MIG_YM = sorted({ym for v in MIG.values() for ym in v["m"]})
+# 입주물량(청약홈 분양정보: 모집공고 기준 공급세대수, 입주예정 연도별)
+SUP = json.loads((IN / "applyhome" / "supply.json").read_text("utf-8")) if (IN / "applyhome" / "supply.json").exists() else {"rows": []}
 for li, l in enumerate(LEAF):
     rows = byleaf.get(li, [])
     by = defaultdict(list)
@@ -462,15 +526,84 @@ for li, l in enumerate(LEAF):
     l["nn"] = {k: len(by[k]) for k in ("59", "84", "L", "all")}
     l["med"] = {k: (statistics.median(by[k]) if len(by[k]) >= 10 else None) for k in ("59", "84", "L", "all")}
     l["napt"] = len(rows)
+    l["vol"] = VOL[li]
+    l["m84"] = [round(statistics.median(x)) if len(x) >= 3 else None for x in M84[li]]
+    jb = [j[k + 2] for gi, a, ok, last in rows for j in [EXTRA.get(APT_KEYS[id(a)], ([], None))[0]] for k in range(0, len(j), 3) if band(j[k + 1]) == "84"]
+    l["jmed"] = statistics.median(jb) if len(jb) >= 10 else None
+    mc = l["c"] if l["c"] in MIG else l["c"][:4] + "0" if l["c"][:4] + "0" in MIG else None
+    if not mc and l["s"] == "인천":
+        old = INCHEON_OLD.get(l["n"], l["n"])
+        mc = next((k for k, v in MIG.items() if k.startswith("28") and v["n"] == old), None)
+    if mc:
+        l["mig"] = {"lv": "구" if mc == l["c"] else "시", "n": MIG[mc]["n"], "m": [MIG[mc]["m"].get(ym) for ym in MIG_YM]}
+    sup = defaultdict(int)
+    for r in SUP["rows"]:
+        adr = r[1]
+        if (l["s"] == "경기" and (" " + l["f"] + " ") in (" " + adr + " ")) or (l["s"] != "경기" and adr.startswith(("서울", "인천")) and adr.split()[0][:2] == l["s"] and adr.split()[1] == l["n"]):
+            sup[r[2][:4]] += r[3]
+    l["sup"] = dict(sorted(sup.items()))
     l["top"] = [[gi, a[0], a[2], last] for gi, a, ok, last in sorted(rows, key=lambda r: -len(r[2]))[:8]]
     pts = [(a[5][0], a[5][1]) for gi, a, ok, last in rows if a[5]] + [p for rg in l.get("poly", []) for p in rg]
     if pts:
         l["bb"] = [round(min(p[0] for p in pts) - .003, 4), round(min(p[1] for p in pts) - .003, 4),
                    round(max(p[0] for p in pts) + .003, 4), round(max(p[1] for p in pts) + .003, 4)]
-    (OUT / "data" / "apt" / f'{l["c"]}.json').write_text(J([[gi, a[0], a[2], a[3], a[4], a[5], a[6]] for gi, a, ok, last in rows]), encoding="utf-8")
-META = {"t0": T0.isoformat(), "start": START_YM, "end": END_YM, "jobYm": JOB_YM, "schDt": SCH_DT, "regAsOf": REG_AS_OF,
+    (OUT / "data" / "apt" / f'{l["c"]}.json').write_text(J([[gi, a[0], a[2], a[3], a[4], a[5], a[6], *EXTRA.get(APT_KEYS[id(a)], ([], None))] for gi, a, ok, last in rows]), encoding="utf-8")
+# 학원가: 나이스 학원교습소정보 동별 집계 → 법정동 중심(OSM 경계)
+ACAD, ACAD_AS = [], ""
+_af = IN / "neis" / "academy.json"
+if _af.exists():
+    _a = json.loads(_af.read_text("utf-8")); ACAD_AS = _a["asOf"]; miss = 0
+    _u = defaultdict(list)           # OSM 동 경계가 없는 곳: 그 법정동 단지 위치(단지 위치로 맞춘 것만) 평균
+    for a in APT:
+        if a[5] and a[5][2] == 1:
+            _u[(a[1], a[2])].append(a[5])
+    UMDPOS = {k: (sum(p[0] for p in v) / len(v), sum(p[1] for p in v) / len(v)) for k, v in _u.items()}
+    OLD2NEW = defaultdict(list)
+    for nw, od in INCHEON_OLD.items():
+        OLD2NEW[od].append(nw)
+    for k, (tot, ex) in _a["dong"].items():
+        sido, sgg, dong = k.split("|")
+        cands = [i for i, l in enumerate(LEAF) if l["s"] == sido and (l["f"] == sgg or l["n"] == sgg or (sido == "인천" and l["n"] in OLD2NEW.get(sgg, [])))]
+        pos = None
+        for i in cands:
+            d = dong_pos(i, dong) or UMDPOS.get((i, dong))
+            if d:
+                pos = (d, i); break
+        if not pos:
+            miss += tot; continue
+        ACAD.append([round(pos[0][0], 5), round(pos[0][1], 5), tot, ex, dong, pos[1]])
+    print(f"학원가: 동 {len(ACAD)}곳 위치, 위치 못 찾은 학원 {miss}곳")
+# 지하철 그래프(출퇴근 시간 추정용): 역을 지나는 노선(150m 안) → 같은 노선 가까운 역끼리 연결
+_g = defaultdict(set)
+for li_, ln in enumerate(TRANSIT["lines"]):
+    for w in ln["w"]:
+        for q in w:
+            _g[(round(q[0] * 100), round(q[1] * 100))].add(li_)
+def _kmq(a, b):
+    return math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 88.2)
+SL = []
+for st in TRANSIT["stations"]:
+    k = (round(st[1] * 100), round(st[2] * 100)); cand = set()
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            cand |= _g.get((k[0] + dx, k[1] + dy), set())
+    SL.append(sorted(li_ for li_ in cand if any(_kmq((st[1], st[2]), q) < .15 for w in TRANSIT["lines"][li_]["w"] for q in w)))
+SPEED = {"GTX-A": 80, "신분당선": 50, "공항철도": 55, "서해선": 45, "경의중앙선": 40, "경춘선": 45, "수인분당선": 36}
+EDGES = set()
+for li_, ln in enumerate(TRANSIT["lines"]):
+    ids = [i for i, x in enumerate(SL) if li_ in x]
+    for i in ids:
+        si = TRANSIT["stations"][i]
+        near = sorted((_kmq((si[1], si[2]), (TRANSIT["stations"][j][1], TRANSIT["stations"][j][2])), j) for j in ids if j != i)[:2]
+        for dk, j in near:
+            if dk <= 8:
+                EDGES.add((min(i, j), max(i, j), li_, round(dk * 1.15 / SPEED.get(ln["n"], 33) * 60 + .7, 1)))
+TRANSIT["sl"] = SL
+TRANSIT["g"] = sorted(EDGES)
+print("지하철 그래프: 역", sum(1 for x in SL if x), "연결", len(EDGES))
+META = {"t0": T0.isoformat(), "start": START_YM, "end": END_YM, "hist": HIST_YM, "months": MONTHS, "migYm": MIG_YM, "supAsOf": SUP.get("asOf", ""), "acadAsOf": ACAD_AS, "jobYm": JOB_YM, "schDt": SCH_DT, "regAsOf": REG_AS_OF,
         "built": datetime.now(timezone.utc).strftime("%Y-%m-%d"), "nApt": len(APT), "nTrade": nt}
-(OUT / "data" / "core.json").write_text(J({"meta": META, "LEAF": LEAF, "D": D, "JOBS": JOBS, "TRANSIT": TRANSIT, "RAIL": RAIL, "TOWN": TOWN}), encoding="utf-8")
+(OUT / "data" / "core.json").write_text(J({"meta": META, "LEAF": LEAF, "D": D, "JOBS": JOBS, "TRANSIT": TRANSIT, "RAIL": RAIL, "TOWN": TOWN, "ACAD": ACAD}), encoding="utf-8")
 (OUT / "data" / "search.json").write_text(J(SEARCH), encoding="utf-8")
 (OUT / "data" / "school.json").write_text(J(SCHOOLS), encoding="utf-8")
 (OUT / "data" / "hakgu.json").write_text(J(HAKGU), encoding="utf-8")

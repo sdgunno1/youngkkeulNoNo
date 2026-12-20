@@ -16,7 +16,9 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    env:
+      HAS_KOSIS: ${{ secrets.KOSIS_API_KEY != '' }}
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -30,7 +32,31 @@ jobs:
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
         if: github.event.schedule != '0 19 * * 0'
-        run: python pipeline/fetch_trades.py
+        run: python pipeline/fetch_trades.py trade
+
+      - name: 전월세 실거래 받기 (지난달까지 12개월)
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        if: github.event.schedule != '0 19 * * 0'
+        run: python pipeline/fetch_trades.py rent
+
+      - name: 단지 정보 받기 (세대수·주차, 한 번에 4,000건까지 이어 받기)
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        if: github.event.schedule != '0 19 * * 0'
+        run: python pipeline/fetch_kapt.py 4000
+
+      - name: 인구 순이동 받기 (KOSIS, 키가 등록된 경우만)
+        env:
+          KOSIS_API_KEY: ${{ secrets.KOSIS_API_KEY }}
+        if: github.event.schedule != '0 19 * * 0' && env.HAS_KOSIS == 'true'
+        run: python pipeline/fetch_kosis.py
+
+      - name: 학원·교습소 수 받기 (나이스, 동별 집계)
+        env:
+          NEIS_API_KEY: ${{ secrets.NEIS_API_KEY }}
+        if: github.event.schedule != '0 19 * * 0'
+        run: python pipeline/fetch_neis.py
 
       - name: 국민연금 사업장·학교 자료 받기 (새 회차만)
         env:
