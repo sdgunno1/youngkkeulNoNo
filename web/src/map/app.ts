@@ -420,7 +420,7 @@ function openApt(a,fa,keep){
   if(fa==null)fa=(S.size!=="all"&&keys.find(k=>band(+k)===S.size))||keys[0];_fa=fa;
   const ts=a.T.filter(t=>fa==="all"||Math.floor(t.a)==fa),okA=ts.filter(t=>!t.x),ok=okA.filter(t=>t.d>=0),last=okA[0],md=med(ok.map(t=>t.p));
   const pk=okA.reduce((m,t)=>!m||t.p>m.p?t:m,null),drop=last&&pk?Math.round((last.p/pk.p-1)*100):null;
-  const js=a.J.filter(t=>t.d>=0&&(fa==="all"||Math.floor(t.a)==fa)),jmd=med(js.map(t=>t.p)),jr=jmd&&md?Math.round(jmd/md*100):null;
+  const js=a.J.filter(t=>t.d>=0&&(fa==="all"||Math.floor(t.a)==fa)),jmd=med(js.map(t=>t.p)),jFew=js.length<3||ok.length<3,jr=jmd&&md&&!jFew?Math.round(jmd/md*100):null;
   const K=a.K,cm=S.work?commute(a):null;
   const b=budget(l.reg>0,!(l.m??1)),bm=budMax(l.reg>0,!(l.m??1)),fc=last?fitCls(last.p,l):"na";
   const q=encodeURIComponent(`${l.f} ${a.umd} ${a.name} 매물`);
@@ -438,12 +438,14 @@ function openApt(a,fa,keep){
   showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,approx:a.q>1,fav:S.fav.has(a.key),key:a.key,news:_nwV,sizes:keys.slice(0,4),fa:String(fa),
     big:last?eokM(last.p):"-",lastSub:last?dstr(last.d).slice(2)+" · "+last.fl+"층":"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa,a.J),
     peak:pk&&last?{v:drop===0?"최고가":drop+"%",s:`최고 ${eokM(pk.p)} (${dstr(pk.d).slice(2,7)})`}:null,
-    jr:jr!=null?jr+"%":"-",jSub:jmd?"전세 중위 "+eokM(jmd)+" · "+js.length+"건":"1년 전세 거래 없음",
+    jr:jr!=null?jr+"%":"-",jSub:!js.length?"1년 전세 거래 없음":jFew?`거래가 적어 판단 어려움 (매매 ${ok.length}·전세 ${js.length}건)`:"전세 중위 "+eokM(jmd)+" · "+js.length+"건",
     K:K?{hh:K[0],dong:K[1],ym:K[2].slice(0,4)+"."+K[2].slice(4,6),fl:K[4],park:K[3],kind:K[5]||"-"}:null,
     work:S.work?{n:S.work.n.slice(0,8),cm}:null,chips,
     bud:last&&S.bon?{fc,max:eok(bm),gap:eok(gap),strict:S.mpay>0}:null,q,
     // 진짜 필요한 돈(React CostBox가 costs.ts로 계산): 최근 거래가(만 원), 규제·지방 여부, 고른 면적(전용㎡, 전체면 null)
     cost:last?{p:last.p,reg:l.reg>0,jb:!(l.m??1),area:fa==="all"?null:+fa}:null,
+    // 전세 위험 신호(React JeonseBox가 map/jeonse.ts로 계산): 최근 1년 같은 면적 매매가·전세 보증금(만 원), 기간, 수도권 여부
+    jeo:{s:ok.map(t=>t.p),j:js.map(t=>t.p),from:META.start.slice(0,4)+"."+META.start.slice(4),to:META.end.slice(0,4)+"."+META.end.slice(4),metro:!!(l.m??1),area:fa==="all"?null:+fa},
     trades:ts.slice(0,40).map(t=>({d:dstr(t.d).slice(2),r:!!t.r,x:!!t.x,a:Math.floor(t.a),fl:t.fl,p:eokM(t.p)})),
     jeonse:js.slice().sort((x,y)=>y.d-x.d).slice(0,30).map(t=>({d:dstr(t.d).slice(2),a:Math.floor(t.a),p:eokM(t.p)})),
     region:l.r||null},keep?sheet.className||"peek":"peek");

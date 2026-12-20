@@ -4,6 +4,7 @@ import { call } from "./bridge";
 import { Indicators, type Ind } from "./LeafSheets";
 import { CostBox, type CostIn } from "./CostBox";
 import { MemoBox } from "./Memo";
+import { JeonseBox, type JeoIn } from "./JeonseBox";
 
 /** 관심단지 새 소식(지난 확인 이후 새로 반영된 실거래) */
 export interface NewsV { n: number; cx: number; since: string; items: { d: string; a: number; fl: number; p: string; dp: string }[] }
@@ -28,7 +29,7 @@ export interface Apt {
   peak: { v: string; s: string } | null; jr: string; jSub: string;
   K: { hh: number; dong: number; ym: string; fl: number; park: number; kind: string } | null;
   work: { n: string; cm: number | null } | null; chips: Chip[];
-  bud: { fc: string; max: string; gap: string; strict: boolean } | null; cost: CostIn | null; q: string;
+  bud: { fc: string; max: string; gap: string; strict: boolean } | null; cost: CostIn | null; jeo: JeoIn; q: string;
   trades: { d: string; r: boolean; x: boolean; a: number; fl: number; p: string }[];
   jeonse: { d: string; a: number; p: string }[];
   region: Ind | null;
@@ -90,6 +91,7 @@ export function AptSheet({ a }: { a: Apt }) {
           </>
         )}
         {a.cost && <CostBox key={`${a.i}-${a.fa}`} c={a.cost} />}
+        <JeonseBox key={`j${a.i}-${a.fa}`} c={a.jeo} />
         <MemoBox k={a.key} name={a.name} f={a.f} umd={a.umd} />
         <a className="btn g" href={`https://search.naver.com/search.naver?query=${a.q}`} target="_blank" rel="noopener">🏠 매물 보기 (네이버)</a>
       </div>
