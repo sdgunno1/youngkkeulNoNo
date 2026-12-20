@@ -72,7 +72,7 @@ export function AplListSheet({ d }: { d: AplList }) {
   const bud = budOn ? { cap: budMax(false), loc: budMax(false, true) } : null;
   const rows = d.rows.map((r) => {
     const sido = sidoOf(r.addr);
-    return { r, x: filled ? match(m, { pub: r.pub, sp: r.sp, amt: r.amt, sido, end: r.k === "end" }, { bud, area }) : null };
+    return { r, x: filled ? match(m, { pub: r.pub, sp: r.sp, amt: r.amt, sido, end: r.k === "end" || r.k === "ann" }, { bud, area }) : null };
   });
   const shown = on && filled ? rows.filter((o) => o.x!.ok) : rows;
   return (
