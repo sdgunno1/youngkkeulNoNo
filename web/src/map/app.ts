@@ -249,7 +249,7 @@ function drawApl(){if(!S.apl)return syncM(gApl,CP,[]);if(!APL){APL=[];getJ("data
 // 청약 목록·단지 화면은 React(web/src/MapSheets.tsx)가 그린다
 function aplSheet(){if(!APL||!APL.rows){setTimeout(aplSheet,300);if(!APL)drawApl();return;}const o={on:0,pre:1,ann:2,end:3};
   const rows=APL.rows.map((r,i)=>[r,i,aplSt(r)]).sort((a,b)=>o[a[2][0]]-o[b[2][0]]||(a[0][10]||"").localeCompare(b[0][10]||"")*(a[2][0]==="end"?-1:1));
-  showR("aplList",{asOf:APL.asOf,rows:rows.map(([r,i,[k,t]])=>({i,k,t,name:r[1].replace(/\(.*?\)/g,""),addr:r[2].split(" ").slice(0,3).join(" "),hh:r[8]||0,date:(r[10]||"").slice(5).replace("-",".")}))},"full");
+  showR("aplList",{asOf:APL.asOf,rows:rows.map(([r,i,[k,t]])=>({i,k,t,name:r[1].replace(/\(.*?\)/g,""),addr:r[2].split(" ").slice(0,3).join(" "),hh:r[8]||0,date:(r[10]||"").slice(5).replace("-","."),pub:r[7]==="국민",sp:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[]}))},"full");
   if(!S.apl){S.apl=true;drawApl();}}
 function aplGo(i){const r=APL.rows[i];map.setView([r[3],r[4]],14);openApl(i);}
 function spBox(r){const m=r[16];if(!m||!m.sp)return null;const [gen,sp,nw,lf,bb,mc,op,ins,yg,tr,etc]=m.sp,pub=r[7]==="국민",pc=incPct(),D=S.dual;
@@ -260,7 +260,7 @@ function spBox(r){const m=r[16];if(!m||!m.sp)return null;const [gen,sp,nw,lf,bb,
     rows:T.filter(t=>t[1]>0).map(([n,c,a,b])=>[n,c,a==null?"소득기준 없음":pc<=a?"✅ 우선":b&&pc<=b?"🟡 일반":"❌ 초과"])};}
 function openApl(i){const r=APL.rows[i],[k,t]=aplSt(r),d=s=>s?s.replace(/-/g,".").slice(2):"-";
   showR("apl",{name:r[1],k,t,kind:r[6],kind2:r[7]||"",hh:r[8],cap:!!r[15],addr:r[2],ann:d(r[9]),rcpt:`${d(r[10])} ~ ${d(r[11])}`,win:d(r[12]),
-    move:r[13]?r[13].slice(0,4)+"."+r[13].slice(4):"-",sp:spBox(r),approx:r[5]>1,url:r[14],asOf:APL.asOf},"peek");}
+    move:r[13]?r[13].slice(0,4)+"."+r[13].slice(4):"-",sp:spBox(r),approx:r[5]>1,url:r[14],asOf:APL.asOf,pub:r[7]==="국민",spRaw:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[]},"peek");}
 function redraw(){
   const z=map.getZoom();
   if(z<AZ){map.addLayer(gD);drawD();syncM(gA,CA,[]);$("#hint").textContent=`${LAYERS[S.layer][1]} · 확대하면 단지별 시세`;}
