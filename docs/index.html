@@ -242,7 +242,7 @@ table.cmp td,table.cmp th{text-align:center!important;white-space:nowrap;padding
 :root{--ink:#1f2937;--paper:#fff;--bw:1px;--sh:0 1px 4px #0f172a2e;--line:#e5e7eb}
 html,body,button,input,select,.src,table.tr,.ind,details table,.sh .meta,.wk small,#workres small{font-family:"Pretendard Variable",Pretendard,"Malgun Gothic",sans-serif}
 .sh h2,.kv .big,.maxbox b,.db span,.am b,.pop h5,.sec h4,.facts b,.supy b,.pl em,.apl b,.aca b{font-family:"Pretendard Variable",Pretendard,sans-serif!important;font-weight:700!important;letter-spacing:-.2px}
-#map{background:#eef0ec}.leaflet-tile-pane{filter:saturate(.9) brightness(1.05) contrast(1.12)}
+#map{background:#eef0ec}.leaflet-tile-pane{filter:saturate(.45) brightness(1.07) contrast(1.02)}
 .am{background:#fff;border:1px solid #d5d9e0;border-radius:8px;box-shadow:0 1px 4px #0f172a33;color:#6b7280;padding:2px 7px 3px;margin-top:-6px}
 .am b{font-size:12.5px;color:#111827;letter-spacing:-.3px}.am small{font-size:9.5px;color:#8b93a1}
 .am:after{border-right:1px solid #d5d9e0;border-bottom:1px solid #d5d9e0;width:6px;height:6px;bottom:-4px}
@@ -253,7 +253,7 @@ html,body,button,input,select,.src,table.tr,.ind,details table,.sh .meta,.wk sma
 .db{background:#fff;border:1px solid #d5d9e0;border-radius:10px;box-shadow:0 1px 4px #0f172a33;padding:2px 8px 3px}
 .db b{color:#6b7280;font-weight:500}.db span{color:#111827;font-size:13px}
 .db.in{background:#e6fcf5;border-color:#12b886}.db.in span{color:#087f5b}.db.near{background:#fff9db;border-color:#fab005}.db.near span{color:#b35c00}
-.fab button,.rbar button{border:1px solid #e5e7eb!important;box-shadow:0 1px 4px #0f172a26!important;border-radius:10px!important;background:#fff!important}
+.fab button,.rbar button{border:1px solid #e5e7eb!important;box-shadow:0 1px 4px #0f172a26!important;border-radius:10px!important;background:#fff!important}.rbar button.open{background:var(--pop)!important;color:#fff;border-color:var(--pop)!important}
 .top{background:linear-gradient(#fff 70%,#fff0)}@media (min-width:821px){.top{background:#fff;border-bottom:1px solid #e5e7eb}}
 
 /* 또렷한 가격 표시: 색이 꽉 찬 말풍선 */
@@ -266,6 +266,7 @@ html,body,button,input,select,.src,table.tr,.ind,details table,.sh .meta,.wk sma
 .db b{color:#ffffffbf;font-weight:500}.db span{color:#fff;font-size:14px}
 .db.in{background:#0ca678}.db.in span{color:#fff}.db.near{background:#f08c00}.db.near span{color:#fff}
 .db.g1,.db.g2,.db.g3,.db.g4,.db.g5{color:#fff}
+.poi{transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:#fff;border:1.5px solid var(--pc);box-shadow:0 1px 3px #0003;display:grid;place-items:center;font-size:12px;line-height:1;cursor:pointer}.poi.cv{--pc:#2f9e44}.poi.mt{--pc:#1971c2}.poi.cf{--pc:#9c6644}.poi.ph{--pc:#e03131}.poi.hp,.poi.cl{--pc:#d6336c}
 .acg{transform:translate(-50%,-50%);white-space:nowrap;border-radius:8px;padding:2px 8px 3px;color:#fff;text-align:center;box-shadow:0 2px 6px #0003;cursor:pointer;line-height:1.2}.acg b{font-size:12.5px;font-weight:700}.acg small{display:block;font-size:10px;opacity:.92}.acg.a4{background:#e8590c}.acg.a3{background:#f76707}.acg.a2{background:#fd9a3c}.acg.a1{background:#f59f00}
 .amd{width:9px;height:9px;border-radius:50%;background:#2b3a55;border:1.5px solid #fff;box-shadow:0 1px 3px #0005;transform:translate(-50%,-50%);cursor:pointer}.amd.in{background:#0ca678}.amd.near{background:#f08c00}
 </style>
@@ -380,7 +381,7 @@ function loadLeaf(li){const l=LEAF[li];if(l.st===2)return Promise.resolve(l);if(
 function viewApts(b){const out=[];LEAF.forEach(l=>{if(!l.bounds||!b.intersects(l.bounds))return;
   if(l.st===2)out.push(...l.apts);else if(!l.st)loadLeaf(l.i).then(()=>{if(map.getZoom()>=AZ)drawA();});});return out;}
 // ── 상태 ──
-const S={zone:localStorage.ynZone!=="0",aca:false,hh:0,cm:0,apl:true,pmin:0,pmax:40,nmin:0,near:{},pol:{},hide:{},job:false,sub:true,size:"84",age:"0",fit:false,layer:"price",dev:false,sel:null,work:JSON.parse(localStorage.getItem("ynWork")||"null"),...Object.assign({bon:false,inc:6000,cash:1.5,first:false,hm:3,dual:false,nw:false,bb:false,k2:false},JSON.parse(localStorage.getItem("ynBud")||"{}")),fav:new Set(JSON.parse(localStorage.getItem("ynFav2")||"[]"))};
+const S={poi:new Set(JSON.parse(localStorage.ynPoi||"[]")),zone:localStorage.ynZone==="1",aca:false,hh:0,cm:0,apl:true,pmin:0,pmax:40,nmin:0,near:{},pol:{},hide:{},job:false,sub:true,size:"84",age:"0",fit:false,layer:"price",dev:false,sel:null,work:JSON.parse(localStorage.getItem("ynWork")||"null"),...Object.assign({bon:false,inc:6000,cash:1.5,first:false,hm:3,dual:false,nw:false,bb:false,k2:false},JSON.parse(localStorage.getItem("ynBud")||"{}")),fav:new Set(JSON.parse(localStorage.getItem("ynFav2")||"[]"))};
 const SIZES=[["84","84㎡형"],["59","59㎡형"],["L","대형"],["all","전체 면적"]];
 const AGES=[["0","전체"],["5","5년 이내"],["10","10년 이내"],["20","20년 이내"],["99","20년 넘음"]];
 const next=(arr,v)=>arr[(arr.findIndex(x=>x[0]===v)+1)%arr.length];
@@ -623,6 +624,19 @@ function redraw(){
 }
 let _rq=0;const redrawSoon=()=>{if(_rq)return;_rq=requestAnimationFrame(()=>{_rq=0;redraw();});};map.on("moveend",redrawSoon);map.on("moveend",setZone);setTimeout(setZone,0);map.on("moveend",()=>{const c=map.getCenter();history.replaceState(null,"",`#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}${S.dev?",dev":""}`);});
 
+// ── 생활시설(소상공인시장진흥공단 상가정보) — 크게 확대(16단계~)했을 때만 ──
+const PC={cv:["🏪","편의점"],mt:["🛒","슈퍼마켓"],cf:["☕","카페"],ph:["💊","약국"],hp:["🏥","병원"],cl:["🩺","내과·소아과"]},PG={cv:"cv",mt:"mt",cf:"cf",ph:"ph",hp:"hp",cl:"hp"};
+const gPoi=L.layerGroup().addTo(map),CPo=new Map(),PT={};let PIX=null;
+function drawPoi(){const it=[],on=S.poi;if(!on.size||map.getZoom()<16)return syncM(gPoi,CPo,it);
+  if(!PIX){PIX="…";getJ("data/poi/index.json").then(d=>{PIX=new Set(d);drawPoi();}).catch(()=>{PIX=new Set();});}if(!(PIX instanceof Set))return syncM(gPoi,CPo,it);
+  const b=map.getBounds().pad(.1),need=[];
+  for(let i=Math.floor(b.getSouth()*20);i<=Math.floor(b.getNorth()*20);i++)for(let j=Math.floor(b.getWest()*20);j<=Math.floor(b.getEast()*20);j++){const k=i+"_"+j;
+    if(!PIX.has(k))continue;if(!PT[k]){PT[k]="…";getJ(`data/poi/${k}.json`).then(d=>{PT[k]=d;drawPoi();}).catch(()=>{PT[k]=[];});}if(Array.isArray(PT[k]))need.push(PT[k]);}
+  for(const t of need)for(const [c,la,lo,nm] of t){if(!on.has(PG[c])||!b.contains([la,lo]))continue;const [ic,cn]=PC[c];
+    it.push({k:c+la+","+lo,ll:[la,lo],z:500,h:`<div class="poi ${c}">${ic}</div>`,t:`${esc(nm)} · ${cn}`,c:()=>{if(S.sel!=null)goPlace(la,lo,nm,ic);}});if(it.length>=500)break;}
+  syncM(gPoi,CPo,it);}
+function tPoi(k){S.poi.has(k)?S.poi.delete(k):S.poi.add(k);localStorage.ynPoi=JSON.stringify([...S.poi]);drawPoi();openPop("near");if(S.poi.has(k)&&map.getZoom()<16)alertBox("지도를 더 확대하면(16단계~) 보여요");}
+map.on("moveend",drawPoi);setTimeout(drawPoi,0);
 // ── 학교·통학구역 ──
 const gSch=L.layerGroup().addTo(map),gHak=L.layerGroup().addTo(map),gReg=L.layerGroup().addTo(map);
 function needSch(){const n=S.near;
@@ -662,7 +676,7 @@ function openPop(k){POP=k;pop.className="pop show"+(k==="filter"?"":" menu");let
    ${S.work?`<h5>출퇴근 <em>${S.work.n.slice(0,10)}</em></h5>${seg([["0","전체"],["30","30분"],["45","45분"],["60","60분 이내"]],String(S.cm),"fCM")}`:""}
    ${S.bon?`<h5>내 예산</h5>${seg([["0","전체"],["1","예산 안만"]],S.fit?"1":"0","fFit")}`:""}
    <div class="pfoot"><button onclick="fReset()">↺ 초기화</button><button onclick="closePop()">닫기</button></div>`;
-  if(k==="near")h=opt(S.sub,"지하철","tg('sub')")+opt(S.job,"큰 회사","tg('job')")+opt(n.e,"초등학교 · 통학구역","tn('e')",`한국교육시설안전원 ${SCH_DT}`)+opt(n.m,"중학교","tn('m')")+opt(n.h,"고등학교","tn('h')")+opt(S.aca,"학원가","S.aca=!S.aca;drawAca();openPop('near')","나이스 학원교습소정보, 동별 입시·보습 학원 수")+opt(S.apl,"청약·분양","S.apl=!S.apl;drawApl();openPop('near')","청약홈 분양정보, 최근 180일 공고");
+  if(k==="near")h=opt(S.sub,"지하철","tg('sub')")+opt(S.job,"큰 회사","tg('job')")+opt(n.e,"초등학교 · 통학구역","tn('e')",`한국교육시설안전원 ${SCH_DT}`)+opt(n.m,"중학교","tn('m')")+opt(n.h,"고등학교","tn('h')")+opt(S.aca,"학원가","S.aca=!S.aca;drawAca();openPop('near')","나이스 학원교습소정보, 동별 입시·보습 학원 수")+opt(S.zone,"상권(상업지역)","tZone()","국토부 용도지역 중 상업지역, 확대(14단계~) 시 표시")+opt(S.apl,"청약·분양","S.apl=!S.apl;drawApl();openPop('near')","청약홈 분양정보, 최근 180일 공고")+`<h5 style="margin:8px 4px 2px">생활시설 <small style="font-weight:400;color:#9ca3af">크게 확대 시</small></h5>`+["cv","mt","cf","ph","hp"].map(k=>opt(S.poi.has(k),PC[k][0]+" "+(k==="hp"?"병원·소아과":PC[k][1]),`tPoi('${k}')`,"소상공인시장진흥공단 상가(상권)정보")).join("");
   if(k==="policy")h=opt(p.reg,"규제지역","tp('reg')","투기과열지구·조정대상지역, 2026-12-18 국토부 발표 기준")+opt(S.dev,"개발호재","setDev(!S.dev);openPop('policy')")+`<div class="opt dis">토지거래허가 <small>준비 중</small></div><div class="opt dis">정비구역 <small>준비 중</small></div>`;
   if(k==="hide")h=opt(hd.out,"예산 초과","th('out')")+opt(hd.old,"30년 넘은 단지","th('old')")+opt(hd.few,"거래 3건 미만","th('few')")+opt(hd.ap,"위치 근사 단지","th('ap')")+opt(hd.all,"단지 가격 모두","th('all')");
   pop.innerHTML=h;$$("#rbar button").forEach(b=>b.classList.toggle("open",b.dataset.p===k));
@@ -672,11 +686,12 @@ function openPop(k){POP=k;pop.className="pop show"+(k==="filter"?"":" menu");let
   railState();}
 function closePop(){POP=null;pop.className="pop";$$("#rbar button").forEach(b=>b.classList.remove("open"));}
 function tg(k){k==="sub"?setSub(!S.sub):setJob(!S.job);openPop("near");}
+function tZone(){S.zone=!S.zone;localStorage.ynZone=S.zone?"1":"0";setZone();openPop("near");if(S.zone&&map.getZoom()<14)alertBox("지도를 더 확대하면 상업지역이 보여요");}
 function tn(k){S.near[k]=!S.near[k];drawSch();openPop("near");}
 function tp(k){S.pol[k]=!S.pol[k];drawReg();openPop("policy");}
 function th(k){S.hide[k]=!S.hide[k];redraw();openPop("hide");}
 function railState(){const a={filter:S.size!=="84"||S.age!=="0"||S.nmin>0||S.hh>0||S.cm>0||S.fit||S.pmin>0||S.pmax<40,
-  near:S.aca||S.apl||S.sub||S.job||S.near.e||S.near.m||S.near.h,policy:S.pol.reg||S.dev,hide:Object.values(S.hide).some(Boolean)};
+  near:S.poi.size>0||S.zone||S.aca||S.apl||S.sub||S.job||S.near.e||S.near.m||S.near.h,policy:S.pol.reg||S.dev,hide:Object.values(S.hide).some(Boolean)};
   $$("#rbar button").forEach(b=>b.classList.toggle("act",!!a[b.dataset.p]));}
 $$("#rbar button").forEach(b=>b.onclick=()=>POP===b.dataset.p?closePop():openPop(b.dataset.p));
 map.on("click",closePop);

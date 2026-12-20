@@ -712,3 +712,8 @@ print(f"실거래 {START_YM}~{END_YM}, 구·시 {len(LEAF)}개, 단지 {len(APT)
 if (IN / "store" / "academy.csv").exists():
     import runpy
     runpy.run_path(str(Path(__file__).resolve().parent / "build_academy.py"))
+
+# 생활시설(상가정보 편의점·마트·카페·약국·병원) — docs/data/poi/
+if (IN / "store" / "poi.csv").exists():
+    import runpy
+    runpy.run_path(str(Path(__file__).resolve().parent / "build_poi.py"))
