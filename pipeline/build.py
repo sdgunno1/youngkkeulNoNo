@@ -474,6 +474,9 @@ META = {"t0": T0.isoformat(), "start": START_YM, "end": END_YM, "jobYm": JOB_YM,
 (OUT / "data" / "search.json").write_text(J(SEARCH), encoding="utf-8")
 (OUT / "data" / "school.json").write_text(J(SCHOOLS), encoding="utf-8")
 (OUT / "data" / "hakgu.json").write_text(J(HAKGU), encoding="utf-8")
+_ap = IN / "applyhome" / "apply.json"   # 청약홈 분양정보(fetch_applyhome.py)
+if _ap.exists():
+    (OUT / "data" / "apply.json").write_text(J(json.loads(_ap.read_text("utf-8"))), encoding="utf-8")
 page = (ROOT / "pipeline" / "template.html").read_text(encoding="utf-8")
 page = page.replace("__VWORLD_KEY__", os.environ.get("VWORLD_KEY", "")).replace("__REGASOF__", REG_AS_OF).replace("__SCHDT__", SCH_DT)
 (OUT / "index.html").write_text(page, encoding="utf-8")
