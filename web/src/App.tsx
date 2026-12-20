@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import { RightMenu } from "./RightMenu";
 import { TabBar } from "./TabBar";
+import { Sheet } from "./Sheet";
 import legacy from "./legacy/app.js?raw";
 
 let started = false;
@@ -18,6 +19,7 @@ export function App() {
     <>
       <RightMenu />
       <TabBar />
+      <Sheet />
     </>
   );
 }

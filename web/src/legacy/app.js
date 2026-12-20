@@ -380,7 +380,10 @@ map.on("click",closePop);
 
 // ── 시트 ──
 const sheet=$("#sheet"),SB=$("#sbody");
-function show(html,size="peek"){SB.innerHTML=html;sheet.className=size;SB.scrollTop=0;}
+// 시트 내용은 React(web/src/Sheet.tsx)가 #sbody 안에 그린다. html 문자열(아직 안 옮긴 화면) 또는 단지 상세 값
+function show(html,size="peek"){dispatchEvent(new CustomEvent("yn:sheet",{detail:{html}}));sheet.className=size;SB.scrollTop=0;}
+function showApt(d,size){dispatchEvent(new CustomEvent("yn:sheet",{detail:{apt:d}}));sheet.className=size;SB.scrollTop=0;}
+function openAptI(i,k){openApt(AP[i],k,1);}
 // 단지 → 장소: 직선 거리선과 도보 시간(직선 × 1.3, 시속 4.5km 가정)을 그리고 두 곳이 다 보이게 이동
 const gPl=L.layerGroup().addTo(map);
 function goPlace(la,lo,n,ic){const a=AP[S.sel];if(!a)return;gPl.clearLayers();
@@ -488,29 +491,23 @@ function openApt(a,fa,keep){
   const q=encodeURIComponent(`${l.f} ${a.umd} ${a.name} 매물`);
   const st=nearStn(a),jb=nearJobs(a)[0],dv=nearestDev(a),ap=a.q>1?"≈":"";
   const es=a.es||[];
-  const PQ=(la,lo,n,ic)=>`onclick='goPlace(${la},${lo},${JSON.stringify(n).replace(/'/g,"")},"${ic}")'`;
-  const chips=[es.length?`<span class="ic" title="배정 초등학교 위치 보기 (통학구역: 한국교육시설안전원 ${SCH_DT})" onclick='goSchool(${JSON.stringify(es[0]).replace(/'/g,"")})'>🎒 ${es.slice(0,2).join("·")}${es.length>2?" 외":""}</span>`:"",st?`<span class="ic" title="역 위치 보기(직선거리)" ${PQ(st.lat,st.lng,st.n+"역","🚇")}>🚇 ${st.n} ${ap}${dist(st.d)}</span>`:"",
-    jb?`<span class="ic" title="사업장 위치 보기 (10km 안 가장 큰 사업장)" ${PQ(jb.j[5],jb.j[6],jb.j[0].replace(/\(주\)|주식회사|㈜/g,"").trim(),"🏢")}>🏢 ${jb.j[0].replace(/\(주\)|주식회사|㈜/g,"").trim().slice(0,10)} ${dist(jb.d)}</span>`:"",
-    dv?`<span class="ic" title="위치 보기 (가까운 개발호재)" ${PQ(dv.lat,dv.lng,dv.n,dv.ic)}>${dv.ic} ${dv.n.slice(0,10)} ${dist(dv.d)}</span>`:""].join("");
+  const nm=x=>x.replace(/\(주\)|주식회사|㈜/g,"").trim();
+  const chips=[es.length?{ic:"🎒",t:es.slice(0,2).join("·")+(es.length>2?" 외":""),tip:`배정 초등학교 위치 보기 (통학구역: 한국교육시설안전원 ${SCH_DT})`,go:{school:es[0]}}:null,
+    st?{ic:"🚇",t:`${st.n} ${ap}${dist(st.d)}`,tip:"역 위치 보기(직선거리)",go:{la:st.lat,lo:st.lng,n:st.n+"역"}}:null,
+    jb?{ic:"🏢",t:`${nm(jb.j[0]).slice(0,10)} ${dist(jb.d)}`,tip:"사업장 위치 보기 (10km 안 가장 큰 사업장)",go:{la:jb.j[5],lo:jb.j[6],n:nm(jb.j[0])}}:null,
+    dv?{ic:dv.ic,t:`${dv.n.slice(0,10)} ${dist(dv.d)}`,tip:"위치 보기 (가까운 개발호재)",go:{la:dv.lat,lo:dv.lng,n:dv.n}}:null].filter(Boolean);
   const gap=last?last.p/10000-b.max:0;
-  show(hdr(a.name,`${gTxt(l)} ${l.f} ${a.umd} · ${a.age?a.age+"년차":""}${l.reg>0?' · <span title="투기과열지구·조정대상지역 (__REGASOF__ 국토부 발표 기준)">🔒</span>':""}${a.q>1?' · <span title="지도 위치는 근사">📍≈</span>':""}`,`<button onclick="toggleFav(${a.i})">${S.fav.has(a.key)?"★":"☆"}</button>`)+
-  `<div class="sec" style="border-top:0"><div class="tabs">${keys.slice(0,4).map(k=>`<button class="${k==fa?"on":""}" onclick="openApt(AP[${a.i}],'${k}',1)">${k}㎡</button>`).join("")}<button class="${fa==="all"?"on":""}" onclick="openApt(AP[${a.i}],'all',1)">전체</button></div>
-   <div class="kv"><div><div class="big">${last?eokM(last.p):"-"}</div><div class="sm">${last?dstr(last.d).slice(2)+" · "+last.fl+"층":""}</div></div><div class="sm" style="padding-bottom:6px">중위 <b>${eokM(md)}</b> · ${ok.length}건</div></div>
-   ${chart(a.T,fa,a.J)}
-   <div class="facts">${pk&&last?`<div><small>3년 최고가 대비</small><b>${drop===0?"최고가":drop+"%"}</b><small>최고 ${eokM(pk.p)} (${dstr(pk.d).slice(2,7)})</small></div>`:""}
-    <div><small>전세가율</small><b>${jr!=null?jr+"%":"-"}</b><small>${jmd?"전세 중위 "+eokM(jmd)+" · "+js.length+"건":"1년 전세 거래 없음"}</small></div>
-    ${K?`<div><small>단지 규모</small><b>${K[0].toLocaleString()}세대</b><small>${K[1]}개동 · 최고 ${K[4]}층${K[3]?" · 주차 "+(K[3]/K[0]).toFixed(1)+"대/세대":""}</small></div>`:`<div><small>단지 규모</small><b>-</b><small>공동주택관리정보에 없음</small></div>`}
-    ${S.work?`<div><small>출퇴근(${S.work.n.slice(0,8)})</small><b>${cm!=null?"약 "+cm+"분":"-"}</b><small>${cm!=null?"지하철 기준 추정":"근처에 역이 없어요"}</small></div>`:""}</div>
-   <div class="icrow">${chips}</div></div>
-   <div class="sec">${last&&S.bon?`<div class="fit ${fc}" style="display:flex;justify-content:space-between;align-items:center"><span>💰 내 예산 <b>${eok(b.max)}</b></span><b>${fc==="in"?"✅ 가능":"❌ "+eok(gap)+" 부족"}</b></div>
-     <div style="margin-top:8px;font-size:13px">🏦 대출 <b>${eok(need)}</b> → 월 <b>${Math.round(need*PAY[4])}만</b> <span class="sm">(4%·30년)</span></div>`:""}
-     <a class="btn g" href="https://search.naver.com/search.naver?query=${q}" target="_blank">🏠 매물 보기 (네이버)</a></div>
-   <div class="sec"><details><summary>📋 실거래 내역</summary><table class="tr"><tr><th>계약일</th><th>㎡</th><th>층</th><th>가격</th></tr>${ts.slice(0,40).map(t=>`<tr class="${t.x?"cx":""}"><td>${dstr(t.d).slice(2)}${t.r?' <span class="tag ex">직거래</span>':""}</td><td>${Math.floor(t.a)}</td><td>${t.fl}</td><td>${eokM(t.p)}</td></tr>`).join("")}</table>
-     <div class="src">직거래는 중개 없이 당사자끼리 신고한 거래라 시세와 다를 수 있어요.</div></details>
-   ${js.length?`<details><summary>🔑 전세 실거래 (1년)</summary><table class="tr"><tr><th>계약일</th><th>㎡</th><th>보증금</th></tr>${js.slice().sort((x,y)=>y.d-x.d).slice(0,30).map(t=>`<tr><td>${dstr(t.d).slice(2)}</td><td>${Math.floor(t.a)}</td><td>${eokM(t.p)}</td></tr>`).join("")}</table></details>`:""}
-   ${K?`<details><summary>🏢 단지 정보</summary><table class="tr"><tr><td>세대수</td><td>${K[0].toLocaleString()}세대 (${K[1]}개동)</td></tr><tr><td>사용승인</td><td>${K[2].slice(0,4)}.${K[2].slice(4,6)}</td></tr><tr><td>최고층</td><td>${K[4]}층</td></tr><tr><td>주차</td><td>${K[3]?K[3].toLocaleString()+"대 (세대당 "+(K[3]/K[0]).toFixed(2)+"대)":"-"}</td></tr><tr><td>분양 구분</td><td>${K[5]||"-"}</td></tr></table><div class="src">국토교통부 공동주택관리정보(K-apt). 지번으로 실거래 단지와 맞췄어요.</div></details>`:""}
-   <details><summary>📊 ${l.f} 지역 지표</summary>${indicators(l)}</details>
-   <details><summary>ℹ️ 출처</summary><div class="src">국토교통부 아파트 매매·전월세 실거래가(✕ = 해제된 거래, 전세 = 월세 0원) · 공동주택관리정보 · 통계청 KOSIS · 국민연금 사업장 · 택지정보 · © OpenStreetMap contributors (ODbL). 거리는 직선, 대출은 30년 원리금균등 추정, 출퇴근은 역까지 걷기(시속 4.5km) + 지하철 역간 거리로 낸 추정(배차 대기 제외, 환승 5분). 가격 전망 없음.</div></details></div>`,keep?sheet.className||"peek":"peek");
+  // 화면은 React(web/src/AptSheet.tsx)가 그린다. 여기서는 보여 줄 값만 만들어 넘김
+  showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,approx:a.q>1,fav:S.fav.has(a.key),sizes:keys.slice(0,4),fa:String(fa),
+    big:last?eokM(last.p):"-",lastSub:last?dstr(last.d).slice(2)+" · "+last.fl+"층":"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa,a.J),
+    peak:pk&&last?{v:drop===0?"최고가":drop+"%",s:`최고 ${eokM(pk.p)} (${dstr(pk.d).slice(2,7)})`}:null,
+    jr:jr!=null?jr+"%":"-",jSub:jmd?"전세 중위 "+eokM(jmd)+" · "+js.length+"건":"1년 전세 거래 없음",
+    K:K?{hh:K[0],dong:K[1],ym:K[2].slice(0,4)+"."+K[2].slice(4,6),fl:K[4],park:K[3],kind:K[5]||"-"}:null,
+    work:S.work?{n:S.work.n.slice(0,8),cm}:null,chips,
+    bud:last&&S.bon?{fc,max:eok(b.max),gap:eok(gap),need:eok(need),pay:Math.round(need*PAY[4])}:null,q,
+    trades:ts.slice(0,40).map(t=>({d:dstr(t.d).slice(2),r:!!t.r,x:!!t.x,a:Math.floor(t.a),fl:t.fl,p:eokM(t.p)})),
+    jeonse:js.slice().sort((x,y)=>y.d-x.d).slice(0,30).map(t=>({d:dstr(t.d).slice(2),a:Math.floor(t.a),p:eokM(t.p)})),
+    region:indicators(l)},keep?sheet.className||"peek":"peek");
   drawA();
 }function openTown(i){
   const d=TOWN[i],ha=d.area/1e4;
