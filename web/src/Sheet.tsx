@@ -6,11 +6,12 @@ import { AptSheet, type Apt } from "./AptSheet";
 import { BudgetSheet } from "./BudgetSheet";
 import { FavSheet, CmpSheet, type FavItem, type Cmp } from "./FavSheet";
 import { AdminSheet, BlogSheet, IdeaSheet, InfoSheet } from "./InfoSheets";
+import { JobSheet, LayerSheet, LeafSheet, type Job, type Lay, type Leaf } from "./LeafSheets";
 import { AplListSheet, AplSheet, RailSheet, TownSheet, type Apl, type AplList, type Rail, type Town } from "./MapSheets";
 
 type Content = {
   html?: string; apt?: Apt; bud?: true; fav?: FavItem[]; cmp?: Cmp; blog?: true; info?: true; idea?: true; adm?: true;
-  town?: Town; rail?: Rail; aplList?: AplList; apl?: Apl;
+  town?: Town; leaf?: Leaf; job?: Job; lay?: Lay; rail?: Rail; aplList?: AplList; apl?: Apl;
 };
 
 export function Sheet() {
@@ -35,6 +36,9 @@ export function Sheet() {
     : d.info ? <InfoSheet key={c.n} />
     : d.idea ? <IdeaSheet key={c.n} />
     : d.adm ? <AdminSheet key={c.n} />
+    : d.leaf ? <LeafSheet key={c.n} d={d.leaf} />
+    : d.job ? <JobSheet key={c.n} d={d.job} />
+    : d.lay ? <LayerSheet key={c.n} d={d.lay} />
     : d.town ? <TownSheet key={c.n} d={d.town} />
     : d.rail ? <RailSheet key={c.n} r={d.rail} />
     : d.aplList ? <AplListSheet key={c.n} d={d.aplList} />

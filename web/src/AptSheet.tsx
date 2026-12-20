@@ -1,6 +1,7 @@
 // 단지 상세(시트 안): 면적 탭, 최근 실거래가, 그래프, 요약 카드, 주변 칩, 내 예산, 거래 내역
 // 숫자 계산은 기존 코드(openApt)가 하고, 여기서는 배치와 버튼 동작만 맡는다
 import { call } from "./bridge";
+import { Indicators, type Ind } from "./LeafSheets";
 
 export interface Chip { ic: string; t: string; tip: string; go: { school?: string; la?: number; lo?: number; n?: string } }
 export interface Apt {
@@ -12,7 +13,7 @@ export interface Apt {
   bud: { fc: string; max: string; gap: string; need: string; pay: number } | null; q: string;
   trades: { d: string; r: boolean; x: boolean; a: number; fl: number; p: string }[];
   jeonse: { d: string; a: number; p: string }[];
-  region: string;
+  region: Ind | null;
 }
 
 const Fact = ({ t, b, s }: { t: string; b: string; s: string }) => (
@@ -105,7 +106,7 @@ export function AptSheet({ a }: { a: Apt }) {
             <div className="src">국토교통부 공동주택관리정보(K-apt). 지번으로 실거래 단지와 맞췄어요.</div>
           </details>
         )}
-        <details><summary>📊 {a.f} 지역 지표</summary><div dangerouslySetInnerHTML={{ __html: a.region }} /></details>
+        <details><summary>📊 {a.f} 지역 지표</summary><Indicators r={a.region} /></details>
         <details>
           <summary>ℹ️ 출처</summary>
           <div className="src">국토교통부 아파트 매매·전월세 실거래가(✕ = 해제된 거래, 전세 = 월세 0원) · 공동주택관리정보 · 통계청 KOSIS · 국민연금 사업장 · 택지정보 · © OpenStreetMap contributors (ODbL). 거리는 직선, 대출은 30년 원리금균등 추정, 출퇴근은 역까지 걷기(시속 4.5km) + 지하철 역간 거리로 낸 추정(배차 대기 제외, 환승 5분). 가격 전망 없음.</div>

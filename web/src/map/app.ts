@@ -1,7 +1,6 @@
 // @ts-nocheck — 지도 본체(옛 legacy/app.js). 크기가 커서 아직 타입을 붙이지 않았다.
 // React 부품과 이어지는 부분(상태 S·칩·예산 계산·도구 함수)은 타입이 있는 state.ts·budget.ts·util.ts 에 있다.
-// React 쪽은 bridge의 call("이름")으로 여기 함수를 부른다(아래 register). 전역(window)에는
-// 아직 HTML 문자열 안 onclick이 부르는 함수만 올린다.
+// React 쪽은 bridge의 call("이름")으로 여기 함수를 부른다(아래 register). 화면은 모두 React가 그려 전역(window)에는 YN만 둔다.
 import { register, API } from "../bridge";
 import { $, $$, getJ, eok, eokM, band, med, esc, km, dist, next } from "./util";
 import { S, CHIP, SIZES, AGES, PC, PG, SCH_DT, railState, prTxt } from "./state";
@@ -110,12 +109,9 @@ function drawJob(){gJob.clearLayers();if(!S.job)return;const z=map.getZoom(),b=m
     L.circleMarker([j[5],j[6]],{radius:r,color:"#c2410c",weight:1.5,fillColor:"#fb923c",fillOpacity:.45}).bindTooltip(`${j[0]} · ${j[1].toLocaleString()}명`,{sticky:true}).on("click",()=>openJob(i)).addTo(gJob);
     if(j[1]>=(z>=12?2000:10000))L.marker([j[5],j[6]],{icon:L.divIcon({className:"",html:`<div class="dev" style="background:#ea580c">🏢 ${j[0].replace(/\(주\)|주식회사|㈜/g,"").trim().slice(0,12)}</div>`,iconSize:null}),zIndexOffset:4000}).on("click",()=>openJob(i)).addTo(gJob);});}
 function setJob(on){S.job=on;on?gJob.addTo(map):map.removeLayer(gJob);drawJob();}
+// 큰 회사·구 시트·지도에 표시 화면은 React(web/src/LeafSheets.tsx)가 그린다. 여기서는 값만 만든다
 function openJob(i){const j=JOBS[i],l=LEAF[j[3]];
-  show(hdr(`🏢 ${j[0]}`,`${l.s} ${l.f} ${j[4]} · ${j[2]}`)+
-  `<div class="sec" style="border-top:0"><div class="kv"><div><div class="sm">국민연금 가입자 수</div><div class="big">${j[1].toLocaleString()}명</div><div class="sm">${JOB_YM} 기준</div></div></div>
-   <div class="fit na" style="margin-top:10px;font-size:12px">회사가 본사 한 곳에 직원을 모아 신고하기도 해서, 이 숫자가 이 위치에서 일하는 사람 수와 다를 수 있어요. 지도 위치는 ${j[7]===1?"브이월드 장소 검색으로 찾은 사업장 위치":j[7]===2?"동 중심(근사)":"구 중심(근사)"}이에요.</div></div>
-   <div class="sec"><h4>${l.f} 지역 지표</h4>${indicators(l)}</div>
-   <div class="sec src">출처: 국민연금공단 국민연금 가입 사업장 내역(공공데이터포털, ${JOB_YM}). 법인이면서 가입자 1,000명 이상만 표시.</div>`);}
+  showR("job",{n:j[0],meta:`${l.s} ${l.f} ${j[4]} · ${j[2]}`,cnt:j[1],ym:JOB_YM,loc:j[7]===1?"브이월드 장소 검색으로 찾은 사업장 위치":j[7]===2?"동 중심(근사)":"구 중심(근사)",f:l.f,ind:l.r||null});}
 function nearJobs(a){return JOBS.map((j,i)=>({i,j,d:km(a,{lat:j[5],lng:j[6]})})).filter(x=>x.d<=10).sort((x,y)=>y.j[1]-x.j[1]).slice(0,5);}
 function setSub(on){S.sub=on;on?(gSub.addTo(map),gStn.addTo(map)):(map.removeLayer(gSub),map.removeLayer(gStn));drawStn();}
 const AZ=13;
@@ -332,7 +328,6 @@ map.on("click",closePop);
 // ── 시트 ──
 const sheet=$("#sheet"),SB=$("#sbody");
 // 시트 내용은 React(web/src/Sheet.tsx)가 #sbody 안에 그린다. html 문자열(아직 안 옮긴 화면) 또는 단지 상세 값
-function show(html,size="peek"){dispatchEvent(new CustomEvent("yn:sheet",{detail:{html}}));sheet.className=size;SB.scrollTop=0;}
 function showApt(d,size){showR("apt",d,size);}
 function showR(k,d,size="peek"){dispatchEvent(new CustomEvent("yn:sheet",{detail:{[k]:d}}));sheet.className=size;SB.scrollTop=0;}
 function openAptI(i,k){openApt(AP[i],k,1);}
@@ -352,14 +347,6 @@ $("#grab").onclick=()=>{sheet.className=sheet.className==="full"?"peek":"full";}
 const regTxt=l=>l.reg===1?' · <span style="color:#b03a2e">규제지역<small style="color:#8a83a0"> (__REGASOF__ 국토부 발표)</small></span>':l.reg===2?' · <span style="color:#b37900">일부 규제(확인 필요)</span>':"";
 const workL=()=>S.work;
 const workTxt=l=>{const w=workL();return w?` · 직장까지 직선 ${km(l,w).toFixed(0)}km`:"";};
-function hdr(t,m,extra=""){return `<div class="sh"><h2>${t}</h2><div class="meta">${m}</div><div class="act">${extra}<button onclick="hideSheet()">✕</button></div></div>`;}
-function indicators(l){
-  if(!l.r)return '<div class="src">KOSIS 지표 없음</div>';
-  const nm=["일자리 자족도","천 명당 학원","녹지 비율","10만 명당 문화시설","주민 평균 급여"],tn=["상위","중간","하위"];
-  return '<div class="ind">'+l.r.main.map((c,i)=>`<div>${nm[i]}</div><div><b>${c.v}</b><span class="tier t${c.t}">${tn[c.t]}</span></div>`).join("")+"</div>"+
-   '<details><summary>관심사별 자세히</summary>'+Object.entries(l.r.detail).map(([k,rows])=>`<div style="margin-top:6px"><b>${k}</b><table>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table></div>`).join("")+"</details>"+
-   (l.r.blog?`<a class="btn o" href="${l.r.blog.u}" target="_blank">📝 블로그 임장기: ${l.r.blog.t}</a>`:"");
-}
 // 출퇴근 추정: 직장 1.5km 안 역에서 출발해 지하철 그래프(역 × 노선, 환승 5분)를 최단거리로 펼친 뒤, 단지 1.5km 안 역까지 걷기를 더함
 let CM=null,CMK="";
 function commuteBase(){const w=S.work;if(!w)return null;const k=w.lat+","+w.lng;if(CMK===k)return CM;CMK=k;
@@ -376,11 +363,11 @@ function commute(a){const w=S.work;if(!w)return null;const B=commuteBase();if(a.
   let m=km(a,w)<=1.5?walk(km(a,w)):Infinity;TRANSIT.stations.forEach((s,i)=>{if(B[i]==null)return;const k=km(a,{lat:s[1],lng:s[2]});if(k<=1.5)m=Math.min(m,B[i]+walk(k));});
   a._cmk=CMK;a._cm=isFinite(m)?Math.round(m/5)*5:null;return a._cm;}
 function nearStn(a){let best=null,bd=1e9;TRANSIT.stations.forEach(([n,la,lo])=>{const k=km(a,{lat:la,lng:lo});if(k<bd){bd=k;best=[n,la,lo];}});return best?{n:best[0],lat:best[1],lng:best[2],d:bd}:null;}
-function nearDev(l){const l0=l;
-  const out=[];TOWN.forEach((d,i)=>{const k=km(l0,d);if(k<=5)out.push(`<div onclick="openTown(${i})"><span>🏗️ ${d.n} <small style="color:#888">${d.stage}</small></span><span>약 ${k.toFixed(1)}km</span></div>`);});  RAIL.forEach((r,i)=>{let best=1e9;r.lines.forEach(l=>l.forEach(p=>{const k=km(l0,{lat:p[0],lng:p[1]});if(k<best)best=k;}));
-    if(best<=5)out.push(`<div onclick="openRail(${i})"><span>🚆 ${r.n} <small style="color:#888">${r.st}</small></span><span>약 ${best.toFixed(1)}km</span></div>`);});
-  return out.length?`<div class="list">${out.join("")}</div><div class="src">직선거리. 택지지구 단계는 국토교통부 택지정보(2026-10 고시 기준), 철도는 노선 위치만.</div>`:'<div class="src">5km 안 개발호재 없음</div>';
-}
+function nearDev(l){const out=[];
+  TOWN.forEach((d,i)=>{const k=km(l,d);if(k<=5)out.push({k:"town",i,ic:"🏗️",n:d.n,sub:d.stage,d:k.toFixed(1)});});
+  RAIL.forEach((r,i)=>{let best=1e9;r.lines.forEach(ln=>ln.forEach(p=>{const k=km(l,{lat:p[0],lng:p[1]});if(k<best)best=k;}));
+    if(best<=5)out.push({k:"rail",i,ic:"🚆",n:r.n,sub:r.st,d:best.toFixed(1)});});
+  return out;}
 function bars(vals,lab,col,fmt){const W=340,H=96,pl=30,pb=16,n=vals.length,v=vals.map(x=>x||0),mx=Math.max(...v.map(Math.abs),1),neg=v.some(x=>x<0),z=neg?6+(H-pb-6)/2:H-pb,bw=(W-pl-4)/n;
   let g=`<line x1="${pl}" x2="${W}" y1="${z}" y2="${z}" stroke="#ccc"/>`;v.forEach((x,i)=>{const h=Math.abs(x)/mx*(neg?(H-pb-6)/2:H-pb-6);g+=`<rect x="${pl+i*bw+1}" y="${x>=0?z-h:z}" width="${Math.max(1,bw-2)}" height="${h}" fill="${typeof col==="function"?col(x):col}" rx="1.5"/>`;});
   lab.forEach(([i,t])=>g+=`<text x="${pl+i*bw}" y="${H-3}" font-size="9" fill="#888">${t}</text>`);g+=`<text x="${pl-3}" y="10" font-size="9" fill="#888" text-anchor="end">${fmt(mx)}</text>`;
@@ -403,15 +390,11 @@ function leafFlow(l){const M=META.months,lab=M.map((m,i)=>[i,m]).filter(([i,m])=
    <div class="src">거래량·중위가: 국토교통부 매매 실거래 · 전세가율: 전월세 실거래(월세 0원) 중위 ÷ 매매 중위(최근 1년) · 순이동: 통계청 KOSIS 시군구별 순이동자수 · 입주 예정: 청약홈 분양정보의 공급세대수(조합원분 등 청약 외 물량 빠짐, ${META.supAsOf} 받음)</div></div>`;}
 function openLeaf(l){
   S.sel=null;const k=sk(),m=l.med[k],fc=fitCls(m,l),b=budget(l.reg>0,!(l.m??1));
-  const top=l.top||[];
-  show(hdr(`${l.s} ${l.f}`,`${gTxt(l)} 단지 ${l.napt}곳 · 1년 거래 ${l.nn.all.toLocaleString()}건${regTxt(l)}${workTxt(l)}`)+
-  `<div class="sec" style="border-top:0"><div class="kv">${[["59","59㎡형"],["84","84㎡형"],["L","대형"]].map(([x,t])=>`<div><div class="sm">${t} 중위</div><div class="big" style="font-size:19px">${eokM(l.med[x])}</div><div class="sm">${l.nn[x]}건</div></div>`).join("")}</div>
-   ${S.bon?"":"<!--"}<div class="fit ${fc}" style="margin-top:10px">내 최대 집값 <b>${eok(b.max)}</b>${m==null?"":fc==="in"?" → 중위가 기준 예산 안":" → 중위가가 "+eok(m/10000-b.max)+" 더 높아요"}</div>${S.bon?"":"-->"}</div>
-   ${leafFlow(l)}
-   <div class="sec"><h4>거래 많은 단지</h4><div class="list">${top.map(([gi,nm,umd,p])=>`<div onclick="goApt(${gi},${l.i})"><span>${nm} <small style="color:#888">${umd}</small></span><span>${eokM(p)}</span></div>`).join("")}</div></div>
-   <div class="sec"><h4>주변 개발호재 <span class="tag">철도 노선은 실제 위치</span></h4>${nearDev(l)}</div>
-   <div class="sec"><h4>지역 지표</h4>${indicators(l)}</div>
-   <div class="sec src">출처: 국토교통부 실거래가 상세(${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)}, 해제 거래 제외) · 통계청 KOSIS</div>`);
+  showR("leaf",{i:l.i,t:`${l.s} ${l.f}`,meta:`${gTxt(l)} 단지 ${l.napt}곳 · 1년 거래 ${l.nn.all.toLocaleString()}건${regTxt(l)}${workTxt(l)}`,
+    sizes:[["59","59㎡형"],["84","84㎡형"],["L","대형"]].map(([x,t])=>({t,v:eokM(l.med[x]),n:l.nn[x]})),
+    bud:S.bon?{fc,max:eok(b.max),msg:m==null?"":fc==="in"?" → 중위가 기준 예산 안":" → 중위가가 "+eok(m/10000-b.max)+" 더 높아요"}:null,
+    flow:leafFlow(l),top:(l.top||[]).map(([gi,nm,umd,p])=>({gi,nm,umd,p:eokM(p)})),dev:nearDev(l),ind:l.r||null,
+    src:`${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)}`});
 }
 async function goApt(i,li){if(!AP[i]&&li!=null)await loadLeaf(li);const a=AP[i];if(!a)return;map.setView([a.lat,a.lng],15);openApt(a);}
 function chart(T,fa,J){
@@ -458,7 +441,7 @@ function openApt(a,fa,keep){
     bud:last&&S.bon?{fc,max:eok(b.max),gap:eok(gap),need:eok(need),pay:Math.round(need*PAY[4])}:null,q,
     trades:ts.slice(0,40).map(t=>({d:dstr(t.d).slice(2),r:!!t.r,x:!!t.x,a:Math.floor(t.a),fl:t.fl,p:eokM(t.p)})),
     jeonse:js.slice().sort((x,y)=>y.d-x.d).slice(0,30).map(t=>({d:dstr(t.d).slice(2),a:Math.floor(t.a),p:eokM(t.p)})),
-    region:indicators(l)},keep?sheet.className||"peek":"peek");
+    region:l.r||null},keep?sheet.className||"peek":"peek");
   drawA();
 }// 택지지구·철도 화면은 React(web/src/MapSheets.tsx)가 그린다
 function openTown(i){const d=TOWN[i],ha=d.area/1e4;
@@ -484,18 +467,9 @@ async function workFind(q){
 function setWork(w){S.work=w?{n:w.n,lat:w.lat,lng:w.lng}:null;w?localStorage.setItem("ynWork",JSON.stringify(S.work)):localStorage.removeItem("ynWork");
   drawWork();redraw();budSheet();if(w)map.setView([w.lat,w.lng],12);}
 function drawWork(){gW.clearLayers();const l=workL();if(!l)return;[10,20].forEach(r=>L.circle([l.lat,l.lng],{radius:r*1000,color:"#2563eb",weight:1,fillOpacity:.03,dashArray:"4 4"}).addTo(gW));L.marker([l.lat,l.lng],{icon:L.divIcon({className:"",html:'<div class="wpin">직장</div>',iconSize:null}),zIndexOffset:9000}).addTo(gW);}
-function laySheet(){
-  show(`<div class="sh"><h2>지도에 표시</h2><div class="meta">구·시 색깔 기준을 하나 고르고, 개발호재를 켜고 끌 수 있어요</div><div class="act"><button onclick="hideSheet()">✕</button></div></div>
-  <div class="sec lay" style="border-top:0"><h4>구·시 색깔 기준</h4>${Object.entries(LAYERS).map(([k,v])=>`<label>${v[0]}<small>${v[1]}</small><input type="radio" name="ly" class="sw" value="${k}" ${S.layer===k?"checked":""}></label>`).join("")}</div>
-  <div class="sec lay"><h4>땅 쓰임새</h4><label>🏙️ 상업지역(상권)<small>확대하면(14단계~) 도시계획상 상업지역을 분홍으로 칠해요. 국토부 용도지역 공식 자료(브이월드)</small><input type="checkbox" class="sw" id="lZone" ${S.zone?"checked":""}></label></div>
-  <div class="sec lay"><h4>개발호재</h4>
-   <label>🚆 철도 노선(OSM) + 🏗️ 택지지구(국토부 공식 단계)<small>크게 확대하면 택지 안 토지이용계획(LH)을 용도별 색으로 보여 줘요</small><input type="checkbox" class="sw" id="lDev" ${S.dev?"checked":""}></label>
-   <label>🔨 재개발·재건축 정비구역<small>시제품: 서울시·경기도 공식 정비구역 자료 연결</small><span class="tag">준비 중</span></label></div>
-  <div class="sec lay"><h4>매물</h4><label>🏠 매물 표시<small>공식 공개 API가 없어 지도에 직접 못 올려요. 단지 화면에서 네이버 검색으로 연결</small><span class="tag off">불가</span></label></div>`,"full");
-  $$('input[name=ly]').forEach(r=>r.onchange=()=>{S.layer=r.value;railState();if(map.getZoom()>=AZ)map.setZoom(11);else redraw();});
-  $("#lDev").onchange=e=>setDev(e.target.checked);
-  $("#lZone").onchange=e=>{S.zone=e.target.checked;localStorage.ynZone=S.zone?"1":"0";setZone();};
-}
+function laySheet(){showR("lay",{layers:Object.entries(LAYERS).map(([k,v])=>({k,t:v[0],sub:v[1]}))},"full");}
+function setLayer(k){S.layer=k;railState();if(map.getZoom()>=AZ)map.setZoom(11);else redraw();}
+function setZoneOn(on){S.zone=on;localStorage.ynZone=on?"1":"0";setZone();}
 // 관심단지·비교 화면은 React(web/src/FavSheet.tsx)가 그린다. 여기서는 보여 줄 값만 만든다
 function cmpSheet(ids){if(ids.length<2||ids.length>4){alertBox("2~4곳을 골라 주세요");return;}const A=ids.map(i=>AP[i]),k=S.size==="all"?"84":S.size,C=["#4c6ef5","#f76707","#12b886","#ae3ec9"];
   const T=a=>a.T.filter(t=>!t.x&&band(t.a)===k),T1=a=>T(a).filter(t=>t.d>=0),J1=a=>a.J.filter(t=>t.d>=0&&band(t.a)===k);
@@ -542,6 +516,5 @@ getJ("data/core.json").then(c=>{initCore(c);grade();{const m=location.hash.match
 // React 부품이 call("이름")으로 부르는 함수
 register({admSheet,alertBox,aplGo,aplSheet,budChanged,budSheet,closePop,cmpSheet,cycleSize,fAge,fCM,fFit,fHH,fReset,fSize,favSheet,goApt,goLeaf,goMe,
   goPlace,goSchool,goTab,hideSheet,ideaSheet,openAptI,openApt,openPop,openTown,openRail,openApl,laySheet,railState,redraw,searchFind,selName,setDev,setGrade,setTab,setWork,
-  tAca,tApl,tPoi,tZone,tg,th,tn,toggleFav,tp,workFind,openLeaf,openJob,schPop,loadLeaf});
-// 아직 HTML 문자열 안 onclick="..."에서 부르는 함수만 전역으로(openLeaf 목록·주변 개발호재·시트 닫기 버튼)
-Object.assign(window,{goApt,hideSheet,openTown,openRail});
+  tAca,tApl,tPoi,tZone,tg,th,tn,toggleFav,tp,workFind,openLeaf,openJob,schPop,loadLeaf,setLayer,setZoneOn});
+
