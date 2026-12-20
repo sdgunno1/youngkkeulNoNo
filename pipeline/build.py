@@ -492,6 +492,8 @@ def band(x):
     return "59" if 55 <= x < 65 else "84" if 80 <= x < 90 else "L" if x >= 100 else "etc"
 if (OUT / "data").exists():
     shutil.rmtree(OUT / "data")
+for _f in (Path(__file__).resolve().parent / "static").iterdir():   # 앱 설치(manifest·아이콘·서비스워커)
+    shutil.copy2(_f, OUT / _f.name)
 (OUT / "data" / "apt").mkdir(parents=True)
 byleaf = defaultdict(list)
 SEARCH = []

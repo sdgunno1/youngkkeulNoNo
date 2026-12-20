@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>영끌노노 내집 찾기</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#fff6e9">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="영끌노노">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'><path d='M3 21 L22 4 L41 21' fill='none' stroke='%233b3355' stroke-width='7.5' stroke-linecap='round' stroke-linejoin='round'/><path d='M7 19 L22 7.5 L37 19 V35 a5 5 0 0 1 -5 5 H12 a5 5 0 0 1 -5 -5 Z' fill='%23ffd6de' stroke='%233b3355' stroke-width='1.8' stroke-linejoin='round'/><path d='M3 21 L22 4 L41 21' fill='none' stroke='%23ff7b93' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/><circle cx='16' cy='26' r='2.3' fill='%233b3355'/><circle cx='28' cy='26' r='2.3' fill='%233b3355'/><circle cx='16.8' cy='25.2' r='.8' fill='%23fff'/><circle cx='28.8' cy='25.2' r='.8' fill='%23fff'/><ellipse cx='12' cy='31' rx='2.6' ry='1.6' fill='%23ff7b93' opacity='.6'/><ellipse cx='32' cy='31' rx='2.6' ry='1.6' fill='%23ff7b93' opacity='.6'/><path d='M19.5 30.5 Q22 33.5 24.5 30.5' fill='none' stroke='%233b3355' stroke-width='1.8' stroke-linecap='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
@@ -220,6 +227,7 @@ table.cmp td,table.cmp th{text-align:center!important;white-space:nowrap;padding
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#3b3355;color:#fff;padding:8px 16px;border-radius:18px;font-size:13px;z-index:9999}
 .aca{transform:translate(-50%,-50%);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1.5px solid #fff;box-shadow:0 0 0 1px #e8590c66;color:#7a2e00;line-height:1.05;pointer-events:auto}
 .aca.h1{background:#ffd8a8cc}.aca.h2{background:#ffa94dd9;color:#fff}.aca.h3{background:#f76707e6;color:#fff}.aca b{font-family:"Jua",sans-serif;font-weight:400;font-size:11px;white-space:nowrap}.aca span{font-size:10px;font-weight:700}
+.apld{width:13px;height:13px;border-radius:50%;transform:translate(-50%,-50%);background:#7c4dff;border:2px solid #fff;box-shadow:0 0 0 1.5px #3b3355;cursor:pointer}.apld.end{background:#b9b4c9;width:9px;height:9px}.apld.on{background:#ff4d8d}
 </style>
 </head>
 <body>
@@ -460,8 +468,9 @@ const ymd=s=>s?new Date(s+"T00:00:00+09:00"):null,dday=d=>Math.ceil((d-Date.now(
 function aplSt(r){const sp=ymd(r[10]),en=ymd(r[11]),an=ymd(r[12]),now=Date.now();
   if(sp&&now<sp)return ["pre",`접수 D-${dday(sp)}`];if(en&&now<en.getTime()+864e5)return ["on","접수 중"];if(an&&now<an.getTime()+864e5)return ["ann","발표 대기"];return ["end","청약 마감"];}
 function drawApl(){gApl.clearLayers();if(!S.apl)return;if(!APL){APL=[];getJ("data/apply.json").then(d=>{APL=d;const n=d.rows.filter(r=>aplSt(r)[0]!=="end").length;$("#cApl").textContent=`청약 ${n}`;drawApl();});return;}if(!APL.rows)return;
-  const z=map.getZoom(),b=map.getBounds().pad(.2);APL.rows.forEach((r,i)=>{if(!b.contains([r[3],r[4]]))return;const [k,t]=aplSt(r);if(k==="end"&&z<12)return;
-    const nm=r[1].replace(/\(.*?\)/g,"").trim();L.marker([r[3],r[4]],{zIndexOffset:k==="end"?3000:8000,icon:L.divIcon({className:"",html:`<div class="apl ${k}${r[5]>1?" ap":""}"><b><em>청약</em>${t}</b>${z>=12?`<span>${nm.length>14?nm.slice(0,14)+"…":nm}</span>`:""}</div>`,iconSize:null})}).on("click",()=>openApl(i)).addTo(gApl);});}
+  const z=map.getZoom(),b=map.getBounds().pad(.2);APL.rows.forEach((r,i)=>{if(!b.contains([r[3],r[4]]))return;const [k,t]=aplSt(r);if(k==="end"&&z<AZ)return;
+    if(z<12){L.marker([r[3],r[4]],{zIndexOffset:k==="end"?3000:8000,icon:L.divIcon({className:"",html:`<div class="apld ${k}" title="청약 ${t}"></div>`,iconSize:null})}).bindTooltip(`청약 ${t} · ${r[1].replace(/\(.*?\)/g,"")}`).on("click",()=>openApl(i)).addTo(gApl);return;}
+    const nm=r[1].replace(/\(.*?\)/g,"").trim();L.marker([r[3],r[4]],{zIndexOffset:k==="end"?3000:8000,icon:L.divIcon({className:"",html:`<div class="apl ${k}${r[5]>1?" ap":""}"><b><em>청약</em>${t}</b>${z>=AZ?`<span>${nm.length>14?nm.slice(0,14)+"…":nm}</span>`:""}</div>`,iconSize:null})}).on("click",()=>openApl(i)).addTo(gApl);});}
 function aplSheet(){if(!APL||!APL.rows){setTimeout(aplSheet,300);if(!APL)drawApl();return;}const o={on:0,pre:1,ann:2,end:3};
   const rows=APL.rows.map((r,i)=>[r,i,aplSt(r)]).sort((a,b)=>o[a[2][0]]-o[b[2][0]]||(a[0][10]||"").localeCompare(b[0][10]||"")*(a[2][0]==="end"?-1:1));
   show(`<div class="sh"><h2>청약·분양</h2><div class="meta">최근 180일 모집공고 · 수도권 ${rows.length}곳 (청약홈 ${APL.asOf} 받음)</div><div class="act"><button onclick="hideSheet()">✕</button></div></div>
@@ -812,5 +821,6 @@ getJ("data/core.json").then(c=>{initCore(c);grade();{const m=location.hash.match
   const ft=$("#foot");if(ft)ft.textContent=`실거래 ${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)} · ${META.built} 갱신`;})
  .catch(e=>{document.body.insertAdjacentHTML("afterbegin",`<div style="position:fixed;z-index:9999;top:0;left:0;right:0;background:#c0392b;color:#fff;padding:10px">자료를 불러오지 못했어요: ${e.message}</div>`);});
 </script>
+<script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
 </body>
 </html>
