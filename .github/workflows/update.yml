@@ -5,6 +5,12 @@ on:
     - cron: "0 18 5 * *"   # 매달 6일 03:00 (한국 시간): 전체
     - cron: "0 19 * * 0"   # 매주 월요일 04:00 (한국 시간): 청약만
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "apl = 청약만, all = 전체"
+        type: choice
+        options: [apl, all]
+        default: apl
 
 permissions:
   contents: write
@@ -40,31 +46,31 @@ jobs:
       - name: 실거래가 받기 (지난달까지 12개월, 최근 3개월 다시 받기)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        if: github.event.schedule != '0 19 * * 0'
+        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
         run: python pipeline/fetch_trades.py trade
 
       - name: 전월세 실거래 받기 (지난달까지 12개월)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        if: github.event.schedule != '0 19 * * 0'
+        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
         run: python pipeline/fetch_trades.py rent
 
       - name: 단지 정보 받기 (세대수·주차, 한 번에 4,000건까지 이어 받기)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        if: github.event.schedule != '0 19 * * 0'
+        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
         run: python pipeline/fetch_kapt.py 4000
 
       - name: 인구 순이동 받기 (KOSIS, 키가 등록된 경우만)
         env:
           KOSIS_API_KEY: ${{ secrets.KOSIS_API_KEY }}
-        if: github.event.schedule != '0 19 * * 0' && env.HAS_KOSIS == 'true'
+        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl' && env.HAS_KOSIS == 'true'
         run: python pipeline/fetch_kosis.py
 
       - name: 학원·교습소 수 받기 (나이스, 동별 집계)
         env:
           NEIS_API_KEY: ${{ secrets.NEIS_API_KEY }}
-        if: github.event.schedule != '0 19 * * 0'
+        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
         run: |
           python pipeline/fetch_neis.py
           python pipeline/fetch_neis_school.py
@@ -72,19 +78,19 @@ jobs:
       - name: 국민연금 사업장·학교 자료 받기 (새 회차만)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        if: github.event.schedule != '0 19 * * 0'
+        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
         run: python pipeline/fetch_odcloud.py nps school
 
       - name: 큰 사업장 위치 찾기 (브이월드 장소 검색, 새 회사만)
         env:
           VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
-        if: github.event.schedule != '0 19 * * 0'
+        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
         run: python pipeline/geocode_jobs.py
 
       - name: 학원·생활시설 위치 받기 (소상공인시장진흥공단 상가정보)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        if: github.event.schedule != '0 19 * * 0'
+        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
         run: |
           python pipeline/fetch_store_academy.py
           python pipeline/fetch_store_poi.py
