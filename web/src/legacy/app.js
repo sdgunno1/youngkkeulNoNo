@@ -354,9 +354,11 @@ function schPop(nm,lv,la,lo,ty,sp,cr){const fd=ty==="사"?"사립":ty==="국"?"�
 function drawReg(){gReg.clearLayers();if(!S.pol.reg)return;
   LEAF.forEach(l=>{if(!l.reg||!l.poly)return;L.polygon(l.poly,{color:l.reg===1?"#dc2626":"#d97706",weight:1.5,dashArray:l.reg===2?"6 5":null,fillColor:l.reg===1?"#ef4444":"#f59e0b",fillOpacity:.07,interactive:false}).addTo(gReg);});}
 // ── 오른쪽 메뉴(필터·주변·정책·숨김) ──
-let POP=null;const pop=$("#pop");
-const seg=(arr,cur,fn)=>`<div class="seg">${arr.map(([v,t])=>`<button class="${v===cur?"on":""}" onclick="${fn}('${v}')">${t}</button>`).join("")}</div>`;
-const opt=(on,txt,fn,tip="")=>`<div class="opt ${on?"on":""}" onclick="${fn}" title="${tip}">${txt}</div>`;
+// 오른쪽 메뉴 화면은 React(web/src/RightMenu.tsx)가 그린다. 여기서는 열기·닫기·상태 바뀜 신호만 보낸다.
+let POP=null;
+function openPop(k){POP=k;dispatchEvent(new CustomEvent("yn:pop",{detail:k}));}
+function closePop(){POP=null;dispatchEvent(new CustomEvent("yn:pop",{detail:null}));}
+function railState(){dispatchEvent(new Event("yn:state"));}
 function fSize(v){S.size=v;$("#cSize").textContent=SIZES.find(x=>x[0]===v)[1];redraw();openPop("filter");}
 function fAge(v){S.age=v;redraw();openPop("filter");}
 function fN(v){S.nmin=+v;redraw();openPop("filter");}
@@ -365,34 +367,14 @@ function fCM(v){S.cm=+v;redraw();railState();openPop("filter");}
 function fFit(v){S.fit=v==="1";redraw();openPop("filter");}
 function fReset(){S.size="84";S.age="0";S.nmin=0;S.fit=false;S.pmin=0;S.pmax=40;S.hh=0;S.cm=0;$("#cSize").textContent="84㎡형";redraw();openPop("filter");}
 const prTxt=()=>S.pmin===0&&S.pmax>=40?"전체":`${S.pmin}억~${S.pmax>=40?"":S.pmax+"억"}`;
-function openPop(k){POP=k;pop.className="pop show"+(k==="filter"?"":" menu");let h="";const n=S.near,p=S.pol,hd=S.hide;
-  if(k==="filter")h=`<h5>면적</h5>${seg(SIZES,S.size,"fSize")}
-   <h5>최근 실거래가 <em id="prT">${prTxt()}</em></h5>
-   <div class="dual"><div class="tr"><i id="prB"></i></div><input type="range" id="pr0" min="0" max="40" step="0.5" value="${S.pmin}"><input type="range" id="pr1" min="0" max="40" step="0.5" value="${S.pmax}"></div>
-   <div class="seg" style="justify-content:space-between;font-size:11px;color:#9ca3af"><span>0</span><span>10억</span><span>20억</span><span>30억</span><span>최대</span></div>
-   <h5>입주</h5>${seg(AGES,S.age,"fAge")}
-   <h5>세대수</h5>${seg([["0","전체"],["300","300+"],["500","500+"],["1000","1,000+"]],String(S.hh),"fHH")}
-   ${S.work?`<h5>출퇴근 <em>${S.work.n.slice(0,10)}</em></h5>${seg([["0","전체"],["30","30분"],["45","45분"],["60","60분 이내"]],String(S.cm),"fCM")}`:""}
-   ${S.bon?`<h5>내 예산</h5>${seg([["0","전체"],["1","예산 안만"]],S.fit?"1":"0","fFit")}`:""}
-   <div class="pfoot"><button onclick="fReset()">↺ 초기화</button><button onclick="closePop()">닫기</button></div>`;
-  if(k==="near")h=opt(S.sub,"지하철","tg('sub')")+opt(S.job,"큰 회사","tg('job')")+opt(n.e,"초등학교 · 통학구역","tn('e')",`한국교육시설안전원 ${SCH_DT}`)+opt(n.m,"중학교","tn('m')")+opt(n.h,"고등학교","tn('h')")+opt(S.aca,"학원가","S.aca=!S.aca;drawAca();openPop('near')","소상공인시장진흥공단 상가정보, 입시·교과학원 밀집 영역")+opt(S.zone,"상권(상업지역)","tZone()","국토부 용도지역 중 상업지역, 확대(14단계~) 시 표시")+opt(S.apl,"청약·분양","S.apl=!S.apl;drawApl();openPop('near')","청약홈 분양정보, 최근 180일 공고")+`<h5 style="margin:8px 4px 2px">생활시설 <small style="font-weight:400;color:#9ca3af">크게 확대 시</small></h5>`+["cv","mt","cf","ph","hp"].map(k=>opt(S.poi.has(k),PC[k][0]+" "+(k==="hp"?"병원·소아과":PC[k][1]),`tPoi('${k}')`,"소상공인시장진흥공단 상가(상권)정보")).join("");
-  if(k==="policy")h=opt(p.reg,"규제지역","tp('reg')","투기과열지구·조정대상지역, __REGASOF__ 국토부 발표 기준")+opt(S.dev,"개발호재","setDev(!S.dev);openPop('policy')")+`<div class="opt dis">토지거래허가 <small>준비 중</small></div><div class="opt dis">정비구역 <small>준비 중</small></div>`;
-  if(k==="hide")h=opt(hd.out,"예산 초과","th('out')")+opt(hd.old,"30년 넘은 단지","th('old')")+opt(hd.few,"거래 3건 미만","th('few')")+opt(hd.ap,"위치 근사 단지","th('ap')")+opt(hd.all,"단지 가격 모두","th('all')");
-  pop.innerHTML=h;$$("#rbar button").forEach(b=>b.classList.toggle("open",b.dataset.p===k));
-  if(k==="filter"){const r0=$("#pr0"),r1=$("#pr1"),bar=()=>{$("#prB").style.left=S.pmin/40*100+"%";$("#prB").style.right=(100-S.pmax/40*100)+"%";$("#prT").textContent=prTxt();};
-    const on=e=>{let a=+r0.value,b=+r1.value;if(a>b){if(e.target===r0)a=b;else b=a;r0.value=a;r1.value=b;}S.pmin=a;S.pmax=b;bar();};
-    [r0,r1].forEach(r=>{r.oninput=on;r.onchange=()=>{redraw();railState();};});bar();}
-  railState();}
-function closePop(){POP=null;pop.className="pop";$$("#rbar button").forEach(b=>b.classList.remove("open"));}
 function tg(k){k==="sub"?setSub(!S.sub):setJob(!S.job);openPop("near");}
 function tZone(){S.zone=!S.zone;localStorage.ynZone=S.zone?"1":"0";setZone();openPop("near");if(S.zone&&map.getZoom()<14)alertBox("지도를 더 확대하면 상업지역이 보여요");}
 function tn(k){S.near[k]=!S.near[k];drawSch();openPop("near");}
 function tp(k){S.pol[k]=!S.pol[k];drawReg();openPop("policy");}
 function th(k){S.hide[k]=!S.hide[k];redraw();openPop("hide");}
-function railState(){const a={filter:S.size!=="84"||S.age!=="0"||S.nmin>0||S.hh>0||S.cm>0||S.fit||S.pmin>0||S.pmax<40,
-  near:S.poi.size>0||S.zone||S.aca||S.apl||S.sub||S.job||S.near.e||S.near.m||S.near.h,policy:S.pol.reg||S.dev,hide:Object.values(S.hide).some(Boolean)};
-  $$("#rbar button").forEach(b=>b.classList.toggle("act",!!a[b.dataset.p]));}
-$$("#rbar button").forEach(b=>b.onclick=()=>POP===b.dataset.p?closePop():openPop(b.dataset.p));
+function tAca(){S.aca=!S.aca;drawAca();openPop("near");}
+function tApl(){S.apl=!S.apl;drawApl();openPop("near");}
+window.YN={S,map,SIZES,AGES,PC,SCH_DT,prTxt};dispatchEvent(new Event("yn:ready"));
 map.on("click",closePop);
 
 // ── 시트 ──

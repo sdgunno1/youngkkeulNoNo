@@ -1,0 +1,129 @@
+// 오른쪽 메뉴(필터·주변·정책·숨김)와 펼침 판
+// 화면 배치 CSS(#sheet.full~.rbar 등)가 형제 관계를 쓰므로 #app 안에 portal로 붙인다
+import { createPortal } from "react-dom";
+import { useState, type ReactNode } from "react";
+import { call, useYN, usePop, type Pair, type YN } from "./bridge";
+
+const TABS: Pair[] = [["filter", "필터"], ["near", "주변"], ["policy", "정책"], ["hide", "숨김"]];
+
+function Seg({ items, cur, on }: { items: Pair[]; cur: string; on: (v: string) => void }) {
+  return (
+    <div className="seg">
+      {items.map(([v, t]) => (
+        <button key={v} className={v === cur ? "on" : ""} onClick={() => on(v)}>{t}</button>
+      ))}
+    </div>
+  );
+}
+function Opt({ on, tip, children, onClick }: { on: boolean; tip?: string; children: ReactNode; onClick: () => void }) {
+  return <div className={`opt ${on ? "on" : ""}`} title={tip ?? ""} onClick={onClick}>{children}</div>;
+}
+
+function active(S: any): Record<string, boolean> {
+  return {
+    filter: S.size !== "84" || S.age !== "0" || S.nmin > 0 || S.hh > 0 || S.cm > 0 || S.fit || S.pmin > 0 || S.pmax < 40,
+    near: S.poi.size > 0 || S.zone || S.aca || S.apl || S.sub || S.job || S.near.e || S.near.m || S.near.h,
+    policy: S.pol.reg || S.dev,
+    hide: Object.values(S.hide).some(Boolean),
+  };
+}
+
+function PriceRange({ yn }: { yn: YN }) {
+  const S = yn.S;
+  const [, setT] = useState(0);
+  const set = (which: 0 | 1, v: number) => {
+    let a = which === 0 ? v : S.pmin, b = which === 1 ? v : S.pmax;
+    if (a > b) { if (which === 0) a = b; else b = a; }
+    S.pmin = a; S.pmax = b; setT((x) => x + 1);
+  };
+  const done = () => { call("redraw"); call("railState"); };
+  return (
+    <>
+      <h5>최근 실거래가 <em>{yn.prTxt()}</em></h5>
+      <div className="dual">
+        <div className="tr"><i style={{ left: `${(S.pmin / 40) * 100}%`, right: `${100 - (S.pmax / 40) * 100}%` }} /></div>
+        <input type="range" min={0} max={40} step={0.5} value={S.pmin} onChange={(e) => set(0, +e.target.value)} onPointerUp={done} onKeyUp={done} onTouchEnd={done} />
+        <input type="range" min={0} max={40} step={0.5} value={S.pmax} onChange={(e) => set(1, +e.target.value)} onPointerUp={done} onKeyUp={done} onTouchEnd={done} />
+      </div>
+      <div className="seg" style={{ justifyContent: "space-between", fontSize: 11, color: "#9ca3af" }}>
+        <span>0</span><span>10억</span><span>20억</span><span>30억</span><span>최대</span>
+      </div>
+    </>
+  );
+}
+
+function Panel({ k, yn }: { k: string; yn: YN }) {
+  const S = yn.S, n = S.near, p = S.pol, hd = S.hide;
+  if (k === "filter")
+    return (
+      <>
+        <h5>면적</h5><Seg items={yn.SIZES} cur={S.size} on={(v) => call("fSize", v)} />
+        <PriceRange yn={yn} />
+        <h5>입주</h5><Seg items={yn.AGES} cur={S.age} on={(v) => call("fAge", v)} />
+        <h5>세대수</h5><Seg items={[["0", "전체"], ["300", "300+"], ["500", "500+"], ["1000", "1,000+"]]} cur={String(S.hh)} on={(v) => call("fHH", v)} />
+        {S.work && (<><h5>출퇴근 <em>{S.work.n.slice(0, 10)}</em></h5>
+          <Seg items={[["0", "전체"], ["30", "30분"], ["45", "45분"], ["60", "60분 이내"]]} cur={String(S.cm)} on={(v) => call("fCM", v)} /></>)}
+        {S.bon && (<><h5>내 예산</h5><Seg items={[["0", "전체"], ["1", "예산 안만"]]} cur={S.fit ? "1" : "0"} on={(v) => call("fFit", v)} /></>)}
+        <div className="pfoot"><button onClick={() => call("fReset")}>↺ 초기화</button><button onClick={() => call("closePop")}>닫기</button></div>
+      </>
+    );
+  if (k === "near")
+    return (
+      <>
+        <Opt on={S.sub} onClick={() => call("tg", "sub")}>지하철</Opt>
+        <Opt on={S.job} onClick={() => call("tg", "job")}>큰 회사</Opt>
+        <Opt on={n.e} tip={`한국교육시설안전원 ${yn.SCH_DT}`} onClick={() => call("tn", "e")}>초등학교 · 통학구역</Opt>
+        <Opt on={n.m} onClick={() => call("tn", "m")}>중학교</Opt>
+        <Opt on={n.h} onClick={() => call("tn", "h")}>고등학교</Opt>
+        <Opt on={S.aca} tip="소상공인시장진흥공단 상가정보, 입시·교과학원 밀집 영역" onClick={() => call("tAca")}>학원가</Opt>
+        <Opt on={S.zone} tip="국토부 용도지역 중 상업지역, 확대(14단계~) 시 표시" onClick={() => call("tZone")}>상권(상업지역)</Opt>
+        <Opt on={S.apl} tip="청약홈 분양정보, 최근 180일 공고" onClick={() => call("tApl")}>청약·분양</Opt>
+        <h5 style={{ margin: "8px 4px 2px" }}>생활시설 <small style={{ fontWeight: 400, color: "#9ca3af" }}>크게 확대 시</small></h5>
+        {["cv", "mt", "cf", "ph", "hp"].map((c) => (
+          <Opt key={c} on={S.poi.has(c)} tip="소상공인시장진흥공단 상가(상권)정보" onClick={() => call("tPoi", c)}>
+            {yn.PC[c][0]} {c === "hp" ? "병원·소아과" : yn.PC[c][1]}
+          </Opt>
+        ))}
+      </>
+    );
+  if (k === "policy")
+    return (
+      <>
+        <Opt on={p.reg} tip="투기과열지구·조정대상지역, __REGASOF__ 국토부 발표 기준" onClick={() => call("tp", "reg")}>규제지역</Opt>
+        <Opt on={S.dev} onClick={() => { call("setDev", !S.dev); call("openPop", "policy"); }}>개발호재</Opt>
+        <div className="opt dis">토지거래허가 <small>준비 중</small></div>
+        <div className="opt dis">정비구역 <small>준비 중</small></div>
+      </>
+    );
+  return (
+    <>
+      <Opt on={hd.out} onClick={() => call("th", "out")}>예산 초과</Opt>
+      <Opt on={hd.old} onClick={() => call("th", "old")}>30년 넘은 단지</Opt>
+      <Opt on={hd.few} onClick={() => call("th", "few")}>거래 3건 미만</Opt>
+      <Opt on={hd.ap} onClick={() => call("th", "ap")}>위치 근사 단지</Opt>
+      <Opt on={hd.all} onClick={() => call("th", "all")}>단지 가격 모두</Opt>
+    </>
+  );
+}
+
+export function RightMenu() {
+  const yn = useYN();
+  const open = usePop();
+  const host = document.getElementById("app");
+  if (!host) return null;
+  const act = yn ? active(yn.S) : {};
+  return createPortal(
+    <>
+      <div className="rbar" id="rbar">
+        {TABS.map(([k, t]) => (
+          <button key={k} data-p={k} className={[open === k && "open", act[k] && "act"].filter(Boolean).join(" ")}
+            onClick={() => (open === k ? call("closePop") : call("openPop", k))}>{t}</button>
+        ))}
+      </div>
+      <div className={open ? `pop show${open === "filter" ? "" : " menu"}` : "pop"} id="pop">
+        {open && yn && <Panel k={open} yn={yn} />}
+      </div>
+    </>,
+    host,
+  );
+}
