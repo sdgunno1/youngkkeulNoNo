@@ -111,7 +111,7 @@ export function AplListSheet({ d }: { d: AplList }) {
   );
 }
 
-export interface SpBox { gen: number; sp: number; amt: string; pc: number; hm: number; dual: boolean; pub: boolean; rows: [string, number, string][]; ins: number }
+export interface SpBox { gen: number; sp: number; amt: string; pc: number; hm: number; dual: boolean; pub: boolean; rows: [string, number, string][]; ins: number; law: string; rent: boolean }
 export interface Apl {
   name: string; k: string; t: string; kind: string; kind2: string; hh: number; cap: boolean; addr: string;
   ann: string; rcpt: string; win: string; move: string; sp: SpBox | null; approx: boolean; url: string; asOf: string;
@@ -133,7 +133,7 @@ function Supply({ s }: { s: SpBox }) {
           <a href="https://mss.go.kr/site/gyeonggi/ex/bbs/View.do?cbIdx=323&bcIdx=1073402&parentSeq=1073402" target="_blank">공고 예시</a>
         </div>
       ) : null}
-      <div className="src">내 소득 % = 내 예산의 가구 연봉 ÷ 12 ÷ 2025년도 도시근로자 {s.hm}인 가구 월평균소득(청약홈 게시 기준). {s.pub ? "공공(국민)주택" : "민영주택"} 기준표로 판정했어요. 자산·청약통장·무주택 기간 등 다른 조건과 정확한 소득 기준은 모집공고로 확인하세요.</div>
+      <div className="src">내 소득 % = 내 예산의 가구 연봉 ÷ 12 ÷ 2025년도 도시근로자 {s.hm}인 가구 월평균소득(청약홈 게시 기준). {s.pub ? "공공분양" : "민영주택"} 기준({s.law}, 2026-12-21 확인)으로 판정했어요. 맞벌이 = 본인·배우자 모두 소득. {s.pub ? <>2023.3.28. 이후 낳은 자녀가 있으면 기준이 10~20%p 올라가요. 민간이 짓는 국민주택은 기준이 달라요(신혼 140%·맞벌이 160%, 생애최초·신생아 130%).{s.rent ? " 분양전환 임대는 2인 가구 기준 등이 또 달라요." : ""} </> : "기준을 넘어도 부동산가액이 기준 이하면 남은 물량 추첨에 신청할 수 있어요. "}자산·청약통장·무주택 기간 등 다른 조건과 정확한 소득 기준은 모집공고로 확인하세요.</div>
     </div>
   );
 }

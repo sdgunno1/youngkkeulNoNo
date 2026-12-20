@@ -1,6 +1,6 @@
 // apl.ts 자가 점검: 주택공급에 관한 규칙 별표1·특별공급 조항으로 손계산한 값과 비교
 // 실행: (web/) npx esbuild src/map/apl.check.ts --bundle --platform=node --log-level=warning | node
-import { ME0, homelessYears, homelessPts, depPts, acctPts, spAcctPts, score, specials, match, sidoOf, type AplMe, type AplData } from "./apl";
+import { ME0, homelessYears, homelessPts, depPts, acctPts, spAcctPts, score, specials, match, sidoOf, spIncome, spJudge, type AplMe, type AplData } from "./apl";
 let bad = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -91,5 +91,18 @@ eq("유주택·국민주택 → 일반 1순위 아님", match(me({ age: 40, own:
 eq("유주택·민영 → 일반 1순위(추첨)", match(me({ age: 40, own: "now", acct: 5 }), d).why, ["일반 1순위"]);
 eq("청년은 국민주택만", match(me({ age: 29, acct: 0.7 }), { ...d, sp: [0, 5, 0, 0, 0, 0, 0, 0, 5, 0, 0], sido: "경남" }).why, []);
 eq("시도 이름", [sidoOf("서울특별시 강남구"), sidoOf("경상남도 진주시"), sidoOf("세종특별자치시 산울동"), sidoOf("전북특별자치도 전주시"), sidoOf("강원특별자치도 춘천시")], ["서울", "경남", "세종", "전북", "강원"]);
+
+// 특별공급 소득 기준(주택공급에 관한 규칙 제35조의3·41·43조, 공공주택 특별법 시행규칙 별표 6·6의5·6의6 원문 손계산)
+const SP1 = [10, 60, 10, 10, 10, 10, 5, 3, 7, 0, 0];
+const jd = (pub: boolean, nm: string, dual: boolean, pc: number) => spIncome(pub, nm, SP1, dual).rows.map((t) => t[0] + ":" + spJudge(pub, t, pc));
+eq("공공 별표6 외벌이 120%", jd(true, "○○지구 공공분양주택", false, 120), ["신혼부부:🟡 일반", "생애최초:🟡 일반", "신생아:🟡 일반", "다자녀:✅ 우선", "노부모:✅ 우선", "청년(본인 소득):✅ 기준 안"]);
+eq("공공 별표6 맞벌이 150%", jd(true, "○○지구 공공분양주택", true, 150), ["신혼부부:🎲 남은 물량 추첨", "생애최초:🎲 남은 물량 추첨", "신생아:🟡 일반", "다자녀:🎲 남은 물량 추첨", "노부모:🎲 남은 물량 추첨", "청년(본인 소득):❌ 초과"]);
+eq("공공 맞벌이 201% 초과", jd(true, "공공분양", true, 201).slice(0, 3), ["신혼부부:❌ 초과", "생애최초:❌ 초과", "신생아:❌ 초과"]);
+eq("공공 외벌이 131%", jd(true, "공공분양", false, 131).slice(0, 3), ["신혼부부:❌ 초과", "생애최초:❌ 초과", "신생아:🟡 일반"]);
+eq("지분적립형(별표6의5) 신혼 125% 우선", jd(true, "광교 A17BL 지분적립형 분양주택", false, 125)[0], "신혼부부:✅ 우선");
+eq("토지임대부(별표6의6) 법령 표기", spIncome(true, "삼도이동 토지임대부 공공분양주택", SP1, false).law, "공공주택 특별법 시행규칙 별표 6의6 · 2026.11.13. 시행");
+eq("민영 외벌이 135%", jd(false, "○○자이", false, 135), ["신혼부부:🟡 일반", "생애최초:🟡 일반", "신생아:🟡 일반", "다자녀:소득기준 없음", "노부모:소득기준 없음"]);
+eq("민영 맞벌이 110%·165%", [jd(false, "x", true, 110)[0], jd(false, "x", true, 165)[0]], ["신혼부부:✅ 우선", "신혼부부:❌ 초과(부동산 기준 이하면 추첨)"]);
+eq("민영 생애최초·신생아 130% 우선", jd(false, "x", false, 130).slice(1, 3), ["생애최초:✅ 우선", "신생아:✅ 우선"]);
 console.log(bad ? `실패 ${bad}건` : "모두 통과");
 if (bad) throw new Error(`apl 점검 실패 ${bad}건`);
