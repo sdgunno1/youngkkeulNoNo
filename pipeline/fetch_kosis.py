@@ -16,14 +16,17 @@ except Exception as e:
     sys.exit(f"KOSIS 접속 실패({type(e).__name__}) — 멈춤")
 if isinstance(d, dict):
     sys.exit(f"KOSIS 오류 {d.get('err')}: {d.get('errMsg')} — 멈춤")
-mig = {}
+mig, sido = {}, {}
 for x in d:
     c = x["C1"]
-    if c[:2] in ("11", "28", "41") and len(c) == 5:
+    if len(c) == 2:
+        sido[c] = x["C1_NM"]
+    if len(c) == 5 and not c.endswith("000"):
         mig.setdefault(c, {"n": x["C1_NM"], "m": {}})["m"][x["PRD_DE"]] = int(float(x["DT"]))
 f = OUT / "migration.json"
 tmp = f.with_suffix(".tmp")
+mig["_sido"] = sido
 tmp.write_text(json.dumps(mig, ensure_ascii=False), "utf-8")
 tmp.replace(f)
-yms = sorted({ym for v in mig.values() for ym in v["m"]})
+yms = sorted({ym for k, v in mig.items() if k != "_sido" for ym in v["m"]})
 print(f"순이동 {len(mig)}개 시군구, {yms[0]}~{yms[-1]} → {f}")

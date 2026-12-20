@@ -64,6 +64,12 @@ jobs:
         if: github.event.schedule != '0 19 * * 0'
         run: python pipeline/fetch_odcloud.py nps school
 
+      - name: 큰 사업장 위치 찾기 (브이월드 장소 검색, 새 회사만)
+        env:
+          VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
+        if: github.event.schedule != '0 19 * * 0'
+        run: python pipeline/geocode_jobs.py
+
       - name: 청약홈 분양정보 받기 (최근 180일 공고, 수도권)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}

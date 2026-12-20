@@ -56,7 +56,7 @@ def save(name, obj):
 
 
 def main():
-    codes = [l.split("\t")[0] for l in open(IN / "sgg_codes_sudogwon.tsv", encoding="utf-8") if l.strip()]
+    codes = [l.split("\t")[0] for l in open(IN / "sgg_codes.tsv", encoding="utf-8") if l.strip()]
     lf, inf = OUT / "list.json", OUT / "info.json"
     lst = json.loads(lf.read_text("utf-8")) if lf.exists() else {}
     info = json.loads(inf.read_text("utf-8")) if inf.exists() else {}

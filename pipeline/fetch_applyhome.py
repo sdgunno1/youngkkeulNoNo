@@ -1,6 +1,6 @@
 """청약홈 분양정보(한국부동산원, 공공데이터포털 odcloud) → input/applyhome/apply.json
 
-- 최근 180일 안에 모집공고가 난 수도권(서울·경기·인천) 아파트 분양만 모은다.
+- 최근 180일 안에 모집공고가 난 전국 아파트 분양을 모은다.
 - 공급위치 주소는 브이월드 지오코더로 좌표를 찾는다(번지 → 도로명 → 동 중심 순).
   찾은 좌표는 input/applyhome/geo.json에 저장해 다시 묻지 않는다.
 - 호출은 1초에 1번, 오류·한도 응답이 오면 멈춘다(키는 출력하지 않음).
@@ -43,7 +43,7 @@ def fetch_list(days=180):
         if page * 500 >= d.get("matchCount", 0):
             break
         page += 1
-    return [r for r in rows if r.get("SUBSCRPT_AREA_CODE_NM") in AREAS]
+    return rows
 
 
 MDL = "https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/getAPTLttotPblancMdl"

@@ -1,6 +1,6 @@
 """공공데이터포털 odcloud 자료(최신 회차만) → input/
-- nps    : 국민연금공단 가입 사업장 내역(15083277) → input/nps/nps_sudogwon_<자료생성년월>.csv (수도권, 100명+, 등록)
-- school : 한국교육시설안전원 초중등학교위치(15159184)·학교학구도연계정보(15159266) → input/school/*.csv (수도권)
+- nps    : 국민연금공단 가입 사업장 내역(15083277) → input/nps/nps_sudogwon_<자료생성년월>.csv (전국, 100명+, 등록)
+- school : 한국교육시설안전원 초중등학교위치(15159184)·학교학구도연계정보(15159266) → input/school/*.csv (전국)
 이미 받은 회차면 건너뜀. 키: DATA_GO_KR_KEY. 순차 호출 1.1초 간격, 오류면 즉시 멈춤.
 사용: python pipeline/fetch_odcloud.py nps school
 """
@@ -56,24 +56,23 @@ def nps():
     mark = IN / "nps" / "LAST_RELEASE.txt"
     if mark.exists() and mark.read_text().strip() == dt:
         return print(f"국민연금 {dt} 이미 있음")
-    rows = pull(path, lambda x: x.get("법정동주소광역시도코드") in (11, 28, 41) and (x.get("가입자수") or 0) >= 100
+    rows = pull(path, lambda x: (x.get("가입자수") or 0) >= 100
                 and x.get("사업장가입상태코드 1 등록 2 탈퇴") == 1)
     ym = rows[0].get("자료생성년월", dt)
-    for old in (IN / "nps").glob("nps_sudogwon_*.csv"):
+    for old in (IN / "nps").glob("nps_*.csv"):
         old.unlink()
-    save(IN / "nps" / f"nps_sudogwon_{ym}.csv", rows)
+    save(IN / "nps" / f"nps_{ym}.csv", rows)
     mark.write_text(dt)
 
 
 def school():
-    sido = ("서울특별시교육청", "인천광역시교육청", "경기도교육청")
     for ns, name in (("15159184", "school_location"), ("15159266", "school_hakgu_link")):
         path, dt = latest(ns)
         f = IN / "school" / f"{name}_{dt}.csv"
         if f.exists():
             print(f"{name} {dt} 이미 있음")
             continue
-        rows = pull(path, lambda x: x.get("시도교육청명") in sido)
+        rows = pull(path, lambda x: True)
         for old in (IN / "school").glob(f"{name}_*.csv"):
             old.unlink()
         save(f, rows)

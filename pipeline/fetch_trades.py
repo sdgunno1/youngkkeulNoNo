@@ -26,7 +26,7 @@ OUT = IN / SUB
 
 
 def leaf_codes():
-    rows = [l.rstrip("\n").split("\t") for l in open(IN / "sgg_codes_sudogwon.tsv", encoding="utf-8")]
+    rows = [l.rstrip("\n").split("\t") for l in open(IN / "sgg_codes.tsv", encoding="utf-8")]
     codes = {c: n.strip() for c, n in rows}
     return {c: n for c, n in codes.items()
             if not any(o != c and o[:4] == c[:4] and c.endswith("0") and n in codes[o] for o in codes)}

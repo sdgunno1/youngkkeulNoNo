@@ -9,7 +9,7 @@ import shapefile
 from pyproj import Transformer
 
 ROOT = Path(__file__).resolve().parent.parent / "input"  # SHP는 커서 저장소에 안 올림: 받은 폴더를 input/ 아래에 잠깐 두고 실행
-src = sorted(glob.glob(str(ROOT / "한국교육시설안전원_초등학교통학구역_*" / "초등학교통학구역.shp")))
+src = sorted(glob.glob(str(Path(sys.argv[1]) / "초등학교통학구역.shp"))) if len(sys.argv) > 1 else sorted(glob.glob(str(ROOT / "한국교육시설안전원_초등학교통학구역_*" / "초등학교통학구역.shp")))
 if not src:
     sys.exit("통학구역 SHP 없음")
 TOL = 6.0  # m, 더글라스-포이커 허용오차
@@ -43,8 +43,6 @@ r = shapefile.Reader(src[-1][:-4], encoding="cp949")
 out = []
 for sr in r.iterShapeRecords():
     rec = sr.record.as_dict()
-    if rec["SD_CD"] not in ("11", "28", "41"):
-        continue
     sh = sr.shape
     parts = list(sh.parts) + [len(sh.points)]
     rings = []
@@ -61,6 +59,6 @@ for sr in r.iterShapeRecords():
         rings.append([[round(y, 5), round(x, 5)] for x, y in zip(lng, lat)])
     if rings:
         out.append({"id": rec["HAKGUDO_ID"], "n": rec["HAKGUDO_NM"], "gb": rec["HAKGUDO_GB"], "rings": rings})
-dst = ROOT / "school" / "hakgu_sudogwon.json"
+dst = ROOT / "school" / "hakgu.json"
 dst.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-print(f"수도권 통학구역 {len(out)}개 (공동 {sum(o['gb']=='1' for o in out)}) → {dst} ({dst.stat().st_size/1e6:.1f}MB), 원본 {Path(src[-1]).parent.name}")
+print(f"전국 통학구역 {len(out)}개 (공동 {sum(o['gb']=='1' for o in out)}) → {dst} ({dst.stat().st_size/1e6:.1f}MB), 원본 {Path(src[-1]).parent.name}")
