@@ -1,7 +1,8 @@
-// 설치용 서비스워커: 저장(캐시)하지 않고 항상 네트워크에서 받음(자료가 매달 바뀌므로)
+// 설치용 서비스워커: 저장하지 않음. 같은 사이트 파일은 매번 서버에 새 버전이 있는지 확인(no-cache)해서 옛 화면이 남지 않게 함
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
-  e.respondWith(fetch(e.request));
+  const same = new URL(e.request.url).origin === self.location.origin;
+  e.respondWith(same ? fetch(e.request, { cache: "no-cache" }) : fetch(e.request));
 });
