@@ -56,7 +56,9 @@ jobs:
         env:
           NEIS_API_KEY: ${{ secrets.NEIS_API_KEY }}
         if: github.event.schedule != '0 19 * * 0'
-        run: python pipeline/fetch_neis.py
+        run: |
+          python pipeline/fetch_neis.py
+          python pipeline/fetch_neis_school.py
 
       - name: 국민연금 사업장·학교 자료 받기 (새 회차만)
         env:
@@ -69,6 +71,14 @@ jobs:
           VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
         if: github.event.schedule != '0 19 * * 0'
         run: python pipeline/geocode_jobs.py
+
+      - name: 학원·생활시설 위치 받기 (소상공인시장진흥공단 상가정보)
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        if: github.event.schedule != '0 19 * * 0'
+        run: |
+          python pipeline/fetch_store_academy.py
+          python pipeline/fetch_store_poi.py
 
       - name: 청약홈 분양정보 받기 (최근 180일 공고, 수도권)
         env:

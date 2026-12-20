@@ -1,0 +1,46 @@
+name: 학교 진학 실적 갱신 (매년 6월, 학교알리미 공시)
+
+on:
+  schedule:
+    - cron: "0 18 9 6 *"   # 매년 6월 10일 03:00 (한국 시간)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  career:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r pipeline/requirements.txt
+
+      - name: 졸업생 진로 현황 받기 (학교알리미, 올해 공시, 1초에 1번)
+        run: python pipeline/fetch_schoolinfo_career.py $(date +%Y)
+
+      - name: 사이트 만들기
+        env:
+          VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
+        run: python pipeline/build.py
+
+      - name: 바뀐 자료 올리기
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add input docs
+          if git diff --cached --quiet; then
+            echo "바뀐 것 없음"
+          else
+            git commit -m "진학 실적 갱신 $(date -u +%Y-%m-%d)"
+            git push
+          fi
