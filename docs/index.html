@@ -378,7 +378,7 @@ function loadLeaf(li){const l=LEAF[li];if(l.st===2)return Promise.resolve(l);if(
 function viewApts(b){const out=[];LEAF.forEach(l=>{if(!l.bounds||!b.intersects(l.bounds))return;
   if(l.st===2)out.push(...l.apts);else if(!l.st)loadLeaf(l.i).then(()=>{if(map.getZoom()>=AZ)drawA();});});return out;}
 // ── 상태 ──
-const S={aca:false,hh:0,cm:0,apl:true,pmin:0,pmax:40,nmin:0,near:{},pol:{},hide:{},job:false,sub:true,size:"84",age:"0",fit:false,layer:"price",dev:false,sel:null,work:JSON.parse(localStorage.getItem("ynWork")||"null"),...Object.assign({bon:false,inc:6000,cash:1.5,first:false,hm:3,dual:false,nw:false,bb:false,k2:false},JSON.parse(localStorage.getItem("ynBud")||"{}")),fav:new Set(JSON.parse(localStorage.getItem("ynFav2")||"[]"))};
+const S={zone:localStorage.ynZone!=="0",aca:false,hh:0,cm:0,apl:true,pmin:0,pmax:40,nmin:0,near:{},pol:{},hide:{},job:false,sub:true,size:"84",age:"0",fit:false,layer:"price",dev:false,sel:null,work:JSON.parse(localStorage.getItem("ynWork")||"null"),...Object.assign({bon:false,inc:6000,cash:1.5,first:false,hm:3,dual:false,nw:false,bb:false,k2:false},JSON.parse(localStorage.getItem("ynBud")||"{}")),fav:new Set(JSON.parse(localStorage.getItem("ynFav2")||"[]"))};
 const SIZES=[["84","84㎡형"],["59","59㎡형"],["L","대형"],["all","전체 면적"]];
 const AGES=[["0","전체"],["5","5년 이내"],["10","10년 이내"],["20","20년 이내"],["99","20년 넘음"]];
 const next=(arr,v)=>arr[(arr.findIndex(x=>x[0]===v)+1)%arr.length];
@@ -402,6 +402,9 @@ map.attributionControl.addAttribution('지도 자료 &copy; <a href="https://www
 const VK="F8303F16-B475-48C5-9CE9-8CD83A6365DC";
 if(VK&&!VK.startsWith("__"))L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VK}/Base/{z}/{y}/{x}.png`,{minZoom:6,maxZoom:19,keepBuffer:4,updateWhenZooming:false,attribution:"배경지도 &copy; 브이월드(국토교통부)"}).addTo(map);
 else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,className:"soft",attribution:"&copy; OpenStreetMap contributors"}).addTo(map);
+map.createPane("zone").style.zIndex=250;map.getPane("zone").style.pointerEvents="none";
+const zoneL=VK&&!VK.startsWith("__")?L.tileLayer.wms("https://api.vworld.kr/req/wms",{pane:"zone",layers:"lt_c_uq111",styles:"lt_c_uq111",format:"image/png",transparent:true,version:"1.3.0",uppercase:true,KEY:VK,DOMAIN:location.origin,opacity:.32,minZoom:14,maxZoom:19,tileSize:512,zoomOffset:0,attribution:"용도지역 &copy; 국토교통부(브이월드)"}):null;
+function setZone(){if(!zoneL)return;const on=S.zone&&map.getZoom()>=14;if(on&&!map.hasLayer(zoneL))zoneL.addTo(map);else if(!on&&map.hasLayer(zoneL))map.removeLayer(zoneL);}
 const USE_BASE=false;const gDong=L.layerGroup().addTo(map);
 function drawBase(){if(!USE_BASE)return;const z=map.getZoom();
   if(z>=12){roadPo.addTo(map);roadP.addTo(map);}else{map.removeLayer(roadPo);map.removeLayer(roadP);}
@@ -596,7 +599,7 @@ function redraw(){
   else{map.removeLayer(gD);drawA();$("#hint").textContent="단지별 최근 실거래가 · 점선 = 위치 근사";}
   drawDev();drawLU();drawApl();drawAca();drawStn();drawJob();drawSch();drawReg();drawBase();
 }
-let _rq=0;const redrawSoon=()=>{if(_rq)return;_rq=requestAnimationFrame(()=>{_rq=0;redraw();});};map.on("moveend",redrawSoon);map.on("moveend",()=>{const c=map.getCenter();history.replaceState(null,"",`#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}${S.dev?",dev":""}`);});
+let _rq=0;const redrawSoon=()=>{if(_rq)return;_rq=requestAnimationFrame(()=>{_rq=0;redraw();});};map.on("moveend",redrawSoon);map.on("zoomend",setZone);setTimeout(setZone,0);map.on("moveend",()=>{const c=map.getCenter();history.replaceState(null,"",`#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}${S.dev?",dev":""}`);});
 
 // ── 학교·통학구역 ──
 const gSch=L.layerGroup().addTo(map),gHak=L.layerGroup().addTo(map),gReg=L.layerGroup().addTo(map);
@@ -876,12 +879,14 @@ function drawWork(){gW.clearLayers();const l=workL();if(!l)return;[10,20].forEac
 function laySheet(){
   show(`<div class="sh"><h2>지도에 표시</h2><div class="meta">구·시 색깔 기준을 하나 고르고, 개발호재를 켜고 끌 수 있어요</div><div class="act"><button onclick="hideSheet()">✕</button></div></div>
   <div class="sec lay" style="border-top:0"><h4>구·시 색깔 기준</h4>${Object.entries(LAYERS).map(([k,v])=>`<label>${v[0]}<small>${v[1]}</small><input type="radio" name="ly" class="sw" value="${k}" ${S.layer===k?"checked":""}></label>`).join("")}</div>
+  <div class="sec lay"><h4>땅 쓰임새</h4><label>🏙️ 용도지역(상업·주거·녹지)<small>확대하면(14단계~) 상업지역=분홍, 주거지역=노랑, 녹지=연두로 보여요. 국토부 도시계획 공식 자료(브이월드)</small><input type="checkbox" class="sw" id="lZone" ${S.zone?"checked":""}></label></div>
   <div class="sec lay"><h4>개발호재</h4>
    <label>🚆 철도 노선(OSM) + 🏗️ 택지지구(국토부 공식 단계)<small>크게 확대하면 택지 안 토지이용계획(LH)을 용도별 색으로 보여 줘요</small><input type="checkbox" class="sw" id="lDev" ${S.dev?"checked":""}></label>
    <label>🔨 재개발·재건축 정비구역<small>시제품: 서울시·경기도 공식 정비구역 자료 연결</small><span class="tag">준비 중</span></label></div>
   <div class="sec lay"><h4>매물</h4><label>🏠 매물 표시<small>공식 공개 API가 없어 지도에 직접 못 올려요. 단지 화면에서 네이버 검색으로 연결</small><span class="tag off">불가</span></label></div>`,"full");
   $$('input[name=ly]').forEach(r=>r.onchange=()=>{S.layer=r.value;$("#cGrade").classList.toggle("on",S.layer==="grade");if(map.getZoom()>=AZ)map.setZoom(11);else redraw();});
   $("#lDev").onchange=e=>setDev(e.target.checked);
+  $("#lZone").onchange=e=>{S.zone=e.target.checked;localStorage.ynZone=S.zone?"1":"0";setZone();};
 }
 function cmpSheet(ids){if(ids.length<2||ids.length>4){alertBox("2~4곳을 골라 주세요");return;}const A=ids.map(i=>AP[i]),k=S.size==="all"?"84":S.size,C=["#4c6ef5","#f76707","#12b886","#ae3ec9"];
   const row=(t,f)=>`<tr><td>${t}</td>${A.map(a=>`<td>${f(a)}</td>`).join("")}</tr>`;
