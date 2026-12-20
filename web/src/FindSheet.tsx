@@ -52,7 +52,7 @@ export function FindSheet({ d }: { d: { last: FindRes | null } }) {
         <Seg items={[["0", "상관없음"], ["0.5", "500m"], ["1", "1km"], ["1.5", "1.5km 이내"]]} cur={numOpt(c.stn)} on={(v) => set({ stn: +v })} />
         <h5>배정 초등학교까지 <em>직선거리</em></h5>
         <Seg items={[["0", "상관없음"], ["0.3", "300m"], ["0.5", "500m"], ["1", "1km 이내"]]} cur={numOpt(c.sch)} on={(v) => set({ sch: +v })} />
-        <h5>세대수</h5>
+        <h5>세대수 <em>자료 있는 단지만(아직 일부)</em></h5>
         <Seg items={[["0", "상관없음"], ["300", "300+"], ["500", "500+"], ["1000", "1,000+"]]} cur={numOpt(c.hh)} on={(v) => set({ hh: +v })} />
         <h5>연차</h5>
         <Seg items={[["0", "상관없음"], ["5", "5년"], ["10", "10년"], ["20", "20년 이내"]]} cur={numOpt(c.age)} on={(v) => set({ age: +v })} />

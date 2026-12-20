@@ -110,7 +110,7 @@ export function MyAplBox({ m, set }: { m: AplMe; set: (p: Partial<AplMe>) => voi
         <h4 style={{ margin: "12px 0 4px" }}>특별공급 가능성</h4>
         <SpList L={L} />
         <div className="fit na" style={{ marginTop: 8, fontSize: 12 }}>
-          신혼부부·생애최초·신생아·다자녀 등은 <b>{INC}</b>(해마다·공고마다 달라요). 기관추천(장애인·국가유공자 등)은 추천 기관이 정해서 여기서 판정하지 않아요. 특별공급은 한 세대에 평생 한 번이에요.
+          신혼부부·생애최초·신생아·다자녀 등은 <b>{INC}</b>(해마다·공고마다 달라요). 기관추천(장애인·국가유공자 등)은 추천 기관이 정해서 여기서 판정하지 않아요. 특별공급은 일부 예외를 빼면 한 세대에 평생 한 번이에요(주택공급규칙 제55조).
         </div>
       </>}
       <div className="src" style={{ marginTop: 6 }}>
