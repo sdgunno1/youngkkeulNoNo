@@ -266,7 +266,9 @@ html,body,button,input,select,.src,table.tr,.ind,details table,.sh .meta,.wk sma
 .db b{color:#ffffffbf;font-weight:500}.db span{color:#fff;font-size:14px}
 .db.in{background:#0ca678}.db.in span{color:#fff}.db.near{background:#f08c00}.db.near span{color:#fff}
 .db.g1,.db.g2,.db.g3,.db.g4,.db.g5{color:#fff}
-.poi{transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:#fff;border:1.5px solid var(--pc);box-shadow:0 1px 3px #0003;display:grid;place-items:center;font-size:12px;line-height:1;cursor:pointer}.poi.cv{--pc:#2f9e44}.poi.mt{--pc:#1971c2}.poi.cf{--pc:#9c6644}.poi.ph{--pc:#e03131}.poi.hp,.poi.cl{--pc:#d6336c}
+.dvt{transform:translate(-50%,-50%);white-space:nowrap;text-align:center;color:#d6336c;font-weight:800;font-size:13px;letter-spacing:-.3px;cursor:pointer;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff,0 0 4px #fff}.dvt small{display:block;font-size:10.5px;font-weight:600;color:#a61e4d}
+.dvr{transform:translate(-50%,-50%);white-space:nowrap;background:#fff;border:1.5px solid var(--c);border-radius:6px;padding:1px 7px 2px 1px;font-size:11.5px;font-weight:700;color:#222;box-shadow:0 1px 4px #0003;cursor:pointer;display:flex;align-items:center;gap:5px}.dvr i{font-style:normal;background:var(--c);color:#fff;border-radius:4px;padding:1px 5px;font-size:10.5px;margin:1px 0 0 1px}
+.lf{transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:#fff;border:1.5px solid var(--pc);box-shadow:0 1px 3px #0003;display:grid;place-items:center;font-size:12px;line-height:1;cursor:pointer}.lf.cv{--pc:#2f9e44}.lf.mt{--pc:#1971c2}.lf.cf{--pc:#9c6644}.lf.ph{--pc:#e03131}.lf.hp,.lf.cl{--pc:#d6336c}
 .acg{transform:translate(-50%,-50%);white-space:nowrap;border-radius:8px;padding:2px 8px 3px;color:#fff;text-align:center;box-shadow:0 2px 6px #0003;cursor:pointer;line-height:1.2}.acg b{font-size:12.5px;font-weight:700}.acg small{display:block;font-size:10px;opacity:.92}.acg.a4{background:#e8590c}.acg.a3{background:#f76707}.acg.a2{background:#fd9a3c}.acg.a1{background:#f59f00}
 .amd{width:9px;height:9px;border-radius:50%;background:#2b3a55;border:1.5px solid #fff;box-shadow:0 1px 3px #0005;transform:translate(-50%,-50%);cursor:pointer}.amd.in{background:#0ca678}.amd.near{background:#f08c00}
 </style>
@@ -552,17 +554,23 @@ function drawA(){
   syncM(gA,CA,it);
 }
 function drawDev(){
-  gDev.clearLayers();if(!S.dev)return;
-  RAIL.forEach((r,i)=>{const sty=r.st.includes("운행")&&!r.st.includes("공사")?{dashArray:null,opacity:.9}:r.st.includes("공사")?{dashArray:"10 6",opacity:.9}:{dashArray:"2 6",opacity:.8};
-    r.lines.forEach(l=>L.polyline(l,{color:"#7c3aed",weight:5,lineCap:"round",...sty}).bindTooltip(`${r.n} (${r.st})`,{sticky:true}).on("click",()=>openRail(i)).addTo(gDev));
-    const m=r.lines[0][0];if(map.getZoom()>=10)L.marker(m,{icon:L.divIcon({className:"",html:`<div class="dev rail">🚆 ${r.short}</div>`,iconSize:null}),zIndexOffset:6000}).on("click",()=>openRail(i)).addTo(gDev);});
-  TOWN.forEach((d,i)=>{
-    const big=d.area>=3e6;
-    (d.poly?L.polygon(d.poly,{color:"#0284c7",weight:2,opacity:.8,dashArray:"6 4",fillColor:"#38bdf8",fillOpacity:.07}):L.circle([d.lat,d.lng],{radius:d.r,color:"#0ea5e9",weight:2,dashArray:"5 5",fillOpacity:.12})).bindTooltip(`${d.n} · ${d.stage}`,{sticky:true}).on("click",()=>openTown(i)).addTo(gDev);
-    const z=map.getZoom();if(d.area>=1e6&&(big||z>=11)||z>=15)L.marker([d.lat,d.lng],{icon:L.divIcon({className:"",html:`<div class="dev town">🏗️ ${(t=>t.length>12?t.slice(0,12)+"…":t)(d.n.replace(/ ?(공공주택지구|도시개발구역|택지개발지구|지구)$/,""))}</div>`,iconSize:null}),zIndexOffset:big?6000:5000}).on("click",()=>openTown(i)).addTo(gDev);
+  gDev.clearLayers();if(!S.dev)return;const z=map.getZoom(),vb=map.getBounds().pad(.2);
+  RAIL.forEach((r,i)=>{const run=r.st.includes("운행")&&!r.st.includes("공사"),wk=r.st.includes("공사"),col=run?"#4c6ef5":wk?"#7048e8":"#c2255c",
+      sty=run?{dashArray:null}:wk?{dashArray:"12 7"}:{dashArray:"3 8"},w=z<11?4:5;
+    r.lines.forEach(l=>{L.polyline(l,{color:"#fff",weight:w+4,opacity:.95,lineCap:"round",interactive:false}).addTo(gDev);
+      L.polyline(l,{color:col,weight:w,opacity:.95,lineCap:"round",...sty}).bindTooltip(`${r.n} (${r.st})`,{sticky:true}).on("click",()=>openRail(i)).addTo(gDev);});
+    if(z<10)return;const L0=r.lines.reduce((a,b)=>b.length>a.length?b:a),m=L0[Math.floor(L0.length/2)];if(!vb.contains(m))return;
+    const tag=run?"운행":wk?"공사중":"계획";
+    L.marker(m,{icon:L.divIcon({className:"",html:`<div class="dvr" style="--c:${col}"><i>${tag}</i>${r.short}</div>`,iconSize:null}),zIndexOffset:6000}).on("click",()=>openRail(i)).addTo(gDev);});
+  const tb=[];TOWN.map((d,i)=>[d,i]).sort((x,y)=>y[0].area-x[0].area).forEach(([d,i])=>{const big=d.area>=3e6;
+    (d.poly?L.polygon(d.poly,{color:"#e8366e",weight:z<12?2:2.6,opacity:.95,dashArray:"3 5",fillColor:"#ff6b9a",fillOpacity:z<13?.2:.07}):L.circle([d.lat,d.lng],{radius:d.r,color:"#e8366e",weight:2,dashArray:"3 5",fillColor:"#ff6b9a",fillOpacity:.15})).bindTooltip(`${d.n} · ${d.stage}`,{sticky:true}).on("click",()=>openTown(i)).addTo(gDev);
+    if(!(big&&z>=10||d.area>=1e6&&z>=11||z>=13)||!vb.contains([d.lat,d.lng]))return;
+    const nm=z>=12?d.n:d.n.replace(/ ?(공공주택지구|도시개발구역|택지개발지구|지구)$/,"");
+    const pt=map.latLngToContainerPoint([d.lat,d.lng]),hw=nm.length*6.5+6,bx=[pt.x-hw,pt.y-17,pt.x+hw,pt.y+17];if(tb.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1]))return;tb.push(bx);
+    L.marker([d.lat,d.lng],{icon:L.divIcon({className:"",html:`<div class="dvt">${nm}<small>${d.stage}</small></div>`,iconSize:null}),zIndexOffset:big?5500:5000}).on("click",()=>openTown(i)).addTo(gDev);
   });
 }
-// ── 택지지구 토지이용계획(LH, 브이월드 데이터 API LT_C_LHBLPN): 15레벨 이상 + 개발호재 켬일 때만, 화면 칸(0.02°)별로 한 번만 부름 ──
+// ── 택지지구 토지이용계획(LH, 브이월드 데이터 API LT_C_LHBLPN): 13레벨 이상 + 개발호재 켬일 때만, 화면 칸(0.02°)별로 한 번만 부름 ──
 const gLU=L.layerGroup().addTo(map),LUC={},LUCELL=.02;
 const LUCAT=[["공동",/공동주택|아파트|주상복합|연립|임대주택|도시형/,"#f5d76e"],["단독",/단독|주거|근린주택|블록형/,"#f6ad6a"],["상업",/상업|근린생활|업무|준주거|주유소|자족|판매|숙박|의료/,"#f28d96"],
  ["학교",/학교|유치원|교육|대학/,"#8fb1da"],["공원",/공원|녹지|광장|하천|유수지|저류|수변|경관/,"#9fd47f"],["도로",/도로|보행|주차|철도|교통|정류/,"#ece3e3"],["산업",/산업|물류|공장|연구|유통/,"#c8b08c"],["공공",/./,"#cdbde3"]];
@@ -577,11 +585,11 @@ async function luCell(k){const [i,j]=k.split(",").map(Number),x0=j*LUCELL,y0=i*L
       if(inTown(sy/n,sx/n))out.push({t:f.properties.blocktype,z:f.properties.zonename,g:c.map(pl=>pl.map(rg=>rg.map(([x,y])=>[y,x]))),c:[sy/n,sx/n]});});
     if(pg>=+r.page.total)break;}
   return out;}
-function drawLU(){gLU.clearLayers();const z=map.getZoom();if(!S.dev||z<15)return;const b=map.getBounds();
+function drawLU(){gLU.clearLayers();const z=map.getZoom();if(!S.dev||z<13)return;const b=map.getBounds();
   for(let i=Math.floor(b.getSouth()/LUCELL);i<=Math.floor(b.getNorth()/LUCELL);i++)for(let j=Math.floor(b.getWest()/LUCELL);j<=Math.floor(b.getEast()/LUCELL);j++){
     const k=i+","+j,cb=L.latLngBounds([i*LUCELL,j*LUCELL],[(i+1)*LUCELL,(j+1)*LUCELL]);if(!TOWN.some(d=>cb.contains([d.lat,d.lng])||(d.poly&&L.polygon(d.poly).getBounds().intersects(cb))))continue;
     if(!LUC[k]){LUC[k]=luCell(k).then(v=>{LUC[k]=v;drawLU();});continue;}if(LUC[k].then)continue;
-    LUC[k].forEach(f=>{const c=luCat(f.t);L.polygon(f.g,{color:"#ffffff",weight:1,fillColor:c[2],fillOpacity:.85}).bindTooltip(`${f.t} · ${f.z}`,{sticky:true}).addTo(gLU);
+    LUC[k].forEach(f=>{const c=luCat(f.t);L.polygon(f.g,{color:"#ffffff",weight:z<15?.6:1,fillColor:c[2],fillOpacity:z<15?.75:.85}).bindTooltip(`${f.t} · ${f.z}`,{sticky:true}).addTo(gLU);
       if(z>=16&&c[0]!=="도로")L.marker(f.c,{interactive:false,icon:L.divIcon({className:"",html:`<div class="lul">${f.t.replace(/용지$/,"")}</div>`,iconSize:null})}).addTo(gLU);});}
 }
 // ── 학원가(소상공인시장진흥공단 상가정보 입시·교과학원 좌표를 밀도로 묶은 영역) ──
@@ -645,7 +653,7 @@ function drawPoi(){const it=[],on=S.poi;if(!on.size||map.getZoom()<16)return syn
   for(let i=Math.floor(b.getSouth()*20);i<=Math.floor(b.getNorth()*20);i++)for(let j=Math.floor(b.getWest()*20);j<=Math.floor(b.getEast()*20);j++){const k=i+"_"+j;
     if(!PIX.has(k))continue;if(!PT[k]){PT[k]="…";getJ(`data/poi/${k}.json`).then(d=>{PT[k]=d;drawPoi();}).catch(()=>{PT[k]=[];});}if(Array.isArray(PT[k]))need.push(PT[k]);}
   for(const t of need)for(const [c,la,lo,nm] of t){if(!on.has(PG[c])||!b.contains([la,lo]))continue;const [ic,cn]=PC[c];
-    it.push({k:c+la+","+lo,ll:[la,lo],z:500,h:`<div class="poi ${c}">${ic}</div>`,t:`${esc(nm)} · ${cn}`,c:()=>{if(S.sel!=null)goPlace(la,lo,nm,ic);}});if(it.length>=500)break;}
+    it.push({k:c+la+","+lo,ll:[la,lo],z:500,h:`<div class="lf ${c}">${ic}</div>`,t:`${esc(nm)} · ${cn}`,c:()=>{if(S.sel!=null)goPlace(la,lo,nm,ic);}});if(it.length>=500)break;}
   syncM(gPoi,CPo,it);}
 function tPoi(k){S.poi.has(k)?S.poi.delete(k):S.poi.add(k);localStorage.ynPoi=JSON.stringify([...S.poi]);drawPoi();openPop("near");if(S.poi.has(k)&&map.getZoom()<16)alertBox("지도를 더 확대하면(16단계~) 보여요");}
 map.on("moveend",drawPoi);setTimeout(drawPoi,0);
