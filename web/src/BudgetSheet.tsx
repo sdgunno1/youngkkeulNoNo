@@ -2,7 +2,7 @@
 // 최대 집값·정책대출 계산은 map/budget.ts(budView)가 하고, 여기서는 배치만 맡는다
 import { useEffect, useRef, useState } from "react";
 import { call, useYN } from "./bridge";
-import { budView, type BudView } from "./map/budget";
+import { budView, payView, saveView, type BudView } from "./map/budget";
 import type { State } from "./map/state";
 export interface WorkRow { n: string; sub?: string; lat: number; lng: number }
 
@@ -45,6 +45,62 @@ function PolBox({ v }: { v: BudView }) {
   );
 }
 
+/** 숫자 칸: 적는 그대로 보여 주고(빈칸 허용) S에는 숫자로 넣는다 */
+function Num({ id, label, v, step, on }: { id: string; label: string; v: number; step: number; on: (n: number) => void }) {
+  const [txt, setTxt] = useState(v ? String(v) : "");
+  return (
+    <label>{label}<input type="number" id={id} value={txt} step={step} min={0} placeholder="0"
+      onChange={(e) => { setTxt(e.target.value); on(Math.max(0, +e.target.value || 0)); }} /></label>
+  );
+}
+
+/** 월 상환 역산: 매달 갚을 수 있는 돈 → 대출·최대 집값(모은 돈·부대비용 포함) */
+function PayBox({ set }: { set: (k: NumKey, n: number) => void }) {
+  const S = window.YN!.S, p = payView();
+  return (
+    <div className="maxbox paybox">
+      <h4 style={{ margin: "0 0 4px" }}>매달 갚을 수 있는 돈으로 보면</h4>
+      <div className="form">
+        <Num id="mpay" label="매달 갚을 수 있는 돈(만 원)" v={S.mpay} step={10} on={(n) => set("mpay", n)} />
+        <Num id="rate" label="대출 금리(%)" v={S.rate} step={0.1} on={(n) => set("rate", n || 4)} />
+        <Num id="yrs" label="대출 기간(년)" v={S.yrs} step={5} on={(n) => set("yrs", n || 30)} />
+        <Num id="etc" label="이사·기타 비용(만 원)" v={S.etc} step={50} on={(n) => set("etc", n)} />
+      </div>
+      {p.on ? (
+        <>
+          <div style={{ marginTop: 8 }}>월 {S.mpay.toLocaleString()}만 원이면 대출 최대 {p.loan}</div>
+          비규제지역 최대 <b>{p.m0}</b><br />규제지역 최대 {p.m1} · 지방 최대 {p.m2}
+          <div className="src" style={{ marginTop: 6 }}>
+            세금·중개보수까지 내고 남는 현금으로 계산했어요(전용 85㎡ 이하 가정). 위 '최대'({p.plain0})보다 작거나 같고, 지도 색칠도 이 값으로 바뀌어요. 지금 한도: {p.by === "LTV" ? "모은 돈(LTV)" : p.by}.
+            DSR은 위 계산(연소득 40%·스트레스 7%·30년)을 그대로 쓰고, 이번에 새 규제 기준을 넣지는 않았어요.
+          </div>
+        </>
+      ) : <div className="src" style={{ marginTop: 6 }}>금액을 적으면 월 상환·모은 돈·부대비용을 모두 맞춘 최대 집값을 보여 주고, 지도 색칠도 그 값으로 해요. 0이면 안 써요.</div>}
+    </div>
+  );
+}
+
+/** 몇 년 모으면: 목표 집값에 필요한 현금과 모자란 돈 ÷ 매달 저축액 */
+function SaveBox({ set }: { set: (k: NumKey, n: number) => void }) {
+  const S = window.YN!.S, v = saveView();
+  return (
+    <div className="maxbox paybox">
+      <h4 style={{ margin: "0 0 4px" }}>몇 년 모으면 될까</h4>
+      <div className="form">
+        <Num id="goal" label="목표 집값(억 원)" v={S.goal} step={0.5} on={(n) => set("goal", n)} />
+        <Num id="save" label="매달 저축액(만 원)" v={S.save} step={10} on={(n) => set("save", n)} />
+      </div>
+      {v ? (
+        <div style={{ marginTop: 8 }}>
+          필요 현금 {v.cash} <small>(부대비용 {v.costs} 포함, 대출 {v.loan} 뺌)</small><br />
+          {v.enough ? <>지금 모은 돈으로 <b>충분해요</b></> : v.noSave ? <>모자란 돈 <b>{v.short}</b> · 매달 저축액을 적어 주세요</> : <>모자란 돈 {v.short} → 약 <b>{v.time}</b></>}
+          <div className="src" style={{ marginTop: 6 }}>지금 시세 기준이에요. 집값 변동·이자·연봉 변화는 반영하지 않았어요. 수도권 비규제지역, 전용 85㎡ 이하로 계산.</div>
+        </div>
+      ) : <div className="src" style={{ marginTop: 6 }}>목표 집값을 적으면 필요 현금과 모으는 데 걸리는 기간을 보여 줘요. 단지 화면에서도 모자란 돈에 맞춰 보여 줘요.</div>}
+    </div>
+  );
+}
+
 /** 직장 검색: 검색은 지도 코드(workFind, 브이월드)가 하고 결과 목록만 여기서 그림 */
 function WorkSearch() {
   const [rows, setRows] = useState<WorkRow[] | "wait" | null>(null);
@@ -73,6 +129,7 @@ function WorkSearch() {
 }
 
 type Key = "bon" | "inc" | "cash" | "first" | "hm" | "dual" | "nw" | "bb" | "k2";
+type NumKey = "mpay" | "rate" | "yrs" | "etc" | "save" | "goal";
 
 export function BudgetSheet() {
   const yn = useYN();
@@ -84,6 +141,11 @@ export function BudgetSheet() {
   const set = <K extends Key>(k: K, val: State[K]) => {
     if (k !== "bon") S.bon = true; // 값을 고치면 예산 색칠을 켠다
     S[k] = val;
+    call("budChanged");
+  };
+  const setN = (k: NumKey, n: number) => {
+    if (k === "mpay") S.bon = true; // 월 상환은 색칠에 쓰이니 켠다
+    S[k] = n;
     call("budChanged");
   };
   const sw = (k: Key, label: string) => (
@@ -116,6 +178,8 @@ export function BudgetSheet() {
           <WorkSearch />
         </div>
         <MaxBox v={v} />
+        <PayBox set={setN} />
+        <SaveBox set={setN} />
         <PolBox v={v} />
       </div>
     </>

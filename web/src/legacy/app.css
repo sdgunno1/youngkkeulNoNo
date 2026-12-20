@@ -254,3 +254,11 @@ html,body,button,input,select,.src,table.tr,.ind,details table,.sh .meta,.wk sma
 .lf{transform:translate(-50%,-50%);width:22px;height:22px;border-radius:var(--r-full);background:#fff;border:1.5px solid var(--pc);box-shadow:var(--sh-0);display:grid;place-items:center;font-size:12px;line-height:1;cursor:pointer}.lf.cv{--pc:#2f9e44}.lf.mt{--pc:#1971c2}.lf.cf{--pc:#9c6644}.lf.ph{--pc:#e03131}.lf.hp,.lf.cl{--pc:var(--c-pink)}
 .acg{transform:translate(-50%,-50%);white-space:nowrap;border-radius:var(--r-sm);padding:2px 8px 3px;color:#fff;text-align:center;box-shadow:0 2px 6px #0003;cursor:pointer;line-height:1.2}.acg b{font-size:12.5px;font-weight:700}.acg small{display:block;font-size:10px;opacity:.92}.acg.a4{background:var(--c-orange)}.acg.a3{background:#f76707}.acg.a2{background:#fd9a3c}.acg.a1{background:var(--c-amber)}
 .amd{width:9px;height:9px;border-radius:var(--r-full);background:var(--c-navy);border:1.5px solid #fff;box-shadow:0 1px 3px #0005;transform:translate(-50%,-50%);cursor:pointer}.amd.in{background:var(--c-green)}.amd.near{background:var(--c-orange2)}
+/* 진짜 필요한 돈(CostBox)·월 상환 역산·몇 년 모으면(BudgetSheet) */
+details.cost{margin-top:10px;font-size:13px}details.cost>summary{font-size:14px;color:var(--ink)}details.cost>summary b{color:var(--c-green-d)}
+.cform label{padding:6px 0;font-size:13px}.cform input[type=number]{width:96px;text-align:right}
+table.cost-t{font-size:13px;margin-top:4px}table.cost-t small{color:var(--c-mut2);font-size:11px}table.cost-t td.neg{color:#1c7ed6}
+table.cost-t tr.sum td{font-weight:700;border-bottom:1.5px solid var(--ink)}table.cost-t td:first-child{white-space:normal}
+.cin{width:84px;text-align:right;font-size:13px;padding:2px 4px}.cin.s{width:52px}
+.cpay{margin-top:8px;font-size:13px;line-height:1.9}
+.paybox{margin-top:12px}.paybox b{font-size:20px}.paybox .form label{font-size:13px}.paybox .form input[type=number]{width:96px;text-align:right}

@@ -2,6 +2,7 @@
 // 금융위 2025.6.27·10.15 대책: 6억 한도와 생애최초 LTV 70%는 수도권·규제지역만, 지방 생애최초는 80%
 import { S, CHIP, railState } from "./state";
 import { eok } from "./util";
+import { maxPrice, loanFromPay, need, monthsToSave, ymTxt, type Lim } from "./costs";
 
 export const PER1 = 66.53, PAY: Record<number, number> = { 4: 47.74, 6: 59.96 };
 export interface Budget { cash: number; dsr: number; loanCap: number; ltv: number; max: number; limit: string }
@@ -34,10 +35,41 @@ export function polLoans(bank: number): PolLoan[] {
 const UW: Record<number, number> = { 1: 7533763, 2: 7533763, 3: 7533763, 4: 8802202, 5: 9326985, 6: 9906263 };
 export const incPct = () => Math.round(((S.inc * 1e4) / 12 / UW[Math.min(6, S.hm || 3)]) * 100);
 
+// ── 월 상환 역산(진짜 필요한 돈) ──
+/** 대출 한도 묶음: 기존 budget()의 LTV·소득(DSR) 한도 + 사용자가 적은 월 상환액으로 가능한 대출 */
+export function lim(reg: boolean, jb?: boolean, rate = S.rate, yrs = S.yrs): Lim {
+  const b = budget(reg, jb);
+  return { ltv: b.ltv, loanCap: b.loanCap, payCap: S.mpay > 0 ? loanFromPay(S.mpay, rate, yrs) : Infinity };
+}
+let _mk = "", _mv: Record<string, number> = {};
+/** 지도 색칠·단지 화면에 쓰는 최대 집값(억). 월 상환액을 적었으면 월 상환·모은 돈·부대비용(85㎡ 이하 가정)까지 넣은 더 엄격한 값 */
+export function budMax(reg: boolean, jb?: boolean): number {
+  if (!(S.mpay > 0)) return budget(reg, jb).max;
+  const k = [S.mpay, S.rate, S.yrs, S.cash, S.inc, S.first, S.etc].join(",");
+  if (k !== _mk) { _mk = k; _mv = {}; }
+  const kk = `${reg ? 1 : 0}${jb ? 1 : 0}`;
+  if (_mv[kk] == null) _mv[kk] = maxPrice(S.cash, lim(reg, jb), S.first, false, S.etc);
+  return _mv[kk];
+}
+export interface PayView { on: boolean; loan: string; m0: string; m1: string; m2: string; by: string; plain0: string }
+/** 내 예산 화면의 '월 상환으로 보면' 숫자 */
+export function payView(): PayView {
+  const m0 = budMax(false), l0 = lim(false);
+  const n = need({ price: m0 * 1e4, first: S.first, over85: false, etc: S.etc }, l0, S.cash, S.rate, S.yrs);
+  return { on: S.mpay > 0, loan: eok(l0.payCap), m0: eok(m0), m1: eok(budMax(true)), m2: eok(budMax(false, true)), by: n.by, plain0: eok(budget(false).max) };
+}
+export interface SaveView { short: string; cash: string; costs: string; loan: string; enough: boolean; time: string; noSave: boolean }
+/** '몇 년 모으면': 목표 집값(억)을 수도권 비규제·85㎡ 이하로 보고 필요 현금과 모자란 돈, 걸리는 기간 */
+export function saveView(): SaveView | null {
+  if (!(S.goal > 0)) return null;
+  const n = need({ price: S.goal * 1e4, first: S.first, over85: false, etc: S.etc }, lim(false), S.cash, S.rate, S.yrs);
+  const m = monthsToSave(n.short, S.save);
+  return { short: eok(Math.max(0, n.short)), cash: eok(n.cash), costs: eok(n.c.total / 1e4), loan: eok(n.loan), enough: n.short <= 0, time: ymTxt(m), noSave: !(S.save > 0) };
+}
+
 /** 위쪽 '내 예산' 칩 글자를 고치고 React에 알림 */
 export function renderBud() {
-  const b0 = budget(false);
-  CHIP.bud = S.bon ? `내 예산 ${eok(b0.max)}` : "내 예산 끔";
+  CHIP.bud = S.bon ? `내 예산 ${eok(budMax(false))}` : "내 예산 끔";
   CHIP.on2 = S.bon;
   railState();
 }

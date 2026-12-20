@@ -3,8 +3,8 @@
 // React 쪽은 bridge의 call("이름")으로 여기 함수를 부른다(아래 register). 화면은 모두 React가 그려 전역(window)에는 YN만 둔다.
 import { register, API } from "../bridge";
 import { $, $$, getJ, eok, eokM, band, med, esc, km, dist, next } from "./util";
-import { S, CHIP, SIZES, AGES, PC, PG, SCH_DT, railState, prTxt } from "./state";
-import { PER1, PAY, budget, incPct, renderBud } from "./budget";
+import { S, CHIP, SIZES, AGES, PC, PG, SCH_DT, railState, prTxt, BUD_KEYS } from "./state";
+import { PER1, budget, budMax, incPct, renderBud } from "./budget";
 import { visitPing } from "./visit";
 declare const L: any;
 
@@ -46,7 +46,7 @@ function loadLeaf(li){const l=LEAF[li];if(l.st===2)return Promise.resolve(l);if(
 function viewApts(b){const out=[];LEAF.forEach(l=>{if(!l.bounds||!b.intersects(l.bounds))return;
   if(l.st===2)out.push(...l.apts);else if(!l.st)loadLeaf(l.i).then(()=>{if(map.getZoom()>=AZ)drawA();});});return out;}
 // ── 상태 ──
-function fitCls(p,l){if(p==null)return "na";if(!S.bon)return "";const m=budget(l.reg>0,!(l.m??1)).max,v=p/10000;return v<=m?"in":v<=m*1.1?"near":"out";}
+function fitCls(p,l){if(p==null)return "na";if(!S.bon)return "";const m=budMax(l.reg>0,!(l.m??1)),v=p/10000;return v<=m?"in":v<=m*1.1?"near":"out";}
 const sk=()=>S.size;
 const ageOk=a=>S.age==="0"?true:!a.age?false:S.age==="99"?a.age>20:a.age<=+S.age;
 const aptP=a=>{const t=a.last[sk()];return t?t.p:null;};
@@ -389,7 +389,7 @@ function leafFlow(l){const M=META.months,lab=M.map((m,i)=>[i,m]).filter(([i,m])=
    <div class="sm2">입주 예정 세대수 (청약홈 모집공고 기준)</div><div class="supy">${sy.map(([y,n])=>`<div><b>${n?n.toLocaleString():"-"}</b><small>${y}년</small></div>`).join("")}</div>
    <div class="src">거래량·중위가: 국토교통부 매매 실거래 · 전세가율: 전월세 실거래(월세 0원) 중위 ÷ 매매 중위(최근 1년) · 순이동: 통계청 KOSIS 시군구별 순이동자수 · 입주 예정: 청약홈 분양정보의 공급세대수(조합원분 등 청약 외 물량 빠짐, ${META.supAsOf} 받음)</div></div>`;}
 function openLeaf(l){
-  S.sel=null;const k=sk(),m=l.med[k],fc=fitCls(m,l),b=budget(l.reg>0,!(l.m??1));
+  S.sel=null;const k=sk(),m=l.med[k],fc=fitCls(m,l),b={max:budMax(l.reg>0,!(l.m??1))};
   showR("leaf",{i:l.i,t:`${l.s} ${l.f}`,meta:`${gTxt(l)} 단지 ${l.napt}곳 · 1년 거래 ${l.nn.all.toLocaleString()}건${regTxt(l)}${workTxt(l)}`,
     sizes:[["59","59㎡형"],["84","84㎡형"],["L","대형"]].map(([x,t])=>({t,v:eokM(l.med[x]),n:l.nn[x]})),
     bud:S.bon?{fc,max:eok(b.max),msg:m==null?"":fc==="in"?" → 중위가 기준 예산 안":" → 중위가가 "+eok(m/10000-b.max)+" 더 높아요"}:null,
@@ -421,7 +421,7 @@ function openApt(a,fa,keep){
   const pk=okA.reduce((m,t)=>!m||t.p>m.p?t:m,null),drop=last&&pk?Math.round((last.p/pk.p-1)*100):null;
   const js=a.J.filter(t=>t.d>=0&&(fa==="all"||Math.floor(t.a)==fa)),jmd=med(js.map(t=>t.p)),jr=jmd&&md?Math.round(jmd/md*100):null;
   const K=a.K,cm=S.work?commute(a):null;
-  const b=budget(l.reg>0,!(l.m??1)),fc=last?fitCls(last.p,l):"na",need=last?Math.max(0,last.p/10000-b.cash):0;
+  const b=budget(l.reg>0,!(l.m??1)),bm=budMax(l.reg>0,!(l.m??1)),fc=last?fitCls(last.p,l):"na";
   const q=encodeURIComponent(`${l.f} ${a.umd} ${a.name} 매물`);
   const st=nearStn(a),jb=nearJobs(a)[0],dv=nearestDev(a),ap=a.q>1?"≈":"";
   const es=a.es||[];
@@ -430,7 +430,7 @@ function openApt(a,fa,keep){
     st?{ic:"🚇",t:`${st.n} ${ap}${dist(st.d)}`,tip:"역 위치 보기(직선거리)",go:{la:st.lat,lo:st.lng,n:st.n+"역"}}:null,
     jb?{ic:"🏢",t:`${nm(jb.j[0]).slice(0,10)} ${dist(jb.d)}`,tip:"사업장 위치 보기 (10km 안 가장 큰 사업장)",go:{la:jb.j[5],lo:jb.j[6],n:nm(jb.j[0])}}:null,
     dv?{ic:dv.ic,t:`${dv.n.slice(0,10)} ${dist(dv.d)}`,tip:"위치 보기 (가까운 개발호재)",go:{la:dv.lat,lo:dv.lng,n:dv.n}}:null].filter(Boolean);
-  const gap=last?last.p/10000-b.max:0;
+  const gap=last?last.p/10000-bm:0;
   // 화면은 React(web/src/AptSheet.tsx)가 그린다. 여기서는 보여 줄 값만 만들어 넘김
   showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,approx:a.q>1,fav:S.fav.has(a.key),sizes:keys.slice(0,4),fa:String(fa),
     big:last?eokM(last.p):"-",lastSub:last?dstr(last.d).slice(2)+" · "+last.fl+"층":"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa,a.J),
@@ -438,7 +438,9 @@ function openApt(a,fa,keep){
     jr:jr!=null?jr+"%":"-",jSub:jmd?"전세 중위 "+eokM(jmd)+" · "+js.length+"건":"1년 전세 거래 없음",
     K:K?{hh:K[0],dong:K[1],ym:K[2].slice(0,4)+"."+K[2].slice(4,6),fl:K[4],park:K[3],kind:K[5]||"-"}:null,
     work:S.work?{n:S.work.n.slice(0,8),cm}:null,chips,
-    bud:last&&S.bon?{fc,max:eok(b.max),gap:eok(gap),need:eok(need),pay:Math.round(need*PAY[4])}:null,q,
+    bud:last&&S.bon?{fc,max:eok(bm),gap:eok(gap),strict:S.mpay>0}:null,q,
+    // 진짜 필요한 돈(React CostBox가 costs.ts로 계산): 최근 거래가(만 원), 규제·지방 여부, 고른 면적(전용㎡, 전체면 null)
+    cost:last?{p:last.p,reg:l.reg>0,jb:!(l.m??1),area:fa==="all"?null:+fa}:null,
     trades:ts.slice(0,40).map(t=>({d:dstr(t.d).slice(2),r:!!t.r,x:!!t.x,a:Math.floor(t.a),fl:t.fl,p:eokM(t.p)})),
     jeonse:js.slice().sort((x,y)=>y.d-x.d).slice(0,30).map(t=>({d:dstr(t.d).slice(2),a:Math.floor(t.a),p:eokM(t.p)})),
     region:l.r||null},keep?sheet.className||"peek":"peek");
@@ -451,7 +453,7 @@ function openRail(i){const r=RAIL[i];
   showR("rail",{n:r.n,st:r.st,open:r.open||"",src:r.src||"",stations:RSTN.filter(x=>x[3]===r.n).map(x=>x[0]).join(" · ")});}
 // 내 예산 화면은 React(web/src/BudgetSheet.tsx)가 그린다. 값이 바뀌면 budChanged, 표시할 숫자는 budView
 function budSheet(){showR("bud",true,"full");}
-function budChanged(){localStorage.setItem("ynBud",JSON.stringify({bon:S.bon,inc:S.inc,cash:S.cash,first:S.first,hm:S.hm,dual:S.dual,nw:S.nw,bb:S.bb,k2:S.k2}));renderBud();drawWork();redraw();}
+function budChanged(){localStorage.setItem("ynBud",JSON.stringify(Object.fromEntries(BUD_KEYS.map(k=>[k,S[k]]))));renderBud();drawWork();redraw();}
 // 직장 검색: 브이월드 검색 API(장소·도로명 주소), 고른 위치는 이 기기에만 저장
 let _wn=0;
 function vwSearch(q,type){return new Promise(res=>{const cb="_vw"+(++_wn),sc=document.createElement("script");

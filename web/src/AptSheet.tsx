@@ -2,6 +2,7 @@
 // 숫자 계산은 기존 코드(openApt)가 하고, 여기서는 배치와 버튼 동작만 맡는다
 import { call } from "./bridge";
 import { Indicators, type Ind } from "./LeafSheets";
+import { CostBox, type CostIn } from "./CostBox";
 
 export interface Chip { ic: string; t: string; tip: string; go: { school?: string; la?: number; lo?: number; n?: string } }
 export interface Apt {
@@ -10,7 +11,7 @@ export interface Apt {
   peak: { v: string; s: string } | null; jr: string; jSub: string;
   K: { hh: number; dong: number; ym: string; fl: number; park: number; kind: string } | null;
   work: { n: string; cm: number | null } | null; chips: Chip[];
-  bud: { fc: string; max: string; gap: string; need: string; pay: number } | null; q: string;
+  bud: { fc: string; max: string; gap: string; strict: boolean } | null; cost: CostIn | null; q: string;
   trades: { d: string; r: boolean; x: boolean; a: number; fl: number; p: string }[];
   jeonse: { d: string; a: number; p: string }[];
   region: Ind | null;
@@ -66,11 +67,11 @@ export function AptSheet({ a }: { a: Apt }) {
         {a.bud && (
           <>
             <div className={`fit ${a.bud.fc}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>💰 내 예산 <b>{a.bud.max}</b></span><b>{a.bud.fc === "in" ? "✅ 가능" : `❌ ${a.bud.gap} 부족`}</b>
+              <span>💰 내 예산 <b>{a.bud.max}</b>{a.bud.strict && <small> (월 상환·부대비용 반영)</small>}</span><b>{a.bud.fc === "in" ? "✅ 가능" : `❌ ${a.bud.gap} 부족`}</b>
             </div>
-            <div style={{ marginTop: 8, fontSize: 13 }}>🏦 대출 <b>{a.bud.need}</b> → 월 <b>{a.bud.pay}만</b> <span className="sm">(4%·30년)</span></div>
           </>
         )}
+        {a.cost && <CostBox key={`${a.i}-${a.fa}`} c={a.cost} />}
         <a className="btn g" href={`https://search.naver.com/search.naver?query=${a.q}`} target="_blank" rel="noopener">🏠 매물 보기 (네이버)</a>
       </div>
       <div className="sec">
