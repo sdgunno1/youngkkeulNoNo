@@ -769,9 +769,14 @@ for k, v in HKT.items():
 _ap = IN / "applyhome" / "apply.json"   # 청약홈 분양정보(fetch_applyhome.py)
 if _ap.exists():
     (OUT / "data" / "apply.json").write_text(J(json.loads(_ap.read_text("utf-8"))), encoding="utf-8")
-page = (ROOT / "pipeline" / "template.html").read_text(encoding="utf-8")
-page = page.replace("__VWORLD_KEY__", os.environ.get("VWORLD_KEY", "")).replace("__REGASOF__", REG_AS_OF).replace("__SCHDT__", SCH_DT).replace("__FEEDBACK_URL__", (ROOT / "pipeline" / "feedback_url.txt").read_text("utf-8").strip() if (ROOT / "pipeline" / "feedback_url.txt").exists() else "")
-(OUT / "index.html").write_text(page, encoding="utf-8")
+# 화면: web/(React·TypeScript·Vite)을 빌드해 docs/index.html·docs/assets 를 만든다. 기준일은 build_vars.json 으로 넘김
+(ROOT / "pipeline" / "build_vars.json").write_text(json.dumps({"REGASOF": REG_AS_OF, "SCHDT": SCH_DT}), encoding="utf-8")
+import subprocess
+_web = ROOT / "web"
+if (_web / "node_modules").exists():
+    subprocess.run("npm run build", cwd=_web, shell=True, check=True)
+else:
+    print("web/node_modules 없음 → 화면은 'npm ci --prefix web' 후 'npm run build --prefix web' 로 만드세요")
 (OUT / ".nojekyll").write_text("", encoding="utf-8")
 print("규제지역:", sum(1 for l in LEAF if l["reg"] == 1), "곳")
 for p in sorted((OUT / "data").glob("*.json")):

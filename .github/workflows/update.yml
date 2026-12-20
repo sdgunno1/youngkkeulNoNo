@@ -28,6 +28,15 @@ jobs:
 
       - run: pip install -r pipeline/requirements.txt
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: 화면 도구 설치 (React·Vite)
+        run: npm ci --prefix web
+
       - name: 실거래가 받기 (지난달까지 12개월, 최근 3개월 다시 받기)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}

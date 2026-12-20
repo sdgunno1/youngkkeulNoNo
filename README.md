@@ -25,7 +25,8 @@ input/      공공데이터·OSM 가공본(빌드 재료)
   school/   학교 위치·학구도 연계·초등학교 통학구역(경계)
   town/     택지정보 지구정보·지구경계
   osm/      OpenStreetMap 가공본(행정경계, 단지명 위치, 철도·지하철)
-pipeline/   수집·빌드 스크립트, 화면 템플릿
+pipeline/   수집·빌드 스크립트
+web/        화면(React·TypeScript·Vite) — 빌드하면 docs/index.html, docs/assets/
 docs/       공개 사이트(GitHub Pages) — 빌드 결과물
   data/core.json        구·시 요약, 지표, 큰 회사, 지하철, 철도, 택지
   data/apt/<코드>.json   구·시별 단지와 실거래(필요할 때 불러옴)
@@ -62,9 +63,13 @@ docs/       공개 사이트(GitHub Pages) — 빌드 결과물
 
 ```
 pip install -r pipeline/requirements.txt
-python pipeline/build.py
+npm ci --prefix web          # 화면 도구(React·TypeScript·Vite), 처음 한 번
+python pipeline/build.py     # 자료(docs/data)를 만들고 마지막에 화면(web → docs)을 빌드
 python -m http.server 8000 --directory docs
 ```
+
+화면 코드는 `web/`에 있습니다. React 부품은 `web/src/`, 아직 옮기지 않은 지도 코드는 `web/src/legacy/`에 있고 하나씩 React로 옮기는 중입니다.
+화면만 고칠 때는 `npm run build --prefix web`(환경변수 `VWORLD_KEY` 필요)만 돌리면 됩니다.
 
 ## 자료 출처
 
