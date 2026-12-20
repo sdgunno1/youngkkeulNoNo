@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { call } from "./bridge";
 import { FB, FBON, fbPost } from "./feedback";
+import { MemoList } from "./Memo";
 
 const Close = () => <button onClick={() => call("hideSheet")}>✕</button>;
 const alertBox = (t: string) => call("alertBox", t);
@@ -17,8 +18,9 @@ const POSTS: [string, string, string][] = [
 export function BlogSheet() {
   return (
     <>
-      <div className="sh"><h2>영끌노노 임장기</h2><div className="meta">블로그 글로 연결돼요</div><div className="act"><Close /></div></div>
-      <div className="sec" style={{ borderTop: 0 }}><div className="list">
+      <div className="sh"><h2>영끌노노 임장기</h2><div className="meta">내 임장 메모와 블로그 임장기</div><div className="act"><Close /></div></div>
+      <MemoList />
+      <div className="sec"><h4>블로그 임장기</h4><div className="list">
         {POSTS.map((p) => (
           <div key={p[1]} onClick={() => window.open(p[1])}><span>{p[0]}</span><span style={{ color: "#888", fontSize: 12 }}>{p[2]}</span></div>
         ))}

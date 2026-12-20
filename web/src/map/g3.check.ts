@@ -1,0 +1,78 @@
+// news.ts·find.ts·memo.ts 자가 점검. 실행: (web/) npx esbuild src/map/g3.check.ts --bundle --platform=node --log-level=warning | node
+import { snap, diff, dpTxt, dayMinus, readAll as readNews, type Tr } from "./news";
+import { pick, readCrit, walkMin, CRIT0, type Row } from "./find";
+import { clean, merge, readAll as readMemo, toFile, okKey, TMAX } from "./memo";
+let bad = 0;
+const eq = (name: string, got: unknown, want: unknown) => {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) bad++;
+  console.log(`${ok ? "OK  " : "FAIL"} ${name}: ${JSON.stringify(got)}${ok ? "" : ` (기대 ${JSON.stringify(want)})`}`);
+};
+// ── 새 소식 ──
+eq("dayMinus", dayMinus("2026-12-20", 180), "2026.06.23");
+eq("dayMinus 해 넘김", dayMinus("2026-01-10", 20), "2025.12.21");
+const T = (day: string, a: number, p: number, fl: number, x = false): Tr => ({ day, a, p, fl, x });
+const old = [T("2026.11.02", 84.97, 90000, 10), T("2026.10.05", 84.97, 88000, 3), T("2026.09.01", 59.9, 60000, 5), T("2025.01.01", 84.97, 70000, 2)];
+const sn = snap(old, "2026-11-10");
+eq("기록: 창 밖(2025) 제외 3건", sn.s.length, 3);
+eq("기록 시작일", sn.from, "2026.05.14");
+eq("바뀐 것 없음 → 0건", diff(old, sn)!.n, 0);
+eq("기록 없음 → null", diff(old, null), null);
+// 새 거래 2건(하나는 늦게 신고돼 계약일이 과거), 기존 1건 해제
+const now = [T("2026.11.25", 84.97, 93000, 12), T("2026.11.02", 84.97, 90000, 10, true), T("2026.10.20", 59.9, 58500, 7), T("2026.10.05", 84.97, 88000, 3), T("2026.09.01", 59.9, 60000, 5), T("2025.01.01", 84.97, 70000, 2)];
+const d = diff(now, sn)!;
+eq("새 거래 2건", d.n, 2);
+eq("최근 계약일 먼저", d.items.map((x) => x.day), ["2026.11.25", "2026.10.20"]);
+eq("84㎡ 직전(해제 빼고 10.05 8.8억) 대비 +5,000", d.items[0].dp, 5000);
+eq("59㎡ 직전(09.01 6억) 대비 −1,500", d.items[1].dp, -1500);
+eq("해제로 바뀐 거래 1건", d.cx, 1);
+eq("확인한 날", d.since, "2026-11-10");
+eq("해제 거래와 같은 값의 정상 거래가 남아 있으면 해제로 안 셈", diff([T("2026.11.02", 84.97, 90000, 10, true), ...old], sn)!.cx, 0);
+eq("같은 날·같은 값 두 건 중 한 건만 봤으면 1건 새로", diff([T("2026.11.01", 84, 1, 1), T("2026.11.01", 84, 1, 1)], snap([T("2026.11.01", 84, 1, 1)], "2026-11-10"))!.n, 1);
+eq("창 밖 새 거래는 안 셈", diff([T("2026.01.01", 84, 1, 1)], snap([], "2026-11-10"))!.n, 0);
+eq("직전 거래 없음 → null", diff([T("2026.11.01", 84, 5, 1)], snap([], "2026-11-10"))!.items[0].dp, null);
+eq("dpTxt +5000", dpTxt(5000), "직전 거래보다 +5,000만");
+eq("dpTxt −1.2억", dpTxt(-12000), "직전 거래보다 −1.2억");
+eq("dpTxt 1억", dpTxt(10000), "직전 거래보다 +1억");
+eq("dpTxt 0", dpTxt(0), "직전 거래와 같음");
+eq("dpTxt null", dpTxt(null), "");
+eq("기록 읽기: 틀린 칸 버림", Object.keys(readNews('{"a":{"t":"2026-01-01","from":"2025.07.01","s":["x",1]},"b":{"t":1}}')), ["a"]);
+eq("기록 읽기: 서명 중 문자열만", readNews('{"a":{"t":"2026-01-01","from":"2025.07.01","s":["x",1]}}').a.s, ["x"]);
+eq("기록 읽기: 깨진 JSON", readNews("{"), {});
+// ── 조건 겹쳐 찾기 ──
+const R = (i: number, o: Partial<Row>): Row => ({ i, li: 0, name: "단지" + i, f: "구", umd: "동", p: 50000, fit: "in", hh: 500, age: 10, stn: { n: "역", d: 0.4 }, sch: { n: "초", d: 0.3 }, cm: 40, ap: false, cnt: 5, ...o });
+const rows = [R(1, {}), R(2, { p: 70000, fit: "out" }), R(3, { cm: null }), R(4, { stn: { n: "역", d: 1.2 } }), R(5, { sch: null }), R(6, { hh: 200, p: 30000 }), R(7, { age: 25 }), R(8, { ap: true }), R(9, { p: null })];
+eq("조건 없음: 가격 없는 단지만 빠짐, 싼 순", pick(rows, CRIT0).map((r) => r.i), [6, 1, 3, 4, 5, 7, 8, 2]);
+eq("예산 안만", pick(rows, { ...CRIT0, bud: true }).map((r) => r.i).includes(2), false);
+eq("출퇴근 45분: 값 없는 3 빠짐", pick(rows, { ...CRIT0, cm: 45 }).map((r) => r.i).includes(3), false);
+eq("역 1km 안: 4 빠짐", pick(rows, { ...CRIT0, stn: 1 }).map((r) => r.i).includes(4), false);
+eq("배정초 0.5km: 학교 못 찾은 5 빠짐", pick(rows, { ...CRIT0, sch: 0.5 }).map((r) => r.i).includes(5), false);
+eq("세대수 300+: 6 빠짐", pick(rows, { ...CRIT0, hh: 300 }).map((r) => r.i).includes(6), false);
+eq("20년 이내: 7 빠짐", pick(rows, { ...CRIT0, age: 20 }).map((r) => r.i).includes(7), false);
+eq("위치 정확한 단지만: 8 빠짐", pick(rows, { ...CRIT0, exact: true }).map((r) => r.i).includes(8), false);
+eq("모두 겹치면", pick(rows, { bud: true, cm: 45, stn: 1, sch: 0.5, hh: 300, age: 20, exact: true, sort: "p" }).map((r) => r.i), [1]);
+eq("도보 분: 1km → 17분", walkMin(1), 17);
+eq("조건 읽기: 허용 안 된 값은 0", readCrit('{"cm":37,"stn":1,"bud":true,"sort":"x"}'), { ...CRIT0, stn: 1, bud: true });
+eq("조건 읽기: 깨진 JSON", readCrit("x"), CRIT0);
+// ── 임장 메모 ──
+eq("열쇠 형식", [okKey("11680|개포동|개포2차현대아파트(220)"), okKey("<img>|a|b"), okKey("11680|a")], [true, false, false]);
+eq("빈 메모 → null", clean({ r: 0, t: "  ", c: {} }), null);
+const m1 = clean({ name: "A", f: "강남구", umd: "개포동", r: 9, c: { noise: 3, sun: 7, evil: 1 }, t: "x".repeat(TMAX + 50), vd: "2026-12-01", d: "2026-12-02", extra: 1 })!;
+eq("별점 범위 밖 → 0", m1.r, 0);
+eq("체크: 정해진 칸·값만", m1.c, { noise: 3 });
+eq("글 길이 제한", m1.t.length, TMAX);
+eq("모르는 칸 버림", Object.keys(m1).sort(), ["c", "d", "f", "name", "r", "t", "umd", "vd"]);
+eq("날짜 형식 틀리면 빈칸", clean({ r: 3, d: "12/02", vd: "<b>" })!.d + "|" + clean({ r: 3, vd: "x" })!.vd, "|");
+const K1 = "11680|개포동|A", K2 = "11110|창신동|B";
+const cur = { [K1]: { ...m1, d: "2026-12-05" } };
+const file = toFile({ [K1]: { ...m1, t: "옛 메모", d: "2026-12-01" }, [K2]: { ...m1, name: "B", d: "2026-12-03" }, "bad|key": m1 } as any, "2026-12-20");
+const mg = merge(cur, file)!;
+eq("가져오기: 새 1·더 오래된 것 유지 1·잘못된 열쇠 1", [mg.added, mg.updated, mg.kept, mg.bad], [1, 0, 1, 1]);
+eq("가져오기: 지금 것이 더 새로우면 유지", mg.out[K1].t === "옛 메모", false);
+eq("가져오기: 다른 앱 파일 거부", merge(cur, '{"m":{}}'), null);
+eq("가져오기: 깨진 파일 거부", merge(cur, "{oops"), null);
+eq("가져오기: 같은 날이면 가져온 것", merge(cur, toFile({ [K1]: { ...m1, t: "새", d: "2026-12-05" } }, "x"))!.out[K1].t, "새");
+eq("내보낸 파일 다시 읽기", Object.keys(readMemo(toFile(mg.out, "2026-12-20"))).sort(), [K2, K1].sort());
+eq("태그 글자는 그대로 글자로 저장(화면은 React가 글자로 그림)", clean({ r: 1, t: "<script>x</script>" })!.t, "<script>x</script>");
+console.log(bad ? `실패 ${bad}건` : "모두 통과");
+if (bad) (globalThis as any).process?.exit(1);

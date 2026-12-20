@@ -271,3 +271,27 @@ details.aplme{margin-top:0}.aform{margin-top:2px}.aform label{font-size:13px;gap
 .tag.st-ok{background:#c3fae8;color:#0b7285;font-weight:700}.tag.st-chk{background:#fff3bf;color:#8a5a00;font-weight:700}.tag.st-no{background:#f1f3f5;color:#868e96}
 .aplf{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}.aplf .chip:disabled{opacity:.5}
 .list small.mywhy{display:block;margin-top:2px;color:#0b7285;font-size:11.5px}
+/* 관심단지 새 소식·임장 메모·조건 겹쳐 찾기(G3) */
+.tabbar button{position:relative}.tbadge{position:absolute;top:3px;left:calc(50% + 6px);min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:#e03131;color:#fff;font-size:10px;font-style:normal;font-weight:700;line-height:16px;text-align:center}
+@media (min-width:821px){.tbadge{position:static;margin-left:2px}}
+.news{background:#fff6e0;border:1.5px solid #f0b429;border-radius:10px;padding:8px 10px;margin:4px 0 10px;font-size:13px;line-height:1.5}.news small{color:#7a5b00;font-size:11.5px}
+.news table.tr{margin-top:4px;font-size:12.5px}.news table.tr td{padding:3px 4px}.news table.tr small{color:#6b6585}
+.cmpl>div{flex-direction:column;align-items:stretch}.cmpl .fr{display:flex;align-items:center;gap:var(--sp-2)}.cmpl .news{margin:6px 0 0 26px}
+.ntag{display:inline-block;margin-left:6px;background:#e03131;color:#fff;border-radius:6px;padding:0 6px;font-size:11px;font-weight:700}.mtag{margin-left:6px;color:#7c4dff;font-size:11.5px}
+details.memo{margin-top:10px;font-size:13px}details.memo>summary{font-size:14px}details.memo>summary small{color:var(--c-mut2,#8a83a0);font-size:11.5px;font-weight:400}
+.mstar{color:#f59f00;letter-spacing:-1px}.mstar i{color:#dee2e6;font-style:normal}
+.mform{margin-top:6px}.mform label{display:flex;justify-content:space-between;align-items:center;padding:6px 0}.mform input[type=date]{font:inherit;font-size:13px}
+.mrate{display:flex;align-items:center;gap:2px;padding:4px 0}.mrate button{border:0;background:none;font-size:22px;color:#dee2e6;cursor:pointer;padding:0 2px}.mrate button.on{color:#f59f00}.mrate{justify-content:space-between}
+table.mck{width:100%;font-size:13px;border-collapse:collapse}table.mck td{padding:4px 0;border-bottom:1px solid var(--c-divider)}table.mck td:last-child{text-align:right;white-space:nowrap}
+table.mck button{border:1px solid #ced4da;background:#fff;border-radius:6px;font:inherit;font-size:12px;padding:2px 7px;margin-left:3px;cursor:pointer}
+table.mck button.on.v1{background:#c3fae8;border-color:#0ca678}table.mck button.on.v2{background:#f1f3f5;border-color:#868e96}table.mck button.on.v3{background:#ffe3e8;border-color:#e03131}
+.mform textarea{width:100%;box-sizing:border-box;margin-top:8px;font:inherit;font-size:13px;border:1.5px solid var(--ink,#222);border-radius:10px;padding:8px;resize:vertical}
+.mact{display:flex;gap:8px;margin:8px 0 4px}.mact .btn{flex:1;cursor:pointer;margin:0}.mact .btn:disabled{opacity:.5;cursor:default}
+.list small.mt{display:block;margin-top:2px;color:#6b6585;font-size:11.5px;white-space:normal}.mlist>div{gap:8px}
+.findb{width:100%;border:0;cursor:pointer;margin:10px 0 4px}.findb small{font-weight:400;opacity:.8;font-size:11.5px}
+.findp{width:100%;margin-top:10px;border:1.5px solid #7c4dff;color:#5f3dc4;background:#f3f0ff;border-radius:10px;padding:8px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.find h5{margin:10px 2px 4px;font-size:13px}.find h5 em{font-style:normal;font-weight:400;color:var(--c-mut2,#8a83a0);font-size:11.5px;margin-left:4px}.find .seg button:disabled{opacity:.45}
+.find .fx{display:flex;justify-content:space-between;align-items:center;margin:10px 2px 4px;font-size:13px}
+.fhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.fhead b small{font-weight:400;color:var(--c-mut2,#8a83a0);font-size:11.5px}.fhead .btn{margin:0;cursor:pointer;flex:none;font-size:12px}.ferr{color:#c92a2a;font-size:13px}
+.flist>div{gap:8px}.fp{white-space:nowrap;font-weight:700}.fp.in{color:#0b7285}.fp.out{color:#c92a2a}.fp.near{color:#b35c00}
+.list small.mr{white-space:nowrap}

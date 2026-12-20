@@ -14,7 +14,7 @@ export interface YN {
   PC: Record<string, [string, string]>;
   SCH_DT: string;
   prTxt: () => string;
-  CHIP: { bud: string; on2: boolean; apl: string };
+  CHIP: { bud: string; on2: boolean; apl: string; news: number };
   /** 전역 번호 → 단지(불러온 것만) */
   AP: Record<number, any>;
   /** 등록된 지도 함수(점검·자동 확인용) */

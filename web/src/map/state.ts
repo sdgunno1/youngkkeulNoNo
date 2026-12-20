@@ -24,7 +24,7 @@ export const S: State = {
 /** 위쪽 칩(React Chips)에 보일 글자 */
 /** localStorage "ynBud"에 저장할 칸(예전 저장본에 없는 칸은 위 기본값) */
 export const BUD_KEYS = ["bon", "inc", "cash", "first", "hm", "dual", "nw", "bb", "k2", "mpay", "rate", "yrs", "etc", "save", "goal"] as const;
-export const CHIP = { bud: "내 예산 -", on2: false, apl: "청약" };
+export const CHIP = { bud: "내 예산 -", on2: false, apl: "청약", news: 0 };
 export const SIZES: Pair[] = [["84", "84㎡형"], ["59", "59㎡형"], ["L", "대형"], ["all", "전체 면적"]];
 export const AGES: Pair[] = [["0", "전체"], ["5", "5년 이내"], ["10", "10년 이내"], ["20", "20년 이내"], ["99", "20년 넘음"]];
 /** 생활시설 종류: [아이콘, 이름] */

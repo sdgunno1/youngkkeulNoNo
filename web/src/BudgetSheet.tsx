@@ -177,6 +177,7 @@ export function BudgetSheet() {
           <div className="wkh">직장 위치{S.work && <span><b>{S.work.n}</b><button onClick={() => call("setWork", null)}>지우기</button></span>}</div>
           <WorkSearch />
         </div>
+        <button className="btn g findb" onClick={() => call("findSheet")}>🔎 조건 겹쳐 찾기 <small>예산·출퇴근·역·초등학교·세대수</small></button>
         <MaxBox v={v} />
         <PayBox set={setN} />
         <SaveBox set={setN} />

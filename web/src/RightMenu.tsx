@@ -64,6 +64,7 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
         {S.work && (<><h5>출퇴근 <em>{S.work.n.slice(0, 10)}</em></h5>
           <Seg items={[["0", "전체"], ["30", "30분"], ["45", "45분"], ["60", "60분 이내"]]} cur={String(S.cm)} on={(v) => call("fCM", v)} /></>)}
         {S.bon && (<><h5>내 예산</h5><Seg items={[["0", "전체"], ["1", "예산 안만"]]} cur={S.fit ? "1" : "0"} on={(v) => call("fFit", v)} /></>)}
+        <button className="findp" onClick={() => call("findSheet")}>🔎 조건 겹쳐 찾기(목록으로)</button>
         <div className="pfoot"><button onClick={() => call("fReset")}>↺ 초기화</button><button onClick={() => call("closePop")}>닫기</button></div>
       </>
     );

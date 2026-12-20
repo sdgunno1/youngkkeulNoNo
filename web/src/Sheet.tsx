@@ -4,6 +4,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useEffect, useState } from "react";
 import { AptSheet, type Apt } from "./AptSheet";
 import { BudgetSheet } from "./BudgetSheet";
+import { FindSheet, type FindRes } from "./FindSheet";
 import { FavSheet, CmpSheet, type FavItem, type Cmp } from "./FavSheet";
 import { AdminSheet, BlogSheet, IdeaSheet, InfoSheet } from "./InfoSheets";
 import { JobSheet, LayerSheet, LeafSheet, type Job, type Lay, type Leaf } from "./LeafSheets";
@@ -11,7 +12,7 @@ import { AplListSheet, AplSheet, RailSheet, TownSheet, type Apl, type AplList, t
 
 type Content = {
   html?: string; apt?: Apt; bud?: true; fav?: FavItem[]; cmp?: Cmp; blog?: true; info?: true; idea?: true; adm?: true;
-  town?: Town; leaf?: Leaf; job?: Job; lay?: Lay; rail?: Rail; aplList?: AplList; apl?: Apl;
+  find?: { last: FindRes | null }; town?: Town; leaf?: Leaf; job?: Job; lay?: Lay; rail?: Rail; aplList?: AplList; apl?: Apl;
 };
 
 export function Sheet() {
@@ -30,6 +31,7 @@ export function Sheet() {
   // 단지 상세는 같은 부품을 이어 쓰고(펼친 내역 유지), 나머지 화면은 열 때마다 새로 그린다(예전 동작과 같음)
   const body = d.apt ? <AptSheet a={d.apt} />
     : d.bud ? <BudgetSheet key={c.n} />
+    : d.find ? <FindSheet key={c.n} d={d.find} />
     : d.fav ? <FavSheet key={c.n} list={d.fav} />
     : d.cmp ? <CmpSheet key={c.n} d={d.cmp} />
     : d.blog ? <BlogSheet key={c.n} />

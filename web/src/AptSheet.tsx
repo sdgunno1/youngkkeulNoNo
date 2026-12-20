@@ -3,10 +3,27 @@
 import { call } from "./bridge";
 import { Indicators, type Ind } from "./LeafSheets";
 import { CostBox, type CostIn } from "./CostBox";
+import { MemoBox } from "./Memo";
+
+/** 관심단지 새 소식(지난 확인 이후 새로 반영된 실거래) */
+export interface NewsV { n: number; cx: number; since: string; items: { d: string; a: number; fl: number; p: string; dp: string }[] }
+export function NewsBox({ v }: { v: NewsV }) {
+  return (
+    <div className="news">
+      <div><b>🔔 새 거래 {v.n}건</b><small> 지난 확인({v.since}) 뒤 새로 반영된 실거래{v.cx ? ` · 해제로 바뀐 거래 ${v.cx}건` : ""}</small></div>
+      {v.items.length > 0 && (
+        <table className="tr"><tbody>
+          {v.items.map((t, k) => <tr key={k}><td>{t.d}</td><td>{t.a}㎡</td><td>{t.fl}층</td><td><b>{t.p}</b>{t.dp && <small> {t.dp}</small>}</td></tr>)}
+        </tbody></table>
+      )}
+      {v.n > v.items.length && <small>최근 {v.items.length}건만 보여요</small>}
+    </div>
+  );
+}
 
 export interface Chip { ic: string; t: string; tip: string; go: { school?: string; la?: number; lo?: number; n?: string } }
 export interface Apt {
-  i: number; name: string; grade: string; f: string; umd: string; age: number | null; reg: boolean; approx: boolean; fav: boolean;
+  i: number; key: string; news: NewsV | null; name: string; grade: string; f: string; umd: string; age: number | null; reg: boolean; approx: boolean; fav: boolean;
   sizes: string[]; fa: string; big: string; lastSub: string; med: string; cnt: number; chart: string;
   peak: { v: string; s: string } | null; jr: string; jSub: string;
   K: { hh: number; dong: number; ym: string; fl: number; park: number; kind: string } | null;
@@ -39,6 +56,7 @@ export function AptSheet({ a }: { a: Apt }) {
         </div>
       </div>
       <div className="sec" style={{ borderTop: 0 }}>
+        {a.news && <NewsBox v={a.news} />}
         <div className="tabs">
           {a.sizes.map((k) => (
             <button key={k} className={k === a.fa ? "on" : ""} onClick={() => call("openAptI", a.i, k)}>{k}㎡</button>
@@ -72,6 +90,7 @@ export function AptSheet({ a }: { a: Apt }) {
           </>
         )}
         {a.cost && <CostBox key={`${a.i}-${a.fa}`} c={a.cost} />}
+        <MemoBox k={a.key} name={a.name} f={a.f} umd={a.umd} />
         <a className="btn g" href={`https://search.naver.com/search.naver?query=${a.q}`} target="_blank" rel="noopener">🏠 매물 보기 (네이버)</a>
       </div>
       <div className="sec">

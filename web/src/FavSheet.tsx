@@ -1,8 +1,10 @@
 // 관심단지 목록과 단지 비교(시트 안). 값 계산은 기존 코드(favSheet·cmpSheet)가 한다
 import { useState } from "react";
 import { call } from "./bridge";
+import { NewsBox, type NewsV } from "./AptSheet";
+import { useMemos } from "./Memo";
 
-export interface FavItem { i: number; li: number; name: string; f: string; p: string }
+export interface FavItem { i: number; li: number; key: string; name: string; f: string; p: string; news: NewsV | null }
 export interface CmpCell { l: string[]; s?: string }
 export interface Cmp {
   size: string; names: string[]; colors: string[];
@@ -15,24 +17,33 @@ const Close = () => <button onClick={() => call("hideSheet")}>✕</button>;
 export function FavSheet({ list }: { list: FavItem[] }) {
   const [pick, setPick] = useState<number[]>([]);
   const tog = (i: number, on: boolean) => setPick((p) => (on ? [...p, i] : p.filter((x) => x !== i)));
+  const memos = useMemos();
+  const nNews = list.filter((a) => a.news && (a.news.n || a.news.cx)).length;
   return (
     <>
-      <div className="sh"><h2>관심단지</h2><div className="meta">이 기기에만 저장돼요</div><div className="act"><Close /></div></div>
+      <div className="sh"><h2>관심단지</h2><div className="meta">이 기기에만 저장돼요{nNews > 0 && " · 지난번 확인 뒤 새로 반영된 실거래가 있어요"}</div><div className="act"><Close /></div></div>
       <div className="sec" style={{ borderTop: 0 }}>
         {list.length ? (
           <>
             <div className="list cmpl">
               {list.map((a) => (
-                <div key={a.i}>
-                  <label><input type="checkbox" className="cmpk" value={a.i} onChange={(e) => tog(a.i, e.target.checked)} /></label>
-                  <span onClick={() => call("goApt", a.i, a.li)} style={{ flex: 1 }}>{a.name} <small style={{ color: "#888" }}>{a.f}</small></span>
-                  <span>{a.p}</span>
+                <div key={a.i} className={a.news ? "hasnews" : ""}>
+                  <div className="fr">
+                    <label><input type="checkbox" className="cmpk" value={a.i} onChange={(e) => tog(a.i, e.target.checked)} /></label>
+                    <span onClick={() => call("goApt", a.i, a.li)} style={{ flex: 1 }}>{a.name} <small style={{ color: "#888" }}>{a.f}</small>
+                      {memos[a.key] && <small className="mtag" title="내 임장 메모 있음">📝{memos[a.key].r ? ` ${memos[a.key].r}점` : ""}</small>}
+                      {a.news && a.news.n > 0 && <small className="ntag">새 거래 {a.news.n}건</small>}</span>
+                    <span>{a.p}</span>
+                  </div>
+                  {a.news && <div onClick={() => call("goApt", a.i, a.li)}><NewsBox v={a.news} /></div>}
                 </div>
               ))}
             </div>
             {/* 고른 순서가 아니라 목록 순서대로(예전과 같음) */}
             <button className="btn g" style={{ width: "100%", border: 0, cursor: "pointer" }}
               onClick={() => call("cmpSheet", list.map((a) => a.i).filter((i) => pick.includes(i)))}>고른 단지 비교 (2~4곳)</button>
+            {nNews > 0 && <button className="btn o" style={{ width: "100%", cursor: "pointer", marginTop: 8 }} onClick={() => call("newsSeenAll")}>새 소식 모두 확인함</button>}
+            <div className="src">새 거래: 관심단지마다 지난번에 본 실거래 목록(이 기기에만 기록)과 지금 자료를 비교해, 새로 반영된 거래(최근 180일 계약)를 보여 줘요. 신고가 늦으면 계약일이 지난 날짜일 수 있어요. 국토교통부 실거래 자료 기준, 가격 전망 없음.</div>
           </>
         ) : (
           <div className="src">단지 화면에서 ☆를 누르면 여기 모여요. 2~3곳을 모아 비교해 보세요.</div>

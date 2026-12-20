@@ -1,7 +1,7 @@
 // 하단 탭(휴대폰) / 상단 오른쪽 탭(PC): 지도·내 예산·관심단지·임장기·안내
 import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
-import { call } from "./bridge";
+import { call, useYN } from "./bridge";
 
 const TABS: [string, string, string][] = [
   ["map", "🗺️", "지도"],
@@ -13,6 +13,7 @@ const TABS: [string, string, string][] = [
 
 export function TabBar() {
   const [cur, setCur] = useState("map");
+  const nNews = useYN()?.CHIP.news ?? 0;
   useEffect(() => {
     const on = (e: Event) => setCur((e as CustomEvent<string>).detail);
     addEventListener("yn:tab", on);
@@ -26,6 +27,7 @@ export function TabBar() {
         <button key={t} data-t={t} className={cur === t ? "on" : ""} onClick={() => call("goTab", t)}>
           <b>{ic}</b>
           {name}
+          {t === "fav" && nNews > 0 && <i className="tbadge" aria-label={`새 거래가 있는 관심단지 ${nNews}곳`}>{nNews}</i>}
         </button>
       ))}
     </div>,

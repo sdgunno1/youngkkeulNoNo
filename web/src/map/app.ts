@@ -6,6 +6,7 @@ import { $, $$, getJ, eok, eokM, band, med, esc, km, dist, next } from "./util";
 import { S, CHIP, SIZES, AGES, PC, PG, SCH_DT, railState, prTxt, BUD_KEYS } from "./state";
 import { PER1, budget, budMax, incPct, renderBud } from "./budget";
 import { visitPing } from "./visit";
+import { snap as nSnap, diff as nDiff, dpTxt, readAll as nRead } from "./news";
 declare const L: any;
 
 let HKT={},SIDOS=[],ACAD=[],HD0=-730,LEAF=[],D=[],TOWN=[],JOBS=[],TRANSIT={lines:[],stations:[]},RAIL=[],RSTN=[],PLAN5=[],META={};
@@ -342,7 +343,7 @@ function goSchool(nm){const go=()=>{const a=AP[S.sel];if(!a)return;const b=nm.re
   const c=(SCHOOLS||[]).filter(x=>x[1]==="e"&&(x[0]===b+"초등학교"||x[0].startsWith(b+"초"))).sort((p,q)=>km(a,{lat:p[2],lng:p[3]})-km(a,{lat:q[2],lng:q[3]}))[0];
   if(c)goPlace(c[2],c[3],c[0].replace("초등학교","초"),"🎒");else alertBox("학교 위치를 찾지 못했어요");};
   if(SCHOOLS&&SCHOOLS.length)go();else getJ("data/school.json").then(x=>{SCHOOLS=x;go();});}
-function hideSheet(){gPl.clearLayers();sheet.className="";S.sel=null;drawA();setTab("map");}
+function hideSheet(){gPl.clearLayers();_nwI=null;sheet.className="";S.sel=null;drawA();setTab("map");}
 $("#grab").onclick=()=>{sheet.className=sheet.className==="full"?"peek":"full";};
 const regTxt=l=>l.reg===1?' · <span style="color:#b03a2e">규제지역<small style="color:#8a83a0"> (__REGASOF__ 국토부 발표)</small></span>':l.reg===2?' · <span style="color:#b37900">일부 규제(확인 필요)</span>':"";
 const workL=()=>S.work;
@@ -407,7 +408,7 @@ function chart(T,fa,J){
   <div class="lg"><span><i style="background:#4c6ef5"></i>매매</span><span><i style="border:1.6px solid #f08c00;background:#fff"></i>직거래</span>${js.length?'<span><i style="background:#20c997"></i>전세</span>':""}<span style="color:#c0392b">✕ 해제</span><span>점선 오른쪽 = 최근 1년</span></div>`;
 }
 let _fa=null;  // 단지 화면에서 고른 면적(관심단지 별을 눌러 다시 그릴 때 유지)
-function toggleFav(i){const k=AP[i].key;S.fav.has(k)?S.fav.delete(k):S.fav.add(k);localStorage.setItem("ynFav2",JSON.stringify([...S.fav]));openApt(AP[i],_fa,true);drawA();}
+function toggleFav(i){const a=AP[i],k=a.key;if(S.fav.has(k)){S.fav.delete(k);delete NEWS[k];}else{S.fav.add(k);NEWS[k]=nSnap(trs(a),today());}newsSave();localStorage.setItem("ynFav2",JSON.stringify([...S.fav]));newsCount();openApt(a,_fa,true);drawA();}
 function nearestDev(a){let best=null;RAIL.forEach(r=>r.lines.forEach(l=>l.forEach(p=>{const k=km(a,{lat:p[0],lng:p[1]});if(!best||k<best.d)best={n:r.n,d:k,ic:"🚆",lat:p[0],lng:p[1]};})));
   TOWN.forEach(t=>{const k=km(a,t);if(!best||k<best.d)best={n:t.n.replace(/ ?(공공주택지구|도시개발구역|택지개발지구|지구)$/,""),d:k,ic:"🏗️",lat:t.lat,lng:t.lng};});return best&&best.d<=5?best:null;}
 function focusApt(a){if(!a||a.lat==null)return;const sz=map.getSize(),pt=map.latLngToContainerPoint([a.lat,a.lng]),mob=innerWidth<=820;
@@ -431,8 +432,10 @@ function openApt(a,fa,keep){
     jb?{ic:"🏢",t:`${nm(jb.j[0]).slice(0,10)} ${dist(jb.d)}`,tip:"사업장 위치 보기 (10km 안 가장 큰 사업장)",go:{la:jb.j[5],lo:jb.j[6],n:nm(jb.j[0])}}:null,
     dv?{ic:dv.ic,t:`${dv.n.slice(0,10)} ${dist(dv.d)}`,tip:"위치 보기 (가까운 개발호재)",go:{la:dv.lat,lo:dv.lng,n:dv.n}}:null].filter(Boolean);
   const gap=last?last.p/10000-bm:0;
+  // 관심단지 새 소식: 처음 그릴 때 계산해 두고(면적 탭을 바꿔도 유지) 본 것으로 기록
+  if(_nwI!==a.i){_nwI=a.i;_nwV=null;if(S.fav.has(a.key)){const nw=nDiff(trs(a),NEWS[a.key]);_nwV=nw&&(nw.n||nw.cx)?newsView(nw):null;NEWS[a.key]=nSnap(trs(a),today());newsSave();newsCount();}}
   // 화면은 React(web/src/AptSheet.tsx)가 그린다. 여기서는 보여 줄 값만 만들어 넘김
-  showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,approx:a.q>1,fav:S.fav.has(a.key),sizes:keys.slice(0,4),fa:String(fa),
+  showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,approx:a.q>1,fav:S.fav.has(a.key),key:a.key,news:_nwV,sizes:keys.slice(0,4),fa:String(fa),
     big:last?eokM(last.p):"-",lastSub:last?dstr(last.d).slice(2)+" · "+last.fl+"층":"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa,a.J),
     peak:pk&&last?{v:drop===0?"최고가":drop+"%",s:`최고 ${eokM(pk.p)} (${dstr(pk.d).slice(2,7)})`}:null,
     jr:jr!=null?jr+"%":"-",jSub:jmd?"전세 중위 "+eokM(jmd)+" · "+js.length+"건":"1년 전세 거래 없음",
@@ -493,8 +496,48 @@ async function favSheet(){
   const keys=[...S.fav],lis=[...new Set(keys.map(k=>LEAF.findIndex(l=>l.c===k.split("|")[0])).filter(i=>i>=0))];
   await Promise.all(lis.map(loadLeaf));
   const list=keys.map(k=>Object.values(AP).find(a=>a.key===k)).filter(Boolean);
-  showR("fav",list.map(a=>({i:a.i,li:a.li,name:a.name,f:LEAF[a.li].f,p:eokM(a.last.all&&a.last.all.p)})),"peek");
+  list.forEach(a=>{if(!NEWS[a.key])NEWS[a.key]=nSnap(trs(a),today());});newsSave();
+  showR("fav",list.map(a=>{const nw=nDiff(trs(a),NEWS[a.key]);return {i:a.i,li:a.li,key:a.key,name:a.name,f:LEAF[a.li].f,p:eokM(a.last.all&&a.last.all.p),news:nw&&(nw.n||nw.cx)?newsView(nw):null};}),"peek");
+  newsCount();
 }
+// ── 관심단지 새 소식(이 기기 localStorage "ynNews"에만 기록, 계산은 news.ts) ──
+const today=()=>{const t=new Date();return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;};
+let NEWS=nRead(localStorage.getItem("ynNews")),_nwI=null,_nwV=null;
+function newsSave(){try{localStorage.setItem("ynNews",JSON.stringify(NEWS));}catch(e){}}
+const trs=a=>a.T.map(t=>({day:dstr(t.d),a:t.a,p:t.p,fl:t.fl,x:!!t.x}));
+const newsView=nw=>({n:nw.n,cx:nw.cx,since:nw.since.slice(5).replace("-","."),items:nw.items.slice(0,10).map(t=>({d:t.day.slice(2),a:Math.floor(t.a),fl:t.fl,p:eokM(t.p),dp:dpTxt(t.dp)}))});
+/** 새 거래가 있는 관심단지 수 → 관심단지 탭 표시(불러온 단지만 셈) */
+function newsCount(){let n=0;S.fav.forEach(k=>{const a=AP_KEY(k);if(!a)return;const nw=nDiff(trs(a),NEWS[k]);if(nw&&nw.n)n++;});if(CHIP.news!==n){CHIP.news=n;railState();}}
+const AP_KEY=k=>Object.values(AP).find(a=>a.key===k);
+/** 시작할 때 관심단지 자료를 받아 새 소식을 센다. 기록이 없는 단지(이 기능 전에 담은 것)는 지금 상태를 기록만 함 */
+async function newsScan(){const keys=[...S.fav];if(!keys.length)return;
+  await Promise.all([...new Set(keys.map(k=>LEAF.findIndex(l=>l.c===k.split("|")[0])).filter(i=>i>=0))].map(loadLeaf));
+  keys.forEach(k=>{const a=AP_KEY(k);if(a&&!NEWS[k])NEWS[k]=nSnap(trs(a),today());});
+  Object.keys(NEWS).forEach(k=>{if(!S.fav.has(k))delete NEWS[k];});newsSave();newsCount();}
+function newsSeenAll(){S.fav.forEach(k=>{const a=AP_KEY(k);if(a)NEWS[k]=nSnap(trs(a),today());});newsSave();newsCount();favSheet();}
+/** 단지 열쇠(구코드|동|이름)로 단지 열기 — 임장 메모 목록에서 씀 */
+async function goKey(k){const li=LEAF.findIndex(l=>l.c===String(k).split("|")[0]);if(li<0)return alertBox("단지를 찾지 못했어요");await loadLeaf(li);const a=AP_KEY(k);if(!a)return alertBox("지금 자료에 없는 단지예요");goApt(a.i,li);}
+// ── 조건 겹쳐 찾기: 화면은 React(web/src/FindSheet.tsx), 거르기는 find.ts. 여기서는 지금 지도 화면 안 단지의 값만 만든다 ──
+const FMAX=12;let FLAST=null,SCHE=null;const gFind=L.layerGroup().addTo(map);
+function findSheet(){setTab("bud");closePop();showR("find",{last:FLAST},"full");}
+/** 배정 초등학교 이름 → 학교 위치 후보(goSchool과 같은 이름 맞추기) */
+function schNear(a){const e=(a.es||[])[0];if(!e||!SCHE)return null;const b=e.replace(/초$/,"");
+  let c=SCHE.get(b);if(!c){c=SCHOOLS.filter(x=>x[1]==="e"&&(x[0]===b+"초등학교"||x[0].startsWith(b+"초")));SCHE.set(b,c);}
+  let best=null;c.forEach(x=>{const d=km(a,{lat:x[2],lng:x[3]});if(!best||d<best.d)best={n:x[0].replace("초등학교","초"),d};});return best;}
+async function findRun(){const b=map.getBounds(),ls=LEAF.filter(l=>l.bounds&&b.intersects(l.bounds));
+  if(!ls.length)return {err:"지금 화면에 단지 자료가 있는 지역이 없어요"};
+  if(ls.length>FMAX)return {err:`지금 지도 화면에 구·시가 ${ls.length}곳 걸쳐 있어요. 지도를 조금 더 확대해서(${FMAX}곳 이하) 다시 찾아 주세요`};
+  await Promise.all(ls.map(l=>loadLeaf(l.i)));
+  // 배정 초등학교 위치(goSchool과 같은 이름 맞추기, 이름별로 한 번만 찾음)
+  if(!SCHE){if(!(SCHOOLS&&SCHOOLS.length))SCHOOLS=await getJ("data/school.json").catch(()=>[]);SCHE=new Map();}
+  const rows=[];ls.forEach(l=>(l.apts||[]).forEach(a=>{if(!b.contains([a.lat,a.lng]))return;const p=aptP(a),st=nearStn(a);
+    rows.push({i:a.i,li:a.li,name:a.name,f:l.f,umd:a.umd,p,fit:p==null?"na":fitCls(p,l),hh:a.K?a.K[0]:null,age:a.age,stn:st?{n:st.n,d:st.d}:null,sch:schNear(a),cm:S.work?commute(a):null,ap:a.q>1,cnt:a.cnt.all||0});}));
+  FLAST={rows,area:ls.map(l=>l.f).slice(0,4).join("·")+(ls.length>4?` 외 ${ls.length-4}곳`:""),size:SIZES.find(x=>x[0]===S.size)[1],bon:S.bon,work:S.work?S.work.n.slice(0,12):"",at:Date.now()};
+  return FLAST;}
+/** 찾은 단지를 지도에 보라색 고리로 표시(눌러서 단지 열기) */
+function findMark(ids){gFind.clearLayers();(ids||[]).slice(0,300).forEach(i=>{const a=AP[i];if(!a)return;
+  L.circleMarker([a.lat,a.lng],{radius:15,color:"#7c4dff",weight:3,opacity:.9,fill:true,fillOpacity:0,bubblingMouseEvents:false}).bindTooltip(esc(a.name)).on("click",()=>openApt(a)).addTo(gFind);});}
+function findClear(){gFind.clearLayers();}
 function blogSheet(){showR("blog",true,"peek");}
 // 하단 탭 화면은 React(web/src/TabBar.tsx)가 그린다. setTab은 선택 표시 신호만, goTab은 탭을 눌렀을 때 할 일
 function setTab(t){dispatchEvent(new CustomEvent("yn:tab",{detail:t}));}
@@ -511,12 +554,12 @@ function searchFind(s,again){if(!SEARCH){SEARCH=[];getJ("data/search.json").then
     as:SEARCH.filter(([gi,nm,li,umd])=>nm.includes(s)||umd.includes(s)).sort((x,y)=>y[4]-x[4]).slice(0,10).map(([gi,nm,li,umd])=>({gi,li,nm,sub:`${LEAF[li].f} ${umd}`}))};}
 function goLeaf(i){const l=LEAF[i];map.setView([l.lat,l.lng],12);openLeaf(l);}
 
-getJ("data/core.json").then(c=>{initCore(c);grade();{const m=location.hash.match(/^#(3[3-8]\.\d+),(12[4-9]\.\d+|13[01]\.\d+),(\d+)(,dev)?/);if(m){if(m[4])S.dev=true;map.setView([+m[1],+m[2]],+m[3]);}else goMe(true);}initSub();renderBud();drawWork();setSub(false);redraw();railState();
+getJ("data/core.json").then(c=>{initCore(c);grade();{const m=location.hash.match(/^#(3[3-8]\.\d+),(12[4-9]\.\d+|13[01]\.\d+),(\d+)(,dev)?/);if(m){if(m[4])S.dev=true;map.setView([+m[1],+m[2]],+m[3]);}else goMe(true);}initSub();renderBud();drawWork();setSub(false);redraw();railState();setTimeout(newsScan,1500);
   const ft=$("#foot");if(ft)ft.textContent=`실거래 ${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)} · ${META.built} 갱신`;})
  .catch(e=>{document.body.insertAdjacentHTML("afterbegin",`<div style="position:fixed;z-index:9999;top:0;left:0;right:0;background:#c0392b;color:#fff;padding:10px">자료를 불러오지 못했어요: ${e.message}</div>`);});
 
 // React 부품이 call("이름")으로 부르는 함수
 register({admSheet,alertBox,aplGo,aplSheet,budChanged,budSheet,closePop,cmpSheet,cycleSize,fAge,fCM,fFit,fHH,fReset,fSize,favSheet,goApt,goLeaf,goMe,
   goPlace,goSchool,goTab,hideSheet,ideaSheet,openAptI,openApt,openPop,openTown,openRail,openApl,laySheet,railState,redraw,searchFind,selName,setDev,setGrade,setTab,setWork,
-  tAca,tApl,tPoi,tZone,tg,th,tn,toggleFav,tp,workFind,openLeaf,openJob,schPop,loadLeaf,setLayer,setZoneOn});
+  tAca,tApl,tPoi,tZone,tg,th,tn,toggleFav,tp,workFind,openLeaf,openJob,schPop,loadLeaf,setLayer,setZoneOn,newsSeenAll,newsScan,goKey,findSheet,findRun,findMark,findClear});
 
