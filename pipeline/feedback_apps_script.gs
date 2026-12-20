@@ -17,6 +17,13 @@
  * 저장하는 것: 날짜별 방문 수, 제안 글(종류·내용·보던 화면·시각). IP·이름·연락처 등 개인정보는 받지 않는다.
  */
 const MAX_TEXT = 1000;
+const MAX_IDEAS_PER_DAY = 300;   // 하루 제안 상한(자동 도배 막기)
+
+// 시트 수식 주입 막기: = + - @ 로 시작하는 글은 앞에 ' 를 붙여 글자로만 저장
+function safe_(t) {
+  t = String(t || "");
+  return /^[=+\-@\t\r]/.test(t) ? "'" + t : t;
+}
 
 function sheet_(name, header) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -82,7 +89,7 @@ function doPost(e) {
     if (err) return json_({ ok: false, err: err });
     if (d.a === "done") {
       const sh = sheet_("제안", ["시각", "종류", "내용", "보던 화면", "처리"]), row = Number(d.row);
-      if (row >= 2 && row <= sh.getLastRow()) sh.getRange(row, 5).setValue(String(d.s || "").slice(0, 50));
+      if (row >= 2 && row <= sh.getLastRow()) sh.getRange(row, 5).setValue(safe_(String(d.s || "").slice(0, 50)));
     }
     return json_(adminData_());
   }
@@ -102,7 +109,10 @@ function doPost(e) {
     if (d.t === "idea") {
       const m = String(d.m || "").trim().slice(0, MAX_TEXT);
       if (m.length < 2) return json_({ ok: false });
-      sheet_("제안", ["시각", "종류", "내용", "보던 화면", "처리"]).appendRow([new Date(), String(d.k || "").slice(0, 20), m, String(d.v || "").slice(0, 200), ""]);
+      const p = PropertiesService.getScriptProperties(), ik = "i_" + today_(), ni = Number(p.getProperty(ik) || 0);
+      if (ni >= MAX_IDEAS_PER_DAY) return json_({ ok: false, err: "오늘은 제안이 많아 더 받지 못해요. 내일 다시 보내 주세요" });
+      p.setProperty(ik, String(ni + 1));
+      sheet_("제안", ["시각", "종류", "내용", "보던 화면", "처리"]).appendRow([new Date(), safe_(String(d.k || "").slice(0, 20)), safe_(m), safe_(String(d.v || "").slice(0, 200)), ""]);
       return json_({ ok: true });
     }
   } finally {

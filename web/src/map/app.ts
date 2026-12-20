@@ -228,7 +228,7 @@ function drawLU(){gLU.clearLayers();const z=map.getZoom();if(!S.dev||z<13)return
 const gAca=L.layerGroup().addTo(map);
 let ACAG=null;const gAcaP=L.layerGroup().addTo(map);
 function drawAca(){const it=[];gAcaP.clearLayers();if(!S.aca)return syncM(gAca,CC,it);
-  if(!ACAG){ACAG="…";fetch("data/acad.json").then(r=>r.json()).then(d=>{ACAG=d;drawAca();}).catch(()=>{ACAG=[];});}if(!Array.isArray(ACAG))return syncM(gAca,CC,it);
+  if(!ACAG){ACAG="…";getJ("data/acad.json").then(d=>{ACAG=d;drawAca();}).catch(()=>{ACAG=[];});}if(!Array.isArray(ACAG))return syncM(gAca,CC,it);
   const z=map.getZoom(),b=map.getBounds().pad(.15),min=z<10?400:z<11?200:z<12?90:z<13?30:z<14?12:8;
   ACAG.forEach(([la,lo,n,dn,sg,rg,sd,rs,h])=>{if(n<min||!b.contains([la,lo]))return;const tier=n>=200?"a4":n>=80?"a3":n>=30?"a2":"a1",col={a4:"#e8590c",a3:"#f76707",a2:"#fd9a3c",a1:"#fcc419"}[tier];
     if(z>=12&&h.length>2)L.polygon(h,{color:col,weight:1.5,opacity:.95,fillColor:col,fillOpacity:z>=15?.28:.42,interactive:false}).addTo(gAcaP);
@@ -336,7 +336,7 @@ const gPl=L.layerGroup().addTo(map);
 function goPlace(la,lo,n,ic){const a=AP[S.sel];if(!a)return;gPl.clearLayers();
   const d=km(a,{lat:la,lng:lo}),wk=Math.round(d*1.3/4.5*60),lab=`${dist(d)}${d<=3?` · 도보 약 ${wk}분`:""}`;
   L.polyline([[a.lat,a.lng],[la,lo]],{color:"#7c4dff",weight:3,dashArray:"6 6",interactive:false}).addTo(gPl);
-  L.marker([la,lo],{zIndexOffset:9500,interactive:false,icon:L.divIcon({className:"",html:`<div class="plc"><b>${ic} ${n}</b><span>${lab}</span></div>`,iconSize:null})}).addTo(gPl);
+  L.marker([la,lo],{zIndexOffset:9500,interactive:false,icon:L.divIcon({className:"",html:`<div class="plc"><b>${ic} ${esc(n)}</b><span>${lab}</span></div>`,iconSize:null})}).addTo(gPl);
   const mob=innerWidth<=820;map.fitBounds(L.latLngBounds([[a.lat,a.lng],[la,lo]]),{maxZoom:16,paddingTopLeft:[60,90],paddingBottomRight:mob?[60,innerHeight*.55]:[440,60]});}
 function goSchool(nm){const go=()=>{const a=AP[S.sel];if(!a)return;const b=nm.replace(/초$/,"");
   const c=(SCHOOLS||[]).filter(x=>x[1]==="e"&&(x[0]===b+"초등학교"||x[0].startsWith(b+"초"))).sort((p,q)=>km(a,{lat:p[2],lng:p[3]})-km(a,{lat:q[2],lng:q[3]}))[0];

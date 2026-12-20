@@ -112,7 +112,7 @@ export function AplSheet({ a }: { a: Apl }) {
         </tbody></table>
         {a.sp && <Supply s={a.sp} />}
         {a.approx && <div className="fit na" style={{ marginTop: 10, fontSize: 12 }}>주소가 '○○동 일원'처럼 넓게 적혀 있어 지도 위치는 동 중심 근사예요.</div>}
-        <a className="btn g" style={{ background: "#7048e8" }} href={a.url} target="_blank">청약홈에서 모집공고 보기</a>
+        <a className="btn g" style={{ background: "#7048e8" }} href={/^https?:\/\//.test(a.url) ? a.url : undefined} target="_blank" rel="noopener">청약홈에서 모집공고 보기</a>
         <div className="src" style={{ marginTop: 8 }}>출처: 한국부동산원 청약홈 분양정보(공공데이터포털, {a.asOf} 받음). 일정·자격은 반드시 모집공고 원문으로 확인하세요.</div>
       </div>
     </>

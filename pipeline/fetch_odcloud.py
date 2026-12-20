@@ -31,7 +31,7 @@ def pull(path, keep):
         try:
             d = get(f"https://api.odcloud.kr/api{path}?{q}")
         except Exception as e:
-            sys.exit(f"{path} {page}쪽에서 멈춤: {e}")
+            sys.exit(f"{path} {page}쪽에서 멈춤: {type(e).__name__}")  # 키가 섞인 주소가 기록에 남지 않게
         if "data" not in d:
             sys.exit(f"{path} {page}쪽 응답 이상: {str(d)[:200]}")
         rows += [x for x in d["data"] if keep(x)]
