@@ -8,7 +8,7 @@
 실거래 기간: input/molit에 있는 가장 최근 달까지 12개월
 """
 import math, csv, json, math, os, re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -282,10 +282,19 @@ for k, r in LOC.items():
 for k, r in LOC.items():
     if r and not r[2] and len(claim[(apts[k][1], r[0], r[1])]) > 1:
         LOC[k] = None
+# 이름으로 못 맞춘 단지는 실거래 지번 → 브이월드 좌표(pipeline/geocode_apts.py가 저장)
+_jf = IN / "geo" / "apt_jibun.json"
+JGEO_APT = json.loads(_jf.read_text("utf-8")) if _jf.exists() else {}
 for k, a in apts.items():
     r = LOC[k]
+    g = None
+    if not r:
+        code = LEAF[a[1]]["c"]
+        g = next((JGEO_APT[f"{sg}|{umd}|{jb}"] for sg, umd, jb in sorted(JIBUN.get(k, ())) if sg == code and JGEO_APT.get(f"{sg}|{umd}|{jb}")), None)
     if r:
         a.append([r[0], r[1], 1]); stat["단지"] += 1
+    elif g:
+        a.append([g[0], g[1], 1]); stat["지번"] += 1
     else:
         d = dong_pos(a[1], a[2])
         a.append([d[0], d[1], 2] if d else None); stat["동" if d else "없음"] += 1
@@ -541,6 +550,19 @@ if tp2.exists():
             ways.append(keep)
         TRANSIT["lines"].append({"n": nm, "c": l["color"] or "#888", "w": ways})
     TRANSIT["stations"] = [[s["n"], s["lat"], s["lng"]] for s in tj["stations"]]
+    # 같은 이름 역(예: 신분당선 판교·장항선 판교): 수도권 역은 이름 그대로, 나머지는 '이름(시·도)'. 수도권에 둘 이상이면 모두 '(시·도)'
+    _cnt = Counter(x[0] for x in TRANSIT["stations"])
+    _SUDO = ("서울", "경기", "인천")
+    def _sido(la, lo):
+        return min(LEAF, key=lambda l: (l["lat"] - la) ** 2 + (l["lng"] - lo) ** 2)["s"]
+    for nm in [k for k, v in _cnt.items() if v > 1]:
+        grp = [x for x in TRANSIT["stations"] if x[0] == nm]
+        sd = [_sido(x[1], x[2]) for x in grp]
+        nsudo = sum(1 for v in sd if v in _SUDO)
+        for x, v in zip(grp, sd):
+            if not (v in _SUDO and nsudo == 1):
+                x[0] = f"{nm}({v})"
+    print("같은 이름 역 구분:", sum(1 for v in _cnt.values() if v > 1), "개 이름")
 print("운행 노선:", len(TRANSIT["lines"]), "역:", len(TRANSIT["stations"]))
 # ── 철도 개발호재 노선(OSM) ──
 SHORT = {"수도권광역급행철도에이선": "GTX-A", "수도권광역급행철도비선": "GTX-B", "수도권광역급행철도씨선": "GTX-C",
