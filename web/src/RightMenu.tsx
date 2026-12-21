@@ -64,8 +64,8 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
         {S.work && (<><h5>출퇴근 <em>{S.work.n.slice(0, 10)}</em></h5>
           <Seg items={[["0", "전체"], ["30", "30분"], ["45", "45분"], ["60", "60분 이내"]]} cur={String(S.cm)} on={(v) => call("fCM", v)} /></>)}
         {S.bon && (<><h5>내 예산</h5><Seg items={[["0", "전체"], ["1", "예산 안만"]]} cur={S.fit ? "1" : "0"} on={(v) => call("fFit", v)} /></>)}
-        <button className="findp" onClick={() => call("findSheet")}>🔎 조건 겹쳐 찾기(목록으로)</button>
-        <div className="pfoot"><button onClick={() => call("fReset")}>↺ 초기화</button><button onClick={() => call("closePop")}>닫기</button></div>
+        <button className="findp" onClick={() => call("findSheet")}>조건 겹쳐 찾기(목록으로)</button>
+        <div className="pfoot"><button onClick={() => call("fReset")}>초기화</button><button onClick={() => call("closePop")}>닫기</button></div>
       </>
     );
   if (k === "near")
@@ -82,7 +82,7 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
         <h5 style={{ margin: "8px 4px 2px" }}>생활시설 <small style={{ fontWeight: 400, color: "#9ca3af" }}>크게 확대 시</small></h5>
         {["cv", "mt", "cf", "ph", "hp"].map((c) => (
           <Opt key={c} on={S.poi.has(c)} tip="소상공인시장진흥공단 상가(상권)정보" onClick={() => call("tPoi", c)}>
-            {yn.PC[c][0]} {c === "hp" ? "병원·소아과" : yn.PC[c][1]}
+            <i className={`optsw ${c}`} />{c === "hp" ? "병원·소아과" : yn.PC[c][1]}
           </Opt>
         ))}
       </>

@@ -42,7 +42,7 @@ export function InfoSheet() {
     <>
       <div className="sh"><h2>안내</h2><div className="act"><Close /></div></div>
       <div className="sec" style={{ borderTop: 0 }}>
-        <button className="ideab" onClick={() => call("ideaSheet")}>💬 개선 제안·오류 신고 보내기</button>
+        <button className="ideab" onClick={() => call("ideaSheet")}>개선 제안·오류 신고 보내기</button>
         <div id="vstat" className="src" style={{ marginTop: 8 }}>{vs}</div>
       </div>
       <div className="sec" style={{ fontSize: 13, lineHeight: 1.65 }} dangerouslySetInnerHTML={{ __html: note }} />
@@ -69,17 +69,17 @@ export function IdeaSheet() {
   };
   return (
     <>
-      <div className="sh"><h2>개선 제안</h2><div className="meta">불편한 점, 틀린 자료, 있었으면 하는 기능을 알려 주세요</div><div className="act"><Close /></div></div>
+      <div className="sh"><h2>개선 제안</h2><div className="meta">불편한 점·틀린 자료·바라는 기능</div><div className="act"><Close /></div></div>
       <div className="sec" style={{ borderTop: 0 }}>
         {FBON ? (
           <>
             <div className="seg" id="ik">
               {KINDS.map((t, i) => <button key={t} className={i === k ? "on" : ""} onClick={() => setK(i)}>{t}</button>)}
             </div>
-            <textarea id="im" ref={im} maxLength={1000} rows={6} placeholder="예) 출퇴근 시간에 버스도 넣어 주세요 / ○○아파트 위치가 실제와 달라요"
+            <textarea id="im" ref={im} maxLength={1000} rows={6} placeholder="예) 출퇴근에 버스도 넣어 주세요 / 어느 아파트 위치가 실제와 달라요"
               style={{ ...box, marginTop: 10, resize: "vertical" }} />
             <input id="ihp" ref={hp} tabIndex={-1} autoComplete="off" style={{ position: "absolute", left: -9999 }} aria-hidden="true" />
-            <div className="src" style={{ margin: "6px 0 10px" }}>이름·전화번호 같은 개인정보는 적지 마세요. 보던 화면 위치(지도 좌표)가 함께 전달돼요. 답장은 블로그에 개선 소식으로 올려요.</div>
+            <div className="cap" style={{ margin: "6px 0 10px" }}>이름·전화번호는 적지 마세요 · 보던 지도 위치가 함께 전달돼요 · 답은 블로그에 올려요</div>
             <button className="ideab" id="isend" disabled={busy} onClick={send}>{busy ? "보내는 중…" : "보내기"}</button>
           </>
         ) : (
@@ -141,7 +141,7 @@ export function AdminSheet() {
       <div className="sh">
         <h2>관리자</h2>
         <div className="meta">누적 방문 {o.stats.total.toLocaleString()}회 · 오늘 {o.stats.today.toLocaleString()}회 · 제안 {o.ideas.length}건 · 이 브라우저는 방문 수에서 빠짐</div>
-        <div className="act"><button onClick={out} title="로그아웃">⎋</button><Close /></div>
+        <div className="act"><button onClick={out} title="로그아웃" aria-label="로그아웃" style={{ width: "auto", padding: "0 10px", borderRadius: 16, fontSize: 12 }}>로그아웃</button><Close /></div>
       </div>
       <div className="sec" style={{ borderTop: 0 }}>
         <h4>날짜별 방문 (최근 60일)</h4>

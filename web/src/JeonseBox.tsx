@@ -1,9 +1,11 @@
 // 단지 화면의 '전세 위험 신호'(세입자·매수자 참고용): ① 같은 면적 최근 1년 전세가율(사실만, HUG 안내 기준과 나란히)
 // ② HUG 전세보증금반환보증 금액 조건 계산기(보증금·공시가격은 사용자가 직접 입력, 저장 안 함) ③ 공식 안내 체크리스트
 // 계산은 map/jeonse.ts, 근거는 research/upgrade/sources-G4.md
+// 화면: 전세가율 막대(80% 안내선) 한 줄이 핵심, 계산기·체크리스트는 접어 둠
 import { useState } from "react";
-import { jeonseRatio, hugCheck, pubToPrice, STEPS, MIN_N } from "./map/jeonse";
+import { jeonseRatio, hugCheck, pubToPrice, STEPS, MIN_N, HUG_WARN } from "./map/jeonse";
 import { eok } from "./map/util";
+import { Dot, More } from "./viz";
 
 export interface JeoIn { s: number[]; j: number[]; from: string; to: string; metro: boolean; area: number | null }
 
@@ -20,29 +22,35 @@ export function JeonseBox({ c }: { c: JeoIn }) {
   const d = num(dep) * 1e4, pIn = num(pv) * 1e4, s = num(sen) * 1e4;
   const price = mode === "pub" ? pubToPrice(pIn) : pIn;
   const h = d > 0 && price > 0 ? hugCheck({ deposit: d, price, senior: s, metro: c.metro }) : null;
+  const warn = Math.round(HUG_WARN * 100);
   return (
     <details className="cost jeo">
-      <summary>🔑 전세 위험 신호 <span className="sm">참고용</span>{c.area != null && <> · 전세가율 <b>{pct != null ? `${pct}%` : "-"}</b></>}</summary>
+      <summary>전세 위험 신호{c.area != null && <> · 전세가율 <b>{pct != null ? `${pct}%` : "-"}</b></>}</summary>
       <div className="jsec">
-        <b>① 전세가율</b> <small>같은 단지·{c.area != null ? `${c.area}㎡` : "면적"} · {c.from}~{c.to} 계약 실거래</small>
         {c.area == null ? (
           <div className="sm">위에서 면적 탭을 고르면 같은 면적끼리 비교해요.</div>
+        ) : r.few || pct == null ? (
+          <div className="hl"><span className="hlt">전세가율</span><Dot s="na" t="거래가 적어 판단 어려움" /></div>
         ) : (
-          <table className="tr cost-t"><tbody>
-            <tr><td>매매 중위가 <small>{r.sN}건</small></td><td>{r.sMed != null ? m2e(r.sMed) : "-"}</td></tr>
-            <tr><td>전세 보증금 중위 <small>{r.jN}건 (월세 0원)</small></td><td>{r.jMed != null ? m2e(r.jMed) : "-"}</td></tr>
-            <tr className="sum"><td>전세가율 <small>전세 중위를 매매 중위로 나눈 값</small></td><td>{r.few ? <small>거래가 적어 판단 어려움</small> : `${pct}%`}</td></tr>
-          </tbody></table>
+          <>
+            <div className="hl"><span className="hlt">전세가율 <b style={{ fontSize: 18 }}>{pct}%</b></span>
+              {r.over ? <Dot s="bad" t={`HUG 안내 ${warn}% 넘음`} /> : <Dot s="ok" t={`HUG 안내 ${warn}% 이하`} />}</div>
+            <div className="gauge" role="img" aria-label={`전세가율 ${pct}%, HUG 안내 기준 ${warn}%`}>
+              <s className={r.over ? "bad" : "ok"} style={{ width: `${Math.min(100, pct)}%` }} title={`전세가율 ${pct}%`} />
+              <u style={{ left: `${warn}%` }} title={`HUG 안내 ${warn}%`} />
+            </div>
+            <div className="glab"><span>0%</span><span>세로선 {warn}%</span><span>100%</span></div>
+          </>
         )}
-        {c.area != null && r.few && <div className="sm">매매·전세가 각각 {MIN_N}건 이상일 때만 비율을 보여 줘요.</div>}
-        <div className="src">
-          HUG 전세사기예방센터 안내: "보증금이 시세의 80%를 넘는다면 그 집은 피하는 게 좋아요"(깡통주택은 집값이 내려가면 보증금을 돌려받기 어려울 수 있음).
-          {pct != null && <> 이 면적 최근 1년 중위값 기준은 {pct}%로, 이 안내 기준보다 <b>{r.over ? "높아요" : "높지 않아요"}</b>.</>}
-          {" "}단지 평균값이라 내 집(동·층·향)의 실제 시세·보증금과 다를 수 있어요.
-        </div>
+        {c.area != null && (
+          <div className="cap">
+            {c.area}㎡ · {c.from}~{c.to} 중위값 · 매매 {r.sMed != null ? m2e(r.sMed) : "-"}({r.sN}건) · 전세 {r.jMed != null ? m2e(r.jMed) : "-"}({r.jN}건)
+            {r.few && ` · 각각 ${MIN_N}건 이상일 때만 비율 표시`}
+          </div>
+        )}
+        <div className="cap">HUG: 보증금이 시세의 {warn}%를 넘으면 피하는 게 좋아요 · 단지 평균이라 내 집과 다를 수 있어요</div>
       </div>
-      <div className="jsec">
-        <b>② HUG 전세보증금반환보증 금액 조건</b> <small>직접 입력 · 저장 안 함</small>
+      <More t="HUG 보증 금액 조건 계산">
         <div className="form cform">
           <label>전세 보증금(억 원)<input type="number" step={0.1} min={0} value={dep} onChange={(e) => setDep(e.target.value)} /></label>
           <label>
@@ -54,30 +62,27 @@ export function JeonseBox({ c }: { c: JeoIn }) {
             </span>
             <input type="number" step={0.1} min={0} value={pv} onChange={(e) => setPv(e.target.value)} />
           </label>
-          <label>선순위채권(억 원) <small>등기부 을구 근저당 금액</small><input type="number" step={0.1} min={0} value={sen} onChange={(e) => setSen(e.target.value)} /></label>
+          <label>선순위채권(억 원) <small>등기부 을구 근저당</small><input type="number" step={0.1} min={0} value={sen} onChange={(e) => setSen(e.target.value)} /></label>
         </div>
-        <div className="sm">
+        <div className="cap">
           {mode === "pub"
-            ? <>공시가격은 <a href="https://www.realtyprice.kr" target="_blank" rel="noopener">부동산공시가격 알리미</a>에서 직접 찾아 넣어 주세요. HUG는 아파트 주택가격을 KB시세·부동산테크 시세를 먼저 쓰고, 그다음 순위가 공시가격 × 140%예요.</>
-            : <>KB시세·부동산테크 시세 등 HUG가 쓰는 주택가격을 알고 있으면 그대로 넣어 주세요.</>}
+            ? <>공시가격은 <a href="https://www.realtyprice.kr" target="_blank" rel="noopener">부동산공시가격 알리미</a>에서 찾아 넣어요(× 140%로 환산, KB시세 등이 우선)</>
+            : <>HUG가 쓰는 KB시세·부동산테크 시세를 넣어요</>}
         </div>
         {h && (
           <>
+            <div className="hl" style={{ marginTop: 8 }}><span className="hlt">보증한도 {h.limit > 0 ? m2e(h.limit) : "0"}</span>
+              {h.ok ? <Dot s="ok" t="금액 조건 맞음" /> : <Dot s="bad" t="안 맞는 조건 있음" />}</div>
             <table className="tr cost-t"><tbody>
               <tr><td>주택가격 {mode === "pub" && <small>공시가격 × 140%</small>}</td><td>{m2e(price)}</td></tr>
-              <tr><td>보증한도 <small>주택가격 × 90% − 선순위채권</small></td><td>{h.limit > 0 ? m2e(h.limit) : "0"}</td></tr>
-              {h.conds.map((x, k) => <tr key={k}><td>{x.t}</td><td>{x.ok ? "✅" : "❌"}</td></tr>)}
+              {h.conds.map((x, k) => <tr key={k}><td>{x.t}</td><td>{x.ok ? <Dot s="ok" t="맞음" /> : <Dot s="bad" t="아님" />}</td></tr>)}
             </tbody></table>
-            <div className={`fit ${h.ok ? "in" : "out"}`} style={{ marginTop: 6 }}>
-              {h.ok ? "금액 조건은 맞아요" : "금액 조건 중 맞지 않는 것이 있어요"}
-              <div className="sm">등기부 갑구 권리침해(압류·가압류 등), 전입신고·확정일자, 임대인 보증금지 여부, 계약기간 1/2 경과 전 신청 등 나머지 조건은 HUG 심사에서 확인해요.</div>
-            </div>
+            <div className="cap">권리침해·전입·확정일자·임대인 보증금지 여부·신청 시기 등은 HUG 심사에서 확인</div>
           </>
         )}
-        <div className="src">근거: <a href="https://www.khug.or.kr/hug/web/ig/dr/igdr000001.jsp" target="_blank" rel="noopener">HUG 전세보증금반환보증 상품개요</a> (2026-12-21 확인). 월세가 있는 계약은 HUG가 전월세전환율로 환산한 보증금을 써서 이 계산과 달라요.</div>
-      </div>
-      <div className="jsec">
-        <b>③ 계약 단계별 확인</b>
+        <div className="src">근거: <a href="https://www.khug.or.kr/hug/web/ig/dr/igdr000001.jsp" target="_blank" rel="noopener">HUG 전세보증금반환보증 상품개요</a>(2026-12-21 확인) · 월세가 있으면 HUG 환산 보증금이라 결과가 달라요</div>
+      </More>
+      <More t="계약 단계별 확인 7가지">
         {STEPS.map((g) => (
           <div key={g.g} className="jstep">
             <small className="jg">{g.g}</small>
@@ -88,8 +93,8 @@ export function JeonseBox({ c }: { c: JeoIn }) {
             </ul>
           </div>
         ))}
-      </div>
-      <div className="src">참고용이에요. 위험 여부를 판정하거나 안전을 보장하지 않아요. 계약 전 등기부등본과 공식 기관(HUG·주민센터 등)에서 꼭 확인하세요.</div>
+      </More>
+      <div className="cap">참고용 · 위험을 판정하지 않아요. 계약 전 등기부등본과 HUG·주민센터에서 꼭 확인하세요</div>
     </details>
   );
 }

@@ -21,7 +21,7 @@ export function FavSheet({ list }: { list: FavItem[] }) {
   const nNews = list.filter((a) => a.news && (a.news.n || a.news.cx)).length;
   return (
     <>
-      <div className="sh"><h2>관심단지</h2><div className="meta">이 기기에만 저장돼요{nNews > 0 && " · 지난번 확인 뒤 새로 반영된 실거래가 있어요"}</div><div className="act"><Close /></div></div>
+      <div className="sh"><h2>관심단지</h2><div className="meta">이 기기에만 저장{nNews > 0 && " · 새 실거래 있음"}</div><div className="act"><Close /></div></div>
       <div className="sec" style={{ borderTop: 0 }}>
         {list.length ? (
           <>
@@ -31,7 +31,7 @@ export function FavSheet({ list }: { list: FavItem[] }) {
                   <div className="fr">
                     <label><input type="checkbox" className="cmpk" value={a.i} onChange={(e) => tog(a.i, e.target.checked)} /></label>
                     <span onClick={() => call("goApt", a.i, a.li)} style={{ flex: 1 }}>{a.name} <small style={{ color: "#888" }}>{a.f}</small>
-                      {memos[a.key] && <small className="mtag" title="내 임장 메모 있음">📝{memos[a.key].r ? ` ${memos[a.key].r}점` : ""}</small>}
+                      {memos[a.key] && <small className="mtag" title="내 임장 메모 있음">메모{memos[a.key].r ? ` ${memos[a.key].r}점` : ""}</small>}
                       {a.news && a.news.n > 0 && <small className="ntag">새 거래 {a.news.n}건</small>}</span>
                     <span>{a.p}</span>
                   </div>
@@ -43,10 +43,10 @@ export function FavSheet({ list }: { list: FavItem[] }) {
             <button className="btn g" style={{ width: "100%", border: 0, cursor: "pointer" }}
               onClick={() => call("cmpSheet", list.map((a) => a.i).filter((i) => pick.includes(i)))}>고른 단지 비교 (2~4곳)</button>
             {nNews > 0 && <button className="btn o" style={{ width: "100%", cursor: "pointer", marginTop: 8 }} onClick={() => call("newsSeenAll")}>새 소식 모두 확인함</button>}
-            <div className="src">새 거래: 관심단지마다 지난번에 본 실거래 목록(이 기기에만 기록)과 지금 자료를 비교해, 새로 반영된 거래(최근 180일 계약)를 보여 줘요. 신고가 늦으면 계약일이 지난 날짜일 수 있어요. 국토교통부 실거래 자료 기준, 가격 전망 없음.</div>
+            <div className="cap">새 거래 = 지난번 본 뒤 새로 반영된 실거래(최근 180일 계약, 늦은 신고 포함) · 국토교통부 실거래</div>
           </>
         ) : (
-          <div className="src">단지 화면에서 ☆를 누르면 여기 모여요. 2~3곳을 모아 비교해 보세요.</div>
+          <div className="cap">단지 화면에서 별 버튼을 누르면 여기 모여요 · 2~4곳을 골라 비교할 수 있어요</div>
         )}
       </div>
     </>
@@ -90,7 +90,7 @@ export function CmpSheet({ d }: { d: Cmp }) {
             {d.rows.map((r) => <tr key={r.t}><td>{r.t}</td>{r.c.map((c, j) => <Cell key={j} c={c} />)}</tr>)}
           </tbody></table>
         </div>
-        <div className="src">국토교통부 매매·전월세 실거래, 공동주택관리정보. 거리는 직선, 출퇴근은 지하철 기준 추정. 가격 전망 없음.</div>
+        <div className="cap">국토교통부 실거래·공동주택관리정보 · 거리는 직선, 출퇴근은 지하철 추정 · 가격 전망 없음</div>
       </div>
     </>
   );

@@ -92,7 +92,7 @@ function drawBase(){if(!USE_BASE)return;const z=map.getZoom();
   if(z>=12){roadPo.addTo(map);roadP.addTo(map);}else{map.removeLayer(roadPo);map.removeLayer(roadP);}
   if(z>=13){roadSo.addTo(map);roadS.addTo(map);}else{map.removeLayer(roadSo);map.removeLayer(roadS);}
   gDong.clearLayers();if(z<13)return;const b=map.getBounds();
-  const PI={e:["🏫","초"],m:["🏫","중"],h:["🏫","고"],mart:["🛒",""],hosp:["🏥",""],peak:["⛰️",""],park:["🌳",""]};
+  const PI={e:["<i>초</i>",""],m:["<i>중</i>",""],h:["<i>고</i>",""],mart:["<i>마</i>",""],hosp:["<i>병</i>",""],peak:["<i>산</i>",""],park:["<i>공</i>",""]};
   (BASE.poi||[]).forEach(([k,n,la,lo])=>{if(!b.contains([la,lo]))return;
     const minz={peak:13,park:14,mart:14,hosp:14,h:15,m:15,e:15}[k];if(z<minz)return;
     const [ic,tag]=PI[k],lab=z>=16||k==="peak"||k==="park"||k==="mart"?`<span>${n.replace(/주식회사|\(주\)/g,"")}</span>`:(tag?`<span>${tag}</span>`:"");
@@ -109,7 +109,7 @@ function drawJob(){gJob.clearLayers();if(!S.job)return;const z=map.getZoom(),b=m
   JOBS.forEach((j,i)=>{if(!b.contains([j[5],j[6]]))return;if(z<11&&j[1]<3000)return;
     const r=Math.max(5,Math.sqrt(j[1])/6);
     L.circleMarker([j[5],j[6]],{radius:r,color:"#c2410c",weight:1.5,fillColor:"#fb923c",fillOpacity:.45}).bindTooltip(`${j[0]} · ${j[1].toLocaleString()}명`,{sticky:true}).on("click",()=>openJob(i)).addTo(gJob);
-    if(j[1]>=(z>=12?2000:10000))L.marker([j[5],j[6]],{icon:L.divIcon({className:"",html:`<div class="dev" style="background:#ea580c">🏢 ${j[0].replace(/\(주\)|주식회사|㈜/g,"").trim().slice(0,12)}</div>`,iconSize:null}),zIndexOffset:4000}).on("click",()=>openJob(i)).addTo(gJob);});}
+    if(j[1]>=(z>=12?2000:10000))L.marker([j[5],j[6]],{icon:L.divIcon({className:"",html:`<div class="dev" style="background:#ea580c">${j[0].replace(/\(주\)|주식회사|㈜/g,"").trim().slice(0,12)}</div>`,iconSize:null}),zIndexOffset:4000}).on("click",()=>openJob(i)).addTo(gJob);});}
 function setJob(on){S.job=on;on?gJob.addTo(map):map.removeLayer(gJob);drawJob();}
 // 큰 회사·구 시트·지도에 표시 화면은 React(web/src/LeafSheets.tsx)가 그린다. 여기서는 값만 만든다
 function openJob(i){const j=JOBS[i],l=LEAF[j[3]];
@@ -292,7 +292,7 @@ function needSch(){const n=S.near;
 function drawSch(){gSch.clearLayers();gHak.clearLayers();needSch();const z=map.getZoom(),bd=map.getBounds().pad(.1),n=S.near;
   if(n.e&&z>=13)(HAKGU||[]).forEach(h=>{if(!bd.intersects(h.bb))return;
     (h._p||(h._p=L.polygon(h[2],{color:"#2f9e44",weight:h[1]?1:1.3,opacity:.55,dashArray:h[1]?"4 4":null,fillColor:"#40c057",fillOpacity:h[1]?.02:.04,smoothFactor:1.5})
-     .bindTooltip("🎒 "+h[0].join(" · ")+(h[1]?" (공동)":""),{sticky:true}))).addTo(gHak);});
+     .bindTooltip("통학구역: "+h[0].join(" · ")+(h[1]?" (공동)":""),{sticky:true}))).addTo(gHak);});
   if(z<14)return;
   (SCHOOLS||[]).forEach(([nm,lv,la,lo,ty,sp,cr])=>{if(!n[lv]||!bd.contains([la,lo]))return;const hot=sp&&sp!=="특성화고";
     const t={e:"초",m:"중",h:"고"}[lv],lab=z>=15||hot?nm.replace(/(초등학교|중학교|고등학교)$/,m=>m[0]):"";
@@ -337,11 +337,11 @@ const gPl=L.layerGroup().addTo(map);
 function goPlace(la,lo,n,ic){const a=AP[S.sel];if(!a)return;gPl.clearLayers();
   const d=km(a,{lat:la,lng:lo}),wk=Math.round(d*1.3/4.5*60),lab=`${dist(d)}${d<=3?` · 도보 약 ${wk}분`:""}`;
   L.polyline([[a.lat,a.lng],[la,lo]],{color:"#7c4dff",weight:3,dashArray:"6 6",interactive:false}).addTo(gPl);
-  L.marker([la,lo],{zIndexOffset:9500,interactive:false,icon:L.divIcon({className:"",html:`<div class="plc"><b>${ic} ${esc(n)}</b><span>${lab}</span></div>`,iconSize:null})}).addTo(gPl);
+  L.marker([la,lo],{zIndexOffset:9500,interactive:false,icon:L.divIcon({className:"",html:`<div class="plc"><b>${esc(n)}</b><span>${lab}</span></div>`,iconSize:null})}).addTo(gPl);
   const mob=innerWidth<=820;map.fitBounds(L.latLngBounds([[a.lat,a.lng],[la,lo]]),{maxZoom:16,paddingTopLeft:[60,90],paddingBottomRight:mob?[60,innerHeight*.55]:[440,60]});}
 function goSchool(nm){const go=()=>{const a=AP[S.sel];if(!a)return;const b=nm.replace(/초$/,"");
   const c=(SCHOOLS||[]).filter(x=>x[1]==="e"&&(x[0]===b+"초등학교"||x[0].startsWith(b+"초"))).sort((p,q)=>km(a,{lat:p[2],lng:p[3]})-km(a,{lat:q[2],lng:q[3]}))[0];
-  if(c)goPlace(c[2],c[3],c[0].replace("초등학교","초"),"🎒");else alertBox("학교 위치를 찾지 못했어요");};
+  if(c)goPlace(c[2],c[3],c[0].replace("초등학교","초"),"초");else alertBox("학교 위치를 찾지 못했어요");};
   if(SCHOOLS&&SCHOOLS.length)go();else getJ("data/school.json").then(x=>{SCHOOLS=x;go();});}
 function hideSheet(){gPl.clearLayers();_nwI=null;sheet.className="";S.sel=null;drawA();setTab("map");}
 $("#grab").onclick=()=>{sheet.className=sheet.className==="full"?"peek":"full";};
@@ -365,9 +365,9 @@ function commute(a){const w=S.work;if(!w)return null;const B=commuteBase();if(a.
   a._cmk=CMK;a._cm=isFinite(m)?Math.round(m/5)*5:null;return a._cm;}
 function nearStn(a){let best=null,bd=1e9;TRANSIT.stations.forEach(([n,la,lo])=>{const k=km(a,{lat:la,lng:lo});if(k<bd){bd=k;best=[n,la,lo];}});return best?{n:best[0],lat:best[1],lng:best[2],d:bd}:null;}
 function nearDev(l){const out=[];
-  TOWN.forEach((d,i)=>{const k=km(l,d);if(k<=5)out.push({k:"town",i,ic:"🏗️",n:d.n,sub:d.stage,d:k.toFixed(1)});});
+  TOWN.forEach((d,i)=>{const k=km(l,d);if(k<=5)out.push({k:"town",i,ic:"택지",n:d.n,sub:d.stage,d:k.toFixed(1)});});
   RAIL.forEach((r,i)=>{let best=1e9;r.lines.forEach(ln=>ln.forEach(p=>{const k=km(l,{lat:p[0],lng:p[1]});if(k<best)best=k;}));
-    if(best<=5)out.push({k:"rail",i,ic:"🚆",n:r.n,sub:r.st,d:best.toFixed(1)});});
+    if(best<=5)out.push({k:"rail",i,ic:"철도",n:r.n,sub:r.st,d:best.toFixed(1)});});
   return out;}
 function bars(vals,lab,col,fmt){const W=340,H=96,pl=30,pb=16,n=vals.length,v=vals.map(x=>x||0),mx=Math.max(...v.map(Math.abs),1),neg=v.some(x=>x<0),z=neg?6+(H-pb-6)/2:H-pb,bw=(W-pl-4)/n;
   let g=`<line x1="${pl}" x2="${W}" y1="${z}" y2="${z}" stroke="#ccc"/>`;v.forEach((x,i)=>{const h=Math.abs(x)/mx*(neg?(H-pb-6)/2:H-pb-6);g+=`<rect x="${pl+i*bw+1}" y="${x>=0?z-h:z}" width="${Math.max(1,bw-2)}" height="${h}" fill="${typeof col==="function"?col(x):col}" rx="1.5"/>`;});
@@ -388,12 +388,12 @@ function leafFlow(l){const M=META.months,lab=M.map((m,i)=>[i,m]).filter(([i,m])=
     <div><small>최근 12개월 순이동</small><b style="color:${mg12>0?"#087f5b":"#c92a2a"}">${mg12!=null?(mg12>0?"+":"")+mg12.toLocaleString()+"명":"-"}</b><small>${mg?(mg.lv==="시"?mg.n+" 전체 값":"전입 − 전출"):"자료 없음"}</small></div></div>
    ${mg?`<div class="sm2">월별 순이동 (${ml[0].slice(2,4)}.${ml[0].slice(4)}~${ml[ml.length-1].slice(2,4)}.${ml[ml.length-1].slice(4)})</div>${bars(mg.m,ml.map((m,i)=>[i,m]).filter(([i,m])=>m.endsWith("01")).map(([i,m])=>[i,m.slice(2,4)+"년"]),x=>x>=0?"#63e6be":"#ffa8a8",m=>Math.round(m).toLocaleString())}`:""}
    <div class="sm2">입주 예정 세대수 (청약홈 모집공고 기준)</div><div class="supy">${sy.map(([y,n])=>`<div><b>${n?n.toLocaleString():"-"}</b><small>${y}년</small></div>`).join("")}</div>
-   <div class="src">거래량·중위가: 국토교통부 매매 실거래 · 전세가율: 전월세 실거래(월세 0원) 중위 ÷ 매매 중위(최근 1년) · 순이동: 통계청 KOSIS 시군구별 순이동자수 · 입주 예정: 청약홈 분양정보의 공급세대수(조합원분 등 청약 외 물량 빠짐, ${META.supAsOf} 받음)</div></div>`;}
+   <details class="more"><summary>출처</summary><div class="src">거래량·중위가: 국토교통부 매매 실거래 · 전세가율: 전월세 실거래(월세 0원) 중위 ÷ 매매 중위(최근 1년) · 순이동: 통계청 KOSIS 시군구별 순이동자수 · 입주 예정: 청약홈 분양정보의 공급세대수(조합원분 등 청약 외 물량 빠짐, ${META.supAsOf} 받음)</div></details></div>`;}
 function openLeaf(l){
   S.sel=null;const k=sk(),m=l.med[k],fc=fitCls(m,l),b={max:budMax(l.reg>0,!(l.m??1))};
   showR("leaf",{i:l.i,t:`${l.s} ${l.f}`,meta:`${gTxt(l)} 단지 ${l.napt}곳 · 1년 거래 ${l.nn.all.toLocaleString()}건${regTxt(l)}${workTxt(l)}`,
     sizes:[["59","59㎡형"],["84","84㎡형"],["L","대형"]].map(([x,t])=>({t,v:eokM(l.med[x]),n:l.nn[x]})),
-    bud:S.bon?{fc,max:eok(b.max),msg:m==null?"":fc==="in"?" → 중위가 기준 예산 안":" → 중위가가 "+eok(m/10000-b.max)+" 더 높아요"}:null,
+    bud:S.bon?{fc,max:eok(b.max),msg:m==null?"":fc==="in"?"중위가 기준 예산 안":"중위가가 "+eok(m/10000-b.max)+" 높아요"}:null,
     flow:leafFlow(l),top:(l.top||[]).map(([gi,nm,umd,p])=>({gi,nm,umd,p:eokM(p)})),dev:nearDev(l),ind:l.r||null,
     src:`${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)}`});
 }
@@ -405,12 +405,12 @@ function chart(T,fa,J){
   for(let d=HD0;d<365;d+=183)g+=`<text x="${x(d)}" y="${H-3}" font-size="9" fill="#888">${dstr(d).slice(2,7)}</text>`;
   g+=`<line x1="${x(0)}" x2="${x(0)}" y1="4" y2="${H-pb}" stroke="#ddd" stroke-dasharray="3 3"/>`;
   return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}${js.map(t=>`<circle cx="${x(t.d)}" cy="${y(t.p)}" r="2.4" fill="#20c997" fill-opacity=".55"/>`).join("")}${ts.map(t=>t.x?`<path d="M${x(t.d)-3},${y(t.p)-3}l6,6m0,-6l-6,6" stroke="#c0392b" stroke-width="1.5"/>`:t.r?`<circle cx="${x(t.d)}" cy="${y(t.p)}" r="3.2" fill="#fff" stroke="#f08c00" stroke-width="1.6"/>`:`<circle cx="${x(t.d)}" cy="${y(t.p)}" r="3" fill="#4c6ef5" fill-opacity=".7"/>`).join("")}</svg>
-  <div class="lg"><span><i style="background:#4c6ef5"></i>매매</span><span><i style="border:1.6px solid #f08c00;background:#fff"></i>직거래</span>${js.length?'<span><i style="background:#20c997"></i>전세</span>':""}<span style="color:#c0392b">✕ 해제</span><span>점선 오른쪽 = 최근 1년</span></div>`;
+  <div class="lg"><span><i style="background:#4c6ef5"></i>매매</span><span><i style="border:1.6px solid #f08c00;background:#fff"></i>직거래</span>${js.length?'<span><i style="background:#20c997"></i>전세</span>':""}<span><svg width="9" height="9" viewBox="0 0 6 6" style="margin-right:3px"><path d="M0,0l6,6m0,-6l-6,6" stroke="#c0392b" stroke-width="1.4"/></svg>해제</span><span>점선 오른쪽 = 최근 1년</span></div>`;
 }
 let _fa=null;  // 단지 화면에서 고른 면적(관심단지 별을 눌러 다시 그릴 때 유지)
 function toggleFav(i){const a=AP[i],k=a.key;if(S.fav.has(k)){S.fav.delete(k);delete NEWS[k];}else{S.fav.add(k);NEWS[k]=nSnap(trs(a),today());}newsSave();localStorage.setItem("ynFav2",JSON.stringify([...S.fav]));newsCount();openApt(a,_fa,true);drawA();}
-function nearestDev(a){let best=null;RAIL.forEach(r=>r.lines.forEach(l=>l.forEach(p=>{const k=km(a,{lat:p[0],lng:p[1]});if(!best||k<best.d)best={n:r.n,d:k,ic:"🚆",lat:p[0],lng:p[1]};})));
-  TOWN.forEach(t=>{const k=km(a,t);if(!best||k<best.d)best={n:t.n.replace(/ ?(공공주택지구|도시개발구역|택지개발지구|지구)$/,""),d:k,ic:"🏗️",lat:t.lat,lng:t.lng};});return best&&best.d<=5?best:null;}
+function nearestDev(a){let best=null;RAIL.forEach(r=>r.lines.forEach(l=>l.forEach(p=>{const k=km(a,{lat:p[0],lng:p[1]});if(!best||k<best.d)best={n:r.n,d:k,ic:"철도",lat:p[0],lng:p[1]};})));
+  TOWN.forEach(t=>{const k=km(a,t);if(!best||k<best.d)best={n:t.n.replace(/ ?(공공주택지구|도시개발구역|택지개발지구|지구)$/,""),d:k,ic:"택지",lat:t.lat,lng:t.lng};});return best&&best.d<=5?best:null;}
 function focusApt(a){if(!a||a.lat==null)return;const sz=map.getSize(),pt=map.latLngToContainerPoint([a.lat,a.lng]),mob=innerWidth<=820;
   if(mob){const top=sz.y*.08+60,bot=sz.y*.42;if(pt.y<top||pt.y>bot||pt.x<30||pt.x>sz.x-30)map.panBy([pt.x-sz.x/2,pt.y-sz.y*.27],{animate:true});}
   else{const right=sz.x-440;if(pt.x>right-30||pt.x<40||pt.y<80||pt.y>sz.y-40)map.panBy([pt.x-(right/2),pt.y-sz.y/2],{animate:true});}}
@@ -427,9 +427,9 @@ function openApt(a,fa,keep){
   const st=nearStn(a),jb=nearJobs(a)[0],dv=nearestDev(a),ap=a.q>1?"≈":"";
   const es=a.es||[];
   const nm=x=>x.replace(/\(주\)|주식회사|㈜/g,"").trim();
-  const chips=[es.length?{ic:"🎒",t:es.slice(0,2).join("·")+(es.length>2?" 외":""),tip:`배정 초등학교 위치 보기 (통학구역: 한국교육시설안전원 ${SCH_DT})`,go:{school:es[0]}}:null,
-    st?{ic:"🚇",t:`${st.n} ${ap}${dist(st.d)}`,tip:"역 위치 보기(직선거리)",go:{la:st.lat,lo:st.lng,n:st.n+"역"}}:null,
-    jb?{ic:"🏢",t:`${nm(jb.j[0]).slice(0,10)} ${dist(jb.d)}`,tip:"사업장 위치 보기 (10km 안 가장 큰 사업장)",go:{la:jb.j[5],lo:jb.j[6],n:nm(jb.j[0])}}:null,
+  const chips=[es.length?{ic:"초",t:es.slice(0,2).join("·")+(es.length>2?" 외":""),tip:`배정 초등학교 위치 보기 (통학구역: 한국교육시설안전원 ${SCH_DT})`,go:{school:es[0]}}:null,
+    st?{ic:"역",t:`${st.n} ${ap}${dist(st.d)}`,tip:"역 위치 보기(직선거리)",go:{la:st.lat,lo:st.lng,n:st.n+"역"}}:null,
+    jb?{ic:"회사",t:`${nm(jb.j[0]).slice(0,10)} ${dist(jb.d)}`,tip:"사업장 위치 보기 (10km 안 가장 큰 사업장)",go:{la:jb.j[5],lo:jb.j[6],n:nm(jb.j[0])}}:null,
     dv?{ic:dv.ic,t:`${dv.n.slice(0,10)} ${dist(dv.d)}`,tip:"위치 보기 (가까운 개발호재)",go:{la:dv.lat,lo:dv.lng,n:dv.n}}:null].filter(Boolean);
   const gap=last?last.p/10000-bm:0;
   // 관심단지 새 소식: 처음 그릴 때 계산해 두고(면적 탭을 바꿔도 유지) 본 것으로 기록
@@ -441,7 +441,7 @@ function openApt(a,fa,keep){
     jr:jr!=null?jr+"%":"-",jSub:!js.length?"1년 전세 거래 없음":jFew?`거래가 적어 판단 어려움 (매매 ${ok.length}·전세 ${js.length}건)`:"전세 중위 "+eokM(jmd)+" · "+js.length+"건",
     K:K?{hh:K[0],dong:K[1],ym:K[2].slice(0,4)+"."+K[2].slice(4,6),fl:K[4],park:K[3],kind:K[5]||"-"}:null,
     work:S.work?{n:S.work.n.slice(0,8),cm}:null,chips,
-    bud:last&&S.bon?{fc,max:eok(bm),gap:eok(gap),strict:S.mpay>0}:null,q,
+    bud:last&&S.bon?{fc,max:eok(bm),gap:eok(gap),strict:S.mpay>0,pr:last.p/10000,mx:bm}:null,q,
     // 진짜 필요한 돈(React CostBox가 costs.ts로 계산): 최근 거래가(만 원), 규제·지방 여부, 고른 면적(전용㎡, 전체면 null)
     cost:last?{p:last.p,reg:l.reg>0,jb:!(l.m??1),area:fa==="all"?null:+fa}:null,
     // 전세 위험 신호(React JeonseBox가 map/jeonse.ts로 계산): 최근 1년 같은 면적 매매가·전세 보증금(만 원), 기간, 수도권 여부

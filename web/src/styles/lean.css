@@ -1,0 +1,90 @@
+/* 간결한 화면 부품: 그래프(나눠 쌓은 막대·가로 막대·게이지), 상태 점, 제목 줄, '자세히' 접기, 선 아이콘
+   그래프 색(밝은 화면 전용 — 이 앱은 어두운 화면 모드가 없다)
+   v1 파랑 대출 · v3 청록 모은 돈 · v2 주황 부대비용 · vn 회색 집값 · vbad 빨강 부족(글자 '부족'과 함께) */
+:root{
+  --v1:#257de0; --v2:#f47230; --v3:#00b894; --vn:#c9ced6; --vbad:#dc3c3d; --vtrack:#eceef2;
+  --s-ok:#0aac23; --s-warn:#fbb315; --s-bad:#dc3c3d;
+  --t1:#1f2937; --t2:#5b6472;
+}
+/* 제목 줄: 이름 왼쪽, 핵심 숫자 오른쪽 */
+.hl{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0 6px}
+.hlt{font-size:14px;font-weight:700;color:var(--t1)}
+.hlv{font-size:13px;color:var(--t2);text-align:right}.hlv b{font-size:18px;color:var(--t1);font-weight:700;margin-left:2px}
+.blk{margin-top:14px}
+.blk:first-child{margin-top:0}
+.cap{font-size:11.5px;color:var(--t2);margin-top:4px;line-height:1.5}
+/* 나눠 쌓은 막대: 부분 사이 2px 틈, 양 끝 둥글게 */
+.gbar{display:flex;gap:2px;width:100%;margin:4px 0 2px}
+.gseg{display:flex;align-items:center;padding:0 6px;min-width:0;font-size:11.5px;font-weight:700;white-space:nowrap;border-radius:4px;flex-grow:0;flex-shrink:0}
+.gseg.v1{background:var(--v1);color:#fff}.gseg.v2{background:var(--v2);color:#191919}.gseg.v3{background:var(--v3);color:#191919}
+.gseg.vn{background:var(--vn);color:#191919}.gseg.vbad{background:var(--vbad);color:#fff}
+.gseg.vbad{background-image:repeating-linear-gradient(135deg,#fff3 0 3px,#0000 3px 7px)}
+.glab{display:flex;justify-content:space-between;font-size:11.5px;color:var(--t2);margin-top:6px}
+.gleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--t2);margin-top:4px}
+.gleg span{display:inline-flex;align-items:center;gap:5px}.gleg b{color:var(--t1);font-weight:700}
+.gleg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.gleg i.v1{background:var(--v1)}.gleg i.v2{background:var(--v2)}.gleg i.v3{background:var(--v3)}.gleg i.vn{background:var(--vn)}.gleg i.vbad{background:var(--vbad)}
+/* 가로 막대 한 줄 */
+.hbar{margin:8px 0}
+.hbt{font-size:12.5px;color:var(--t1);display:flex;align-items:center;gap:6px;flex-wrap:wrap}.hbt small{color:var(--t2);font-size:11px}
+.hbr{display:flex;align-items:center;gap:8px;margin-top:3px}
+.hbf{height:12px;border-radius:0 4px 4px 0;flex:none;min-width:2px}
+.hbf.v1{background:var(--v1)}.hbf.v3{background:var(--v3)}.hbf.vn{background:var(--vn)}.hbf.v2{background:var(--v2)}
+.hbr b{font-size:13px;color:var(--t1);white-space:nowrap}
+.badge{font-style:normal;font-size:10.5px;font-weight:700;color:#fff;background:var(--t1);border-radius:5px;padding:1px 6px}
+/* 상태 점 + 글자 */
+.st{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-size:13px;color:var(--t1);white-space:nowrap}
+.st i{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--c-gray-400)}
+.st.ok i{background:var(--s-ok)}.st.warn i{background:var(--s-warn)}.st.bad i{background:var(--s-bad)}
+/* 게이지: 집값 막대 + 내 예산 표시선 */
+.gauge{position:relative;height:10px;border-radius:5px;background:var(--vtrack);margin:8px 0 4px}
+.gauge s{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--vn)}
+.gauge s.ok{background:var(--v3)}.gauge s.warn{background:var(--s-warn)}.gauge s.bad{background:var(--vbad)}
+.gauge u{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--t1);border-radius:1px}
+.budg{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;margin-bottom:10px;background:#fff}
+.budg .glab b{color:var(--t1)}
+/* '자세히' 접기 */
+details.more{margin-top:8px;font-size:12.5px}
+details.more>summary{font-size:12.5px;color:var(--t2);padding:4px 0;list-style:none;cursor:pointer}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:"";display:inline-block;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:0 0 3px 7px;transition:transform .15s}
+details.more[open]>summary::after{transform:rotate(-135deg);margin-bottom:-1px}
+.morein{padding:2px 0 4px}
+/* 접는 블록(단지 화면 등) 제목: 그림 문자 대신 굵은 글자 */
+details.cost>summary,details.memo>summary,.sec>details>summary{color:var(--t1);font-weight:700}
+/* 선 아이콘 */
+.ico{display:block;margin:0 auto}
+.tabbar button b .ico{width:20px;height:20px}
+@media (min-width:821px){.tabbar button b .ico{width:17px;height:17px;display:inline-block;vertical-align:-3px}}
+.fab button b .ico{width:19px;height:19px}
+.tabbar button b{filter:none!important}
+/* 목록 앞 작은 글자 표시(그림 문자 대신) */
+.kd{display:inline-block;font-size:10.5px;font-weight:700;color:var(--t2);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-right:5px;vertical-align:1px;background:#fff}
+/* 한 줄 수치 묶음 */
+.nums{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 2px}
+.nums>div small{display:block;font-size:11px;color:var(--t2)}.nums>div b{font-size:17px;color:var(--t1)}
+/* 지도 표시: 그림 문자 대신 글자 동그라미 */
+.lf{font-size:11px;font-weight:700;color:#374151}
+.poi i{font-style:normal;font-size:10px;font-weight:700;width:16px;height:16px;border-radius:50%;background:#fff;border:1px solid #9aa1ad;display:grid;place-items:center;color:#4b5563}
+.optsw{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid var(--pc);margin-right:6px;vertical-align:-1px}
+.optsw.cv{--pc:#2f9e44}.optsw.mt{--pc:#1971c2}.optsw.cf{--pc:#9c6644}.optsw.ph{--pc:#e03131}.optsw.hp,.optsw.cl{--pc:var(--c-pink)}
+/* 단지 화면 '필요한 돈' 블록 */
+.cost-b{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;margin-top:10px;background:#fff}
+.cost-b .hlt small{font-weight:400;color:var(--t2);font-size:11px}
+/* 별(관심단지·별점): 글자 대신 SVG */
+.mstar{display:inline-flex;gap:1px;vertical-align:-1px}.mstar i{color:#dee2e6;display:inline-flex}.mstar i.on{color:#f59f00}
+.mrate button .ico{display:block}
+.sh .act button .ico{display:inline-block;vertical-align:-3px}.sh .act button.favon{color:#f59f00}
+.gauge s.v1{background:var(--v1)}
+/* 예산 시트 그래프 상자: 예전 큰 초록 숫자 스타일을 덮어씀 */
+.maxbox.lean b{font-size:13px;color:var(--t1)}
+.maxbox.lean .hlv b{font-size:20px;margin-left:4px}
+.maxbox.lean .nums b{font-size:16px}
+.maxbox.lean .hbr b{font-size:13px}
+.maxbox.lean .hlt{font-size:14.5px}
+.rowbar .glab{margin-top:8px}.rowbar .glab span{color:var(--t1);font-size:12.5px}
+.kd{font-style:normal}
+.ic .kd{border:0;background:none;padding:0 4px 0 0;margin:0;color:var(--t2)}
+.hbtrack{flex:1;min-width:0;display:block}.hbtrack .hbf{display:block}
+.hbr b{min-width:44px;text-align:right}
+.lay label>span{flex:1;min-width:0;padding-right:10px}

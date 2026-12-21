@@ -1,0 +1,83 @@
+// 작은 그래프·표시 부품(그림 문자 없이 CSS·SVG만): 나눠 쌓은 막대, 범례, 게이지, 상태 점, '자세히' 접기, 선 아이콘
+// 색은 styles/lean.css의 --v-* 값(데이터 시각화 기본 팔레트, 밝은 화면 기준 검사 통과)
+import type { ReactNode } from "react";
+
+export interface Part { k: string; t: string; v: number; c: string; lab?: string }
+
+/** 한 막대를 여러 부분으로 나눈 그림. 폭은 값 비례, 0인 부분은 그리지 않음. 칸이 넉넉할 때만 안에 금액을 씀 */
+export function SegBar({ parts, total, label, h = 22 }: { parts: Part[]; total?: number; label: string; h?: number }) {
+  const sum = total ?? parts.reduce((s, p) => s + Math.max(0, p.v), 0);
+  const P = parts.filter((p) => p.v > 0);
+  const aria = `${label}: ${P.map((p) => `${p.t} ${p.lab ?? ""}`.trim()).join(", ")}`;
+  return (
+    <div className="gbar" role="img" aria-label={aria} style={{ height: h }}>
+      {P.map((p) => {
+        const w = sum > 0 ? (p.v / sum) * 100 : 0;
+        const fits = fitsIn(p, sum);
+        return (
+          <span key={p.k} className={`gseg ${p.c}`} style={{ flexBasis: `${w}%` }} title={`${p.t} ${p.lab ?? ""}`.trim()}>
+            {fits ? p.lab : null}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 막대 폭 약 340px 기준으로 글자(약 7px/자 + 여백)가 칸 안에 들어가는지 */
+export const fitsIn = (p: Part, total: number) => p.lab != null && total > 0 && (p.v / total) * 340 >= p.lab.length * 7 + 12;
+
+/** 범례: 색 칸 + 이름(글자는 글자색, 색은 칸에만). total을 주면 막대 안에 금액이 안 들어간 부분만 금액을 붙임 */
+export function Legend({ parts, total }: { parts: Part[]; total?: number }) {
+  return (
+    <div className="gleg">
+      {parts.filter((p) => p.v > 0).map((p) => (
+        <span key={p.k}><i className={p.c} />{p.t}{p.lab && (total == null || !fitsIn(p, total)) && <b>{p.lab}</b>}</span>
+      ))}
+    </div>
+  );
+}
+
+/** 가로 막대 한 줄(값 비례, 끝에 값 하나). on = 강조 */
+export function HBar({ t, v, max, lab, c = "v1", tag, sub }: { t: ReactNode; v: number; max: number; lab: string; c?: string; tag?: string; sub?: ReactNode }) {
+  const w = max > 0 ? Math.max(0, Math.min(100, (v / max) * 100)) : 0;
+  return (
+    <div className="hbar">
+      <div className="hbt">{t}{tag && <em className="badge">{tag}</em>}{sub && <small>{sub}</small>}</div>
+      <div className="hbr" role="img" aria-label={`${typeof t === "string" ? t : ""} ${lab}`}>
+        <span className="hbtrack"><span className={`hbf ${c}`} style={{ width: `${w}%` }} title={lab} /></span>
+        <b>{lab}</b>
+      </div>
+    </div>
+  );
+}
+
+/** 상태 점 + 글자(색만으로 알리지 않음) */
+export const Dot = ({ s, t }: { s: "ok" | "warn" | "bad" | "na"; t: string }) => <span className={`st ${s}`}><i />{t}</span>;
+
+/** 접어 둔 '자세히' */
+export const More = ({ t = "자세히", children, open }: { t?: ReactNode; children: ReactNode; open?: boolean }) => (
+  <details className="more" open={open}><summary>{t}</summary><div className="morein">{children}</div></details>
+);
+
+/** 블록 제목 줄: 이름 + 핵심 숫자 */
+export const Hl = ({ t, children }: { t: ReactNode; children?: ReactNode }) => (
+  <div className="hl"><span className="hlt">{t}</span><span className="hlv">{children}</span></div>
+);
+
+/** 선 아이콘(24×24, 글자색을 따름) */
+const IC: Record<string, ReactNode> = {
+  map: <path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5V4l-6 2.5L9 4Zm0 0v13m6-10.5V19.5" />,
+  won: <><rect x="3" y="6" width="18" height="13" rx="2.5" /><path d="M3 10h18M16 14.5h2" /></>,
+  star: <path d="m12 3.8 2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8L12 3.8Z" />,
+  note: <><path d="M6 3.5h9l3 3V20.5H6z" /><path d="M9 10h6M9 13.5h6M9 17h4" /></>,
+  info: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5M12 7.6v.1" /></>,
+  layer: <path d="m12 4 8.5 4.5L12 13 3.5 8.5 12 4Zm-8.5 8L12 16.5 20.5 12M3.5 15.5 12 20l8.5-4.5" />,
+  work: <><rect x="3.5" y="7.5" width="17" height="12" rx="2" /><path d="M9 7.5V5h6v2.5M3.5 12.5h17" /></>,
+  pin: <><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></>,
+  chat: <path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z" />,
+  search: <><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></>,
+};
+export const Icon = ({ n, s = 20, fill }: { n: keyof typeof IC | string; s?: number; fill?: boolean }) => (
+  <svg className="ico" width={s} height={s} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{IC[n]}</svg>
+);

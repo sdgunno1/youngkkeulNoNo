@@ -27,8 +27,8 @@ export const BUD_KEYS = ["bon", "inc", "cash", "first", "hm", "dual", "nw", "bb"
 export const CHIP = { bud: "내 예산 -", on2: false, apl: "청약", news: 0 };
 export const SIZES: Pair[] = [["84", "84㎡형"], ["59", "59㎡형"], ["L", "대형"], ["all", "전체 면적"]];
 export const AGES: Pair[] = [["0", "전체"], ["5", "5년 이내"], ["10", "10년 이내"], ["20", "20년 이내"], ["99", "20년 넘음"]];
-/** 생활시설 종류: [아이콘, 이름] */
-export const PC: Record<string, [string, string]> = { cv: ["🏪", "편의점"], mt: ["🛒", "슈퍼마켓"], cf: ["☕", "카페"], ph: ["💊", "약국"], hp: ["🏥", "병원"], cl: ["🩺", "내과·소아과"] };
+/** 생활시설 종류: [지도 표시 글자, 이름] */
+export const PC: Record<string, [string, string]> = { cv: ["편", "편의점"], mt: ["슈", "슈퍼마켓"], cf: ["카", "카페"], ph: ["약", "약국"], hp: ["병", "병원"], cl: ["의", "내과·소아과"] };
 export const PG: Record<string, string> = { cv: "cv", mt: "mt", cf: "cf", ph: "ph", hp: "hp", cl: "hp" };
 export const SCH_DT = "__SCHDT__";
 /** React 부품에 "상태 바뀜"을 알림 */

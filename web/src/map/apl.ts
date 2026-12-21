@@ -196,14 +196,14 @@ export function spIncome(pub: boolean, name: string, sp: number[], dual: boolean
     law: `공공주택 특별법 시행규칙 별표 ${v} · 2026.11.13. 시행`,
     rows: [["신혼부부", nw, v === "6" ? (D ? 120 : 100) : (D ? 140 : 130), D ? 140 : 130, D ? 200 : 130], ["생애최초", lf, D ? 120 : 100, D ? 140 : 130, D ? 200 : 130],
       ["신생아", bb, D ? 120 : 100, D ? 150 : 140, D ? 200 : 140], ["다자녀", mc, D ? 130 : 120, null, D ? 200 : 120], ["노부모", op, D ? 130 : 120, null, D ? 200 : 120],
-      ["청년(본인 소득)", yg, 140, null, 140, "✅ 기준 안"]],
+      ["청년(본인 소득)", yg, 140, null, 140, "기준 안"]],
   };
 }
 /** 내 소득 %로 한 줄 판정 */
 export function spJudge(pub: boolean, [, , a, b, cap, ok]: SpInc, pc: number): string {
   if (a == null) return "소득기준 없음";
-  if (pc <= a) return ok || "✅ 우선";
-  if (b != null && pc <= b) return "🟡 일반";
-  if (cap != null && pc <= cap) return "🎲 남은 물량 추첨";
-  return pub ? "❌ 초과" : "❌ 초과(부동산 기준 이하면 추첨)";
+  if (pc <= a) return ok || "우선";
+  if (b != null && pc <= b) return "일반";
+  if (cap != null && pc <= cap) return "남은 물량 추첨";
+  return pub ? "초과" : "초과 · 부동산 기준 이하면 추첨";
 }

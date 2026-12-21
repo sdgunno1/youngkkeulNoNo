@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { call, useYN, type Pair } from "./bridge";
 import { Head } from "./ui";
+import { More } from "./viz";
 import { pick, readCrit, walkMin, type Crit, type Row } from "./map/find";
 import { eokM, dist } from "./map/util";
 
@@ -42,22 +43,22 @@ export function FindSheet({ d }: { d: { last: FindRes | null } }) {
   const numOpt = (v: number) => String(v);
   return (
     <>
-      <Head t="조건 겹쳐 찾기" m="지금 지도 화면 안 단지 중 조건을 모두 만족하는 곳" extra={<button onClick={() => call("budSheet")} aria-label="내 예산">←</button>} />
+      <Head t="조건 겹쳐 찾기" m="지금 지도 화면 안에서 모두 맞는 단지" extra={<button onClick={() => call("budSheet")} aria-label="내 예산">←</button>} />
       <div className="sec find" style={{ borderTop: 0 }}>
         <h5>내 예산 <em>{S?.bon ? "" : "내 예산을 켜면 쓸 수 있어요"}</em></h5>
         <Seg items={[["0", "상관없음"], ["1", "예산 안만"]]} cur={c.bud ? "1" : "0"} dis={!S?.bon} on={(v) => set({ bud: v === "1" })} />
-        <h5>출퇴근 <em>{S?.work ? `${S.work.n.slice(0, 12)} · 지하철 기준 추정` : "내 예산에서 직장 위치를 정하면 쓸 수 있어요"}</em></h5>
+        <h5>출퇴근 <em>{S?.work ? `${S.work.n.slice(0, 12)} · 지하철 추정` : "내 예산에서 직장을 정하면 쓸 수 있어요"}</em></h5>
         <Seg items={[["0", "상관없음"], ["30", "30분"], ["45", "45분"], ["60", "60분"], ["90", "90분 이내"]]} cur={numOpt(c.cm)} dis={!S?.work} on={(v) => set({ cm: +v })} />
         <h5>지하철역까지 <em>직선거리</em></h5>
         <Seg items={[["0", "상관없음"], ["0.5", "500m"], ["1", "1km"], ["1.5", "1.5km 이내"]]} cur={numOpt(c.stn)} on={(v) => set({ stn: +v })} />
         <h5>배정 초등학교까지 <em>직선거리</em></h5>
         <Seg items={[["0", "상관없음"], ["0.3", "300m"], ["0.5", "500m"], ["1", "1km 이내"]]} cur={numOpt(c.sch)} on={(v) => set({ sch: +v })} />
-        <h5>세대수 <em>자료 있는 단지만(아직 일부)</em></h5>
+        <h5>세대수 <em>자료 있는 단지만</em></h5>
         <Seg items={[["0", "상관없음"], ["300", "300+"], ["500", "500+"], ["1000", "1,000+"]]} cur={numOpt(c.hh)} on={(v) => set({ hh: +v })} />
         <h5>연차</h5>
         <Seg items={[["0", "상관없음"], ["5", "5년"], ["10", "10년"], ["20", "20년 이내"]]} cur={numOpt(c.age)} on={(v) => set({ age: +v })} />
         <label className="tgl fx">위치가 정확한 단지만<input type="checkbox" className="sw" checked={c.exact} onChange={(e) => set({ exact: e.target.checked })} /></label>
-        <div className="src">거리는 모두 직선거리예요(실제 걷는 길은 더 길어요). 위치가 근사(동·구 중심)인 단지는 거리도 근사예요.</div>
+        <div className="cap">거리는 모두 직선(실제 길은 더 길어요)</div>
       </div>
       <div className="sec find">
         <div className="fhead">
@@ -76,7 +77,7 @@ export function FindSheet({ d }: { d: { last: FindRes | null } }) {
                 <div key={r.i} onClick={() => call("goApt", r.i, r.li)}>
                   <span>{r.name} <small style={{ color: "#888" }}>{r.f} {r.umd}{r.ap ? " · 위치 근사" : ""}</small>
                     <small className="mt">
-                      {[r.stn ? `🚇 ${r.stn.n} ${dist(r.stn.d)}` : "", r.sch ? `🎒 ${r.sch.n} ${dist(r.sch.d)}(도보 약 ${walkMin(r.sch.d)}분)` : "",
+                      {[r.stn ? `${r.stn.n}역 ${dist(r.stn.d)}` : "", r.sch ? `${r.sch.n} ${dist(r.sch.d)}(도보 ${walkMin(r.sch.d)}분)` : "",
                         r.cm != null ? `출퇴근 약 ${r.cm}분` : "", r.hh ? `${r.hh.toLocaleString()}세대` : "", r.age ? `${r.age}년차` : ""].filter(Boolean).join(" · ")}
                     </small></span>
                   <span className={`fp ${r.fit}`}>{eokM(r.p)}</span>
@@ -90,9 +91,9 @@ export function FindSheet({ d }: { d: { last: FindRes | null } }) {
             </div>
           </>
         )}
-        <div className="src">가격: 고른 면적의 최근 매매 실거래(국토교통부). 예산 판정은 내 예산 계산(월 상환을 적었으면 월 상환·부대비용 반영)과 같아요.
+        <More t="기준·출처"><div className="src">가격: 고른 면적의 최근 매매 실거래(국토교통부). 예산 판정은 내 예산 계산(월 상환을 적었으면 월 상환·부대비용 반영)과 같아요.
           출퇴근: 직장·단지 각 1.5km 안 역까지 걷기 + 지하철 역간 거리로 낸 추정(버스·배차 대기 빠짐). 역: 가까운 지하철역 직선거리.
-          배정 초등학교: 통학구역 자료(한국교육시설안전원)의 배정 학교 위치까지 직선거리, 도보 분은 직선×1.3·시속 4.5km 가정. 세대수·연차: 공동주택관리정보·실거래의 건축년도. 값이 없는 단지는 그 조건을 켜면 빠져요.</div>
+          배정 초등학교: 통학구역 자료(한국교육시설안전원)의 배정 학교 위치까지 직선거리, 도보 분은 직선×1.3·시속 4.5km 가정. 세대수·연차: 공동주택관리정보·실거래의 건축년도. 값이 없는 단지는 그 조건을 켜면 빠져요. 위치가 근사(동·구 중심)인 단지는 거리도 근사예요.</div></More>
       </div>
     </>
   );

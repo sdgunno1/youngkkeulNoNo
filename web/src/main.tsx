@@ -2,6 +2,7 @@
 import { createRoot } from "react-dom/client";
 import "./styles/tokens.css";
 import "./legacy/app.css";
+import "./styles/lean.css";
 import { App } from "./App";
 // 지도 본체(ES 모듈). 정적 HTML(#map·#sheet 등)만 쓰고, React 부품은 window.YN·신호로 상태를 받는다
 import "./map/app";

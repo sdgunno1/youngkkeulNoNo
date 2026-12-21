@@ -5,13 +5,30 @@ import { Indicators, type Ind } from "./LeafSheets";
 import { CostBox, type CostIn } from "./CostBox";
 import { MemoBox } from "./Memo";
 import { JeonseBox, type JeoIn } from "./JeonseBox";
+import { Dot, Icon } from "./viz";
+
+/** 내 예산 대비: 최근 거래가 막대 + 내 최대 집값 표시선 */
+function BudGauge({ b, big }: { b: NonNullable<Apt["bud"]>; big: string }) {
+  const top = Math.max(b.pr, b.mx, 0.01) * 1.12, w = (v: number) => `${Math.min(100, (v / top) * 100)}%`;
+  const s = b.fc === "in" ? "ok" : b.fc === "near" ? "warn" : "bad";
+  return (
+    <div className="budg">
+      <div className="hl"><span className="hlt">내 예산과 비교</span>{b.fc === "in" ? <Dot s="ok" t="예산 안" /> : <Dot s={s} t={`${b.gap} 부족`} />}</div>
+      <div className="gauge" role="img" aria-label={`최근 거래가 ${big}, 내 최대 집값 ${b.max}`}>
+        <s className={s} style={{ width: w(b.pr) }} title={`최근 거래가 ${big}`} />
+        <u style={{ left: w(b.mx) }} title={`내 최대 집값 ${b.max}`} />
+      </div>
+      <div className="glab"><span>최근 거래 <b>{big}</b></span><span>내 최대(세로선) <b>{b.max}</b>{b.strict ? " · 월 상환 반영" : ""}</span></div>
+    </div>
+  );
+}
 
 /** 관심단지 새 소식(지난 확인 이후 새로 반영된 실거래) */
 export interface NewsV { n: number; cx: number; since: string; items: { d: string; a: number; fl: number; p: string; dp: string }[] }
 export function NewsBox({ v }: { v: NewsV }) {
   return (
     <div className="news">
-      <div><b>🔔 새 거래 {v.n}건</b><small> 지난 확인({v.since}) 뒤 새로 반영된 실거래{v.cx ? ` · 해제로 바뀐 거래 ${v.cx}건` : ""}</small></div>
+      <div><b>새 거래 {v.n}건</b><small> {v.since} 확인 뒤{v.cx ? ` · 해제 ${v.cx}건` : ""}</small></div>
       {v.items.length > 0 && (
         <table className="tr"><tbody>
           {v.items.map((t, k) => <tr key={k}><td>{t.d}</td><td>{t.a}㎡</td><td>{t.fl}층</td><td><b>{t.p}</b>{t.dp && <small> {t.dp}</small>}</td></tr>)}
@@ -29,7 +46,7 @@ export interface Apt {
   peak: { v: string; s: string } | null; jr: string; jSub: string;
   K: { hh: number; dong: number; ym: string; fl: number; park: number; kind: string } | null;
   work: { n: string; cm: number | null } | null; chips: Chip[];
-  bud: { fc: string; max: string; gap: string; strict: boolean } | null; cost: CostIn | null; jeo: JeoIn; q: string;
+  bud: { fc: string; max: string; gap: string; strict: boolean; pr: number; mx: number } | null; cost: CostIn | null; jeo: JeoIn; q: string;
   trades: { d: string; r: boolean; x: boolean; a: number; fl: number; p: string }[];
   jeonse: { d: string; a: number; p: string }[];
   region: Ind | null;
@@ -48,11 +65,11 @@ export function AptSheet({ a }: { a: Apt }) {
         <h2>{a.name}</h2>
         <div className="meta">
           <span dangerouslySetInnerHTML={{ __html: a.grade }} /> {a.f} {a.umd} · {a.age ? `${a.age}년차` : ""}
-          {a.reg && <> · <span title="투기과열지구·조정대상지역 (__REGASOF__ 국토부 발표 기준)">🔒</span></>}
-          {a.approx && <> · <span title="지도 위치는 근사">📍≈</span></>}
+          {a.reg && <> <span className="tag" title="투기과열지구·조정대상지역 (__REGASOF__ 국토부 발표 기준)">규제</span></>}
+          {a.approx && <> <span className="tag" title="지도 위치는 동·구 중심 근사">위치 근사</span></>}
         </div>
         <div className="act">
-          <button onClick={() => call("toggleFav", a.i)} aria-label="관심단지">{a.fav ? "★" : "☆"}</button>
+          <button onClick={() => call("toggleFav", a.i)} aria-label={a.fav ? "관심단지에서 빼기" : "관심단지에 넣기"} aria-pressed={a.fav} className={a.fav ? "favon" : ""}><Icon n="star" s={17} fill={a.fav} /></button>
           <button onClick={() => call("hideSheet")} aria-label="닫기">✕</button>
         </div>
       </div>
@@ -78,37 +95,31 @@ export function AptSheet({ a }: { a: Apt }) {
         </div>
         <div className="icrow">
           {a.chips.map((c, k) => (
-            <span key={k} className="ic" title={c.tip} onClick={() => go(c)}>{c.ic} {c.t}</span>
+            <span key={k} className="ic" title={c.tip} onClick={() => go(c)}><em className="kd">{c.ic}</em>{c.t}</span>
           ))}
         </div>
       </div>
       <div className="sec">
-        {a.bud && (
-          <>
-            <div className={`fit ${a.bud.fc}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>💰 내 예산 <b>{a.bud.max}</b>{a.bud.strict && <small> (월 상환·부대비용 반영)</small>}</span><b>{a.bud.fc === "in" ? "✅ 가능" : `❌ ${a.bud.gap} 부족`}</b>
-            </div>
-          </>
-        )}
+        {a.bud && <BudGauge b={a.bud} big={a.big} />}
         {a.cost && <CostBox key={`${a.i}-${a.fa}`} c={a.cost} />}
         <JeonseBox key={`j${a.i}-${a.fa}`} c={a.jeo} />
         <MemoBox k={a.key} name={a.name} f={a.f} umd={a.umd} />
-        <a className="btn g" href={`https://search.naver.com/search.naver?query=${a.q}`} target="_blank" rel="noopener">🏠 매물 보기 (네이버)</a>
+        <a className="btn g" href={`https://search.naver.com/search.naver?query=${a.q}`} target="_blank" rel="noopener">매물 보기 (네이버 검색)</a>
       </div>
       <div className="sec">
         <details>
-          <summary>📋 실거래 내역</summary>
+          <summary>실거래 내역</summary>
           <table className="tr"><tbody>
             <tr><th>계약일</th><th>㎡</th><th>층</th><th>가격</th></tr>
             {a.trades.map((t, k) => (
               <tr key={k} className={t.x ? "cx" : ""}><td>{t.d}{t.r && <> <span className="tag ex">직거래</span></>}</td><td>{t.a}</td><td>{t.fl}</td><td>{t.p}</td></tr>
             ))}
           </tbody></table>
-          <div className="src">직거래는 중개 없이 당사자끼리 신고한 거래라 시세와 다를 수 있어요.</div>
+          <div className="src">직거래 = 중개 없이 신고한 거래(시세와 다를 수 있음) · 줄 그은 것 = 해제</div>
         </details>
         {a.jeonse.length > 0 && (
           <details>
-            <summary>🔑 전세 실거래 (1년)</summary>
+            <summary>전세 실거래 (1년)</summary>
             <table className="tr"><tbody>
               <tr><th>계약일</th><th>㎡</th><th>보증금</th></tr>
               {a.jeonse.map((t, k) => <tr key={k}><td>{t.d}</td><td>{t.a}</td><td>{t.p}</td></tr>)}
@@ -117,7 +128,7 @@ export function AptSheet({ a }: { a: Apt }) {
         )}
         {K && (
           <details>
-            <summary>🏢 단지 정보</summary>
+            <summary>단지 정보</summary>
             <table className="tr"><tbody>
               <tr><td>세대수</td><td>{K.hh.toLocaleString()}세대 ({K.dong}개동)</td></tr>
               <tr><td>사용승인</td><td>{K.ym}</td></tr>
@@ -125,13 +136,14 @@ export function AptSheet({ a }: { a: Apt }) {
               <tr><td>주차</td><td>{K.park ? `${K.park.toLocaleString()}대 (세대당 ${(K.park / K.hh).toFixed(2)}대)` : "-"}</td></tr>
               <tr><td>분양 구분</td><td>{K.kind}</td></tr>
             </tbody></table>
-            <div className="src">국토교통부 공동주택관리정보(K-apt). 지번으로 실거래 단지와 맞췄어요.</div>
+            <div className="src">공동주택관리정보(K-apt), 지번으로 맞춤</div>
           </details>
         )}
-        <details><summary>📊 {a.f} 지역 지표</summary><Indicators r={a.region} /></details>
+        <details><summary>{a.f} 지역 지표</summary><Indicators r={a.region} /></details>
         <details>
-          <summary>ℹ️ 출처</summary>
-          <div className="src">국토교통부 아파트 매매·전월세 실거래가(✕ = 해제된 거래, 전세 = 월세 0원) · 공동주택관리정보 · 통계청 KOSIS · 국민연금 사업장 · 택지정보 · © OpenStreetMap contributors (ODbL). 거리는 직선, 대출은 30년 원리금균등 추정, 출퇴근은 역까지 걷기(시속 4.5km) + 지하철 역간 거리로 낸 추정(배차 대기 제외, 환승 5분). 가격 전망 없음.</div>
+          <summary>출처</summary>
+          <div className="src">국토교통부 아파트 매매·전월세 실거래가(전세 = 월세 0원) · 공동주택관리정보 · 통계청 KOSIS · 국민연금 사업장 · 택지정보 · © OpenStreetMap contributors (ODbL)
+            <br />거리는 직선 · 출퇴근은 역까지 걷기(시속 4.5km) + 지하철 역간 거리 추정(배차 대기 제외, 환승 5분) · 가격 전망 없음</div>
         </details>
       </div>
     </>

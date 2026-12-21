@@ -25,8 +25,8 @@ export function SearchBox() {
         {res === "wait" ? <div>불러오는 중…</div>
           : res && (res.ls.length + res.as.length ? (
             <>
-              {res.ls.map((l) => <div key={"l" + l.i} onClick={() => { hide(); inp.current!.blur(); call("goLeaf", l.i); }}>📍 {l.t}</div>)}
-              {res.as.map((a) => <div key={"a" + a.gi} onClick={() => { hide(); call("goApt", a.gi, a.li); }}>🏢 {a.nm}<small>{a.sub}</small></div>)}
+              {res.ls.map((l) => <div key={"l" + l.i} onClick={() => { hide(); inp.current!.blur(); call("goLeaf", l.i); }}><em className="kd">지역</em>{l.t}</div>)}
+              {res.as.map((a) => <div key={"a" + a.gi} onClick={() => { hide(); call("goApt", a.gi, a.li); }}><em className="kd">단지</em>{a.nm}<small>{a.sub}</small></div>)}
             </>
           ) : <div>결과 없음</div>)}
       </div>

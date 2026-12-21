@@ -2,6 +2,7 @@
 // 값은 지도 코드(openLeaf·openJob·laySheet)가 만들고, 여기서는 배치와 버튼만 맡는다
 import { call, useYN } from "./bridge";
 import { Head } from "./ui";
+import { Dot, More } from "./viz";
 
 const top0 = { borderTop: 0 } as const;
 const Html = ({ h }: { h: string }) => <span dangerouslySetInnerHTML={{ __html: h }} />;
@@ -26,7 +27,7 @@ export function Indicators({ r }: { r: Ind | null }) {
           </div>
         ))}
       </details>
-      {r.blog && <a className="btn o" href={r.blog.u} target="_blank" rel="noopener">📝 블로그 임장기: {r.blog.t}</a>}
+      {r.blog && <a className="btn o" href={r.blog.u} target="_blank" rel="noopener">블로그 임장기: {r.blog.t}</a>}
     </>
   );
 }
@@ -49,7 +50,7 @@ export function LeafSheet({ d }: { d: Leaf }) {
             <div key={x.t}><div className="sm">{x.t} 중위</div><div className="big" style={{ fontSize: 19 }}>{x.v}</div><div className="sm">{x.n}건</div></div>
           ))}
         </div>
-        {d.bud && <div className={`fit ${d.bud.fc}`} style={{ marginTop: 10 }}>내 최대 집값 <b>{d.bud.max}</b>{d.bud.msg}</div>}
+        {d.bud && <div className="budg" style={{ marginTop: 10 }}><div className="hl" style={{ margin: 0 }}><span className="hlt">내 최대 집값 {d.bud.max}</span>{d.bud.msg && <Dot s={d.bud.fc === "in" ? "ok" : d.bud.fc === "near" ? "warn" : "bad"} t={d.bud.msg} />}</div></div>}
       </div>
       <div style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: d.flow }} />
       <div className="sec"><h4>거래 많은 단지</h4>
@@ -65,13 +66,13 @@ export function LeafSheet({ d }: { d: Leaf }) {
             <div className="list">
               {d.dev.map((x) => (
                 <div key={x.k + x.i} onClick={() => call(x.k === "town" ? "openTown" : "openRail", x.i)}>
-                  <span>{x.ic} {x.n} <small style={gray}>{x.sub}</small></span><span>약 {x.d}km</span>
+                  <span><em className="kd">{x.ic}</em>{x.n} <small style={gray}>{x.sub}</small></span><span>약 {x.d}km</span>
                 </div>
               ))}
             </div>
-            <div className="src">직선거리. 택지지구 단계는 국토교통부 택지정보(2026-10 고시 기준), 철도는 노선 위치만.</div>
+            <div className="cap">직선거리 · 택지 단계는 국토교통부 택지정보(2026-10 고시), 철도는 노선 위치만</div>
           </>
-        ) : <div className="src">5km 안 개발호재 없음</div>}
+        ) : <div className="cap">5km 안 개발호재 없음</div>}
       </div>
       <div className="sec"><h4>지역 지표</h4><Indicators r={d.ind} /></div>
       <div className="sec src">출처: 국토교통부 실거래가 상세({d.src}, 해제 거래 제외) · 통계청 KOSIS</div>
@@ -83,13 +84,13 @@ export interface Job { n: string; meta: string; cnt: number; ym: string; loc: st
 export function JobSheet({ d }: { d: Job }) {
   return (
     <>
-      <Head t={`🏢 ${d.n}`} m={d.meta} />
+      <Head t={d.n} m={<><span className="kd">회사</span>{d.meta}</>} />
       <div className="sec" style={top0}>
         <div className="kv"><div><div className="sm">국민연금 가입자 수</div><div className="big">{d.cnt.toLocaleString()}명</div><div className="sm">{d.ym} 기준</div></div></div>
-        <div className="fit na" style={{ marginTop: 10, fontSize: 12 }}>회사가 본사 한 곳에 직원을 모아 신고하기도 해서, 이 숫자가 이 위치에서 일하는 사람 수와 다를 수 있어요. 지도 위치는 {d.loc}이에요.</div>
+        <div className="cap">본사에 모아 신고하기도 해서 이 위치 근무 인원과 다를 수 있어요 · 위치: {d.loc}</div>
       </div>
       <div className="sec"><h4>{d.f} 지역 지표</h4><Indicators r={d.ind} /></div>
-      <div className="sec src">출처: 국민연금공단 국민연금 가입 사업장 내역(공공데이터포털, {d.ym}). 법인이면서 가입자 1,000명 이상만 표시.</div>
+      <div className="sec src">출처: 국민연금공단 가입 사업장 내역({d.ym}) · 법인, 가입자 1,000명 이상만</div>
     </>
   );
 }
@@ -100,24 +101,24 @@ export function LayerSheet({ d }: { d: Lay }) {
   if (!S) return null;
   return (
     <>
-      <Head t="지도에 표시" m="구·시 색깔 기준을 하나 고르고, 개발호재를 켜고 끌 수 있어요" />
+      <Head t="지도에 표시" />
       <div className="sec lay" style={top0}><h4>구·시 색깔 기준</h4>
         {d.layers.map((x) => (
-          <label key={x.k}>{x.t}<small>{x.sub}</small>
+          <label key={x.k}><span>{x.t}<small>{x.sub}</small></span>
             <input type="radio" name="ly" className="sw" value={x.k} checked={S.layer === x.k} onChange={() => call("setLayer", x.k)} /></label>
         ))}
       </div>
       <div className="sec lay"><h4>땅 쓰임새</h4>
-        <label>🏙️ 상업지역(상권)<small>확대하면(14단계~) 도시계획상 상업지역을 분홍으로 칠해요. 국토부 용도지역 공식 자료(브이월드)</small>
+        <label><span>상업지역(상권)<small>확대하면 분홍으로 · 국토부 용도지역(브이월드)</small></span>
           <input type="checkbox" className="sw" checked={!!S.zone} onChange={(e) => { call("setZoneOn", e.target.checked); call("railState"); }} /></label>
       </div>
       <div className="sec lay"><h4>개발호재</h4>
-        <label>🚆 철도 노선(OSM) + 🏗️ 택지지구(국토부 공식 단계)<small>크게 확대하면 택지 안 토지이용계획(LH)을 용도별 색으로 보여 줘요</small>
+        <label><span>철도 노선 + 택지지구<small>철도는 OSM, 택지는 국토부 공식 단계 · 크게 확대하면 토지이용계획</small></span>
           <input type="checkbox" className="sw" checked={!!S.dev} onChange={(e) => call("setDev", e.target.checked)} /></label>
-        <label>🔨 재개발·재건축 정비구역<small>시제품: 서울시·경기도 공식 정비구역 자료 연결</small><span className="tag">준비 중</span></label>
+        <label>재개발·재건축 정비구역<span className="tag">준비 중</span></label>
       </div>
       <div className="sec lay"><h4>매물</h4>
-        <label>🏠 매물 표시<small>공식 공개 API가 없어 지도에 직접 못 올려요. 단지 화면에서 네이버 검색으로 연결</small><span className="tag off">불가</span></label>
+        <label><span>매물 표시<small>공식 공개 API가 없어 단지 화면에서 검색으로 연결</small></span><span className="tag off">불가</span></label>
       </div>
     </>
   );

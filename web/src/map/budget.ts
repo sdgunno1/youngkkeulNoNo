@@ -16,13 +16,13 @@ export function budget(reg: boolean, jb?: boolean): Budget {
 // 정책 주택구입대출(주택도시기금, 2026-12-20 확인 · 2025.6.27. 이후 계약분 한도). 수도권은 LTV 70%, DTI 60%(금리 상단·30년으로 보수 계산)
 export const POL_SRC = "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030101.jsp";
 export const payPer1 = (r: number) => { const i = r / 1200; return (1e4 * i) / (1 - Math.pow(1 + i, -360)); };
-export interface PolLoan { n: string; why?: string; mx?: string; ln?: string; r0?: number; r1?: number; cap?: number; lim?: number; u?: string; up?: boolean; capHit?: boolean }
+export interface PolLoan { n: string; why?: string; mx?: string; mxN?: number; ln?: string; r0?: number; r1?: number; cap?: number; lim?: number; u?: string; up?: boolean; capHit?: boolean }
 export function polLoans(bank: number): PolLoan[] {
   const inc = S.inc, c = S.cash, P: PolLoan[] = [];
   const add = (n: string, ok: boolean, why: string, cap: number, lim: number, r0: number, r1: number, u: string) => {
     if (!ok) { P.push({ n, why }); return; }
     const dti = (inc * 0.6) / 12 / payPer1(r1), loan = Math.min(lim, dti), mx = Math.min(cap, c + loan, c / 0.3), ln = Math.max(0, Math.min(loan, mx - c));
-    P.push({ n, mx: eok(mx), ln: eok(ln), r0, r1, cap, lim, u, up: mx > bank, capHit: mx >= cap });
+    P.push({ n, mx: eok(mx), mxN: mx, ln: eok(ln), r0, r1, cap, lim, u, up: mx > bank, capHit: mx >= cap });
   };
   const cap1 = S.nw || S.k2 ? 6 : 5, lim1 = S.nw || S.k2 ? 3.2 : S.first ? 2.4 : 2, inc1 = S.nw ? 8500 : S.first || S.k2 ? 7000 : 6000;
   add("내집마련 디딤돌", inc <= inc1, `부부합산 연소득 ${inc1.toLocaleString()}만 원 초과`, cap1, lim1, 2.85, 4.15, POL_SRC);
@@ -58,13 +58,13 @@ export function payView(): PayView {
   const n = need({ price: m0 * 1e4, first: S.first, over85: false, etc: S.etc }, l0, S.cash, S.rate, S.yrs);
   return { on: S.mpay > 0, loan: eok(l0.payCap), m0: eok(m0), m1: eok(budMax(true)), m2: eok(budMax(false, true)), by: n.by, plain0: eok(budget(false).max) };
 }
-export interface SaveView { short: string; cash: string; costs: string; loan: string; enough: boolean; time: string; noSave: boolean }
+export interface SaveView { cashN: number; short: string; cash: string; costs: string; loan: string; enough: boolean; time: string; noSave: boolean }
 /** '몇 년 모으면': 목표 집값(억)을 수도권 비규제·85㎡ 이하로 보고 필요 현금과 모자란 돈, 걸리는 기간 */
 export function saveView(): SaveView | null {
   if (!(S.goal > 0)) return null;
   const n = need({ price: S.goal * 1e4, first: S.first, over85: false, etc: S.etc }, lim(false), S.cash, S.rate, S.yrs);
   const m = monthsToSave(n.short, S.save);
-  return { short: eok(Math.max(0, n.short)), cash: eok(n.cash), costs: eok(n.c.total / 1e4), loan: eok(n.loan), enough: n.short <= 0, time: ymTxt(m), noSave: !(S.save > 0) };
+  return { cashN: n.cash, short: eok(Math.max(0, n.short)), cash: eok(n.cash), costs: eok(n.c.total / 1e4), loan: eok(n.loan), enough: n.short <= 0, time: ymTxt(m), noSave: !(S.save > 0) };
 }
 
 /** 위쪽 '내 예산' 칩 글자를 고치고 React에 알림 */

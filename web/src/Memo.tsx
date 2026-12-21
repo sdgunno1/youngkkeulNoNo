@@ -2,6 +2,7 @@
 // 이 기기 localStorage "ynMemo"에만 저장. 서버로 보내지 않고, 사진은 받지 않는다. 글은 모두 React가 글자로 그린다(HTML로 넣지 않음)
 import { useEffect, useRef, useState } from "react";
 import { call } from "./bridge";
+import { Icon } from "./viz";
 import { CK, CKV, clean, merge, readAll, toFile, type Memo, type Memos } from "./map/memo";
 
 const KEY = "ynMemo";
@@ -22,7 +23,9 @@ export function useMemos(): Memos {
   }, []);
   return m;
 }
-const Stars = ({ r }: { r: number }) => <span className="mstar" aria-label={`${r}점`}>{"★".repeat(r)}<i>{"★".repeat(5 - r)}</i></span>;
+const Stars = ({ r }: { r: number }) => (
+  <span className="mstar" role="img" aria-label={`${r}점`}>{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= r ? "on" : ""}><Icon n="star" s={12} fill /></i>)}</span>
+);
 
 /** 단지 화면의 임장 메모 */
 export function MemoBox({ k, name, f, umd }: { k: string; name: string; f: string; umd: string }) {
@@ -46,12 +49,12 @@ export function MemoBox({ k, name, f, umd }: { k: string; name: string; f: strin
   };
   return (
     <details className="memo" open={!!saved}>
-      <summary>📝 내 임장 메모 {saved ? <><Stars r={saved.r} /> <small>{saved.d.slice(5).replace("-", ".")} 저장</small></> : <small>이 기기에만 저장</small>}</summary>
+      <summary>임장 메모 {saved ? <><Stars r={saved.r} /> <small>{saved.d.slice(5).replace("-", ".")} 저장</small></> : <small>이 기기에만 저장</small>}</summary>
       <div className="mform">
         <label>다녀온 날<input type="date" value={m.vd} onChange={(e) => { const vd = e.target.value; up(() => ({ vd })); }} /></label>
         <div className="mrate">내 별점
           {[1, 2, 3, 4, 5].map((n) => (
-            <button key={n} className={n <= m.r ? "on" : ""} aria-label={`${n}점`} onClick={() => up((o) => ({ r: o.r === n ? 0 : n }))}>★</button>
+            <button key={n} className={n <= m.r ? "on" : ""} aria-label={`${n}점`} onClick={() => up((o) => ({ r: o.r === n ? 0 : n }))}><Icon n="star" s={22} fill /></button>
           ))}
         </div>
         <table className="mck"><tbody>
@@ -63,12 +66,12 @@ export function MemoBox({ k, name, f, umd }: { k: string; name: string; f: strin
             </td></tr>
           ))}
         </tbody></table>
-        <textarea rows={4} maxLength={2000} value={m.t} placeholder="본 것·들은 것·다시 확인할 것 (이름·전화번호 같은 개인정보는 적지 마세요)" onChange={(e) => { const t = e.target.value; up(() => ({ t })); }} />
+        <textarea rows={4} maxLength={2000} value={m.t} placeholder="본 것·다시 확인할 것 (이름·전화번호는 적지 마세요)" onChange={(e) => { const t = e.target.value; up(() => ({ t })); }} />
         <div className="mact">
           <button className="btn g" disabled={!dirty} onClick={save}>{dirty ? "저장" : "저장됨"}</button>
           {saved && <button className="btn o" onClick={del}>지우기</button>}
         </div>
-        <div className="src">메모는 이 브라우저에만 남아요. 브라우저 기록을 지우면 사라지니 임장기 탭에서 파일로 내보내 두세요.</div>
+        <div className="cap">이 브라우저에만 저장 · 기록을 지우면 사라지니 임장기 탭에서 파일로 백업하세요</div>
       </div>
     </details>
   );
@@ -98,7 +101,7 @@ export function MemoList() {
   };
   return (
     <div className="sec" style={{ borderTop: 0 }}>
-      <h4>내 임장 메모 <small className="sm">이 기기에만 저장 · {keys.length}곳</small></h4>
+      <div className="hl"><span className="hlt">내 임장 메모</span><span className="hlv"><b>{keys.length}</b>곳</span></div>
       {keys.length ? (
         <div className="list mlist">
           {keys.map((k) => {
@@ -113,14 +116,14 @@ export function MemoList() {
           })}
         </div>
       ) : (
-        <div className="src">단지 화면 아래 '📝 내 임장 메모'에 다녀온 날·별점·체크리스트를 적으면 여기 모여요.</div>
+        <div className="cap">단지 화면의 '임장 메모'에 적으면 여기 모여요</div>
       )}
       <div className="mact">
-        <button className="btn o" disabled={!keys.length} onClick={exp}>⬇ 파일로 내보내기</button>
-        <button className="btn o" onClick={() => fileIn.current?.click()}>⬆ 파일에서 가져오기</button>
+        <button className="btn o" disabled={!keys.length} onClick={exp}>파일로 내보내기</button>
+        <button className="btn o" onClick={() => fileIn.current?.click()}>파일에서 가져오기</button>
         <input ref={fileIn} type="file" accept="application/json,.json" style={{ display: "none" }} onChange={(e) => imp(e.target.files?.[0])} />
       </div>
-      <div className="src">내보낸 파일은 이 기기(다운로드 폴더)에만 저장돼요. 다른 기기에서 '가져오기'로 옮길 수 있어요. 같은 단지는 더 최근에 고친 메모가 남아요.</div>
+      <div className="cap">이 기기에만 저장 · 다른 기기에서 가져오면 더 최근 메모가 남아요</div>
     </div>
   );
 }

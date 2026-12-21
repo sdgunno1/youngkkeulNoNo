@@ -2,45 +2,63 @@
 // 최대 집값·정책대출 계산은 map/budget.ts(budView)가 하고, 여기서는 배치만 맡는다
 import { useEffect, useRef, useState } from "react";
 import { call, useYN } from "./bridge";
-import { budView, payView, saveView, type BudView } from "./map/budget";
+import { budget, budView, payView, saveView, type Budget, type BudView } from "./map/budget";
+import { eok } from "./map/util";
+import { Dot, HBar, Legend, More, SegBar, type Part } from "./viz";
 import type { State } from "./map/state";
 export interface WorkRow { n: string; sub?: string; lat: number; lng: number }
 
-const Bar = ({ t, v, on, w }: { t: string; v: string; on: boolean; w: string }) => (
-  <div className={`bar2 ${on ? "min" : ""}`}>
-    {t} <b style={{ fontSize: 14, color: "inherit" }}>{v}</b>{on ? " ← 이게 한도" : ""}<i><s style={{ width: `${w}%` }} /></i>
-  </div>
-);
+const ek = (v: number) => eok(Math.max(0, v));
 
+/** 최대 집값: 지역별 (모은 돈 + 대출) 막대, 어느 한도에 걸리는지 막대 2개 */
 function MaxBox({ v }: { v: BudView }) {
+  const B: [string, Budget][] = [["수도권 비규제", budget(false)], ["규제지역", budget(true)], ["지방", budget(false, true)]];
+  const top = Math.max(...B.map(([, b]) => b.max), 0.01);
+  const b0 = B[0][1], byInc = b0.cash + b0.loanCap, byLtv = b0.cash / (1 - b0.ltv), lt = Math.max(byInc, byLtv, 0.01);
   return (
-    <div className="maxbox" id="mbox">
-      비규제지역 최대 <b>{v.max0}</b><br />규제지역 최대 {v.max1}{v.first ? " (생애최초 70%)" : ""}<br />지방(수도권 밖) 최대 {v.max2}
-      <small style={{ color: "#8a83a0" }}>{v.first ? " (생애최초 80%)" : ""}{v.dsrOver ? " · 6억 상한 없음" : ""}</small>
-      <div style={{ marginTop: 10, fontSize: 13 }}>두 계산 중 <b style={{ fontSize: 13, color: "inherit" }}>작은 쪽</b>이 살 수 있는 최대예요(수도권 비규제 기준)</div>
-      <Bar t={`① 연봉(DSR)으로: 모은 돈 ${v.cash} + 대출 ${v.loanCap}`} v={v.byInc} on={v.incMin} w={v.wInc} />
-      <Bar t={`② LTV ${v.ltvPct}%로: 모은 돈 ${v.cash} + 대출 ${v.ltvLoan} (집값의 ${v.ltvPct}%)`} v={v.byLtv} on={v.ltvMin} w={v.wLtv} />
-      <div className="src" style={{ marginTop: 8 }}>
-        {v.ltvMin ? "지금은 모은 돈이 한도예요. 연봉을 올려도 최대가 그대로이고, 모은 돈을 늘려야 올라가요." : "지금은 연봉이 한도예요. 연봉이 오르면 최대도 올라가요."}
-        <br />DSR 40%(스트레스 금리 7%, 30년) 대출 {v.dsr}{v.dsrOver ? " → 수도권 대출 상한 6억 적용" : ""} · LTV 비규제 {v.ltvPct}%/규제 {v.first ? 70 : 40}%
-      </div>
+    <div className="maxbox lean" id="mbox">
+      <div className="hl"><span className="hlt">살 수 있는 최대 집값</span><span className="hlv">수도권 비규제<b>{v.max0}</b></span></div>
+      {B.map(([t, b]) => {
+        const parts: Part[] = [{ k: "c", t: "모은 돈", v: b.cash, c: "v3", lab: ek(b.cash) }, { k: "l", t: "대출", v: b.max - b.cash, c: "v1", lab: ek(b.max - b.cash) }];
+        return (
+          <div key={t} className="rowbar">
+            <div className="glab" style={{ marginTop: 6 }}><span>{t}{t !== "수도권 비규제" && b.ltv !== b0.ltv ? ` · LTV ${Math.round(b.ltv * 100)}%` : ""}</span><b>{eok(b.max)}</b></div>
+            <SegBar parts={parts} total={top} label={`${t} 최대 ${eok(b.max)}`} h={18} />
+          </div>
+        );
+      })}
+      <Legend parts={[{ k: "c", t: "모은 돈", v: 1, c: "v3" }, { k: "l", t: "대출", v: 1, c: "v1" }]} />
+      <div className="hl" style={{ marginTop: 14 }}><span className="hlt">어느 한도에 걸리나</span><span className="hlv">작은 쪽이 최대</span></div>
+      <HBar t="연봉(DSR)으로" v={byInc} max={lt} lab={eok(byInc)} c={v.incMin ? "v1" : "vn"} tag={v.incMin ? "한도" : undefined} />
+      <HBar t={`LTV ${v.ltvPct}%로`} v={byLtv} max={lt} lab={eok(byLtv)} c={v.ltvMin ? "v1" : "vn"} tag={v.ltvMin ? "한도" : undefined} />
+      <div className="cap">{v.ltvMin ? "모은 돈이 한도 · 모은 돈을 늘려야 올라가요" : "연봉이 한도 · 연봉이 오르면 올라가요"}</div>
+      <More t="근거">
+        <div className="src">DSR 40%(스트레스 금리 7%, 30년) 대출 {v.dsr}{v.dsrOver ? " → 수도권 대출 상한 6억 적용(지방은 상한 없음)" : ""} · LTV 비규제 {v.ltvPct}% / 규제 {v.first ? 70 : 40}%{v.first ? " / 지방 생애최초 80%" : ""} · 금융위 2025.6.27·10.15 대책 기준. 부대비용은 빼지 않은 값이에요(단지 화면에서 따로 계산).</div>
+      </More>
     </div>
   );
 }
 
+/** 정책대출: 은행 기준 최대와 나란히 막대로 */
 function PolBox({ v }: { v: BudView }) {
+  const bank = budget(false).max, on = v.pol.filter((p) => p.why == null), off = v.pol.filter((p) => p.why != null);
+  const top = Math.max(bank, ...on.map((p) => p.mxN ?? 0), 0.01);
   return (
     <div id="polbox"><div className="polw">
-      <h4 style={{ margin: "14px 0 6px" }}>정책대출로 보면</h4>
-      {v.pol.map((p) => p.why != null ? (
-        <div key={p.n} className="pl off"><b>{p.n}</b><span>{p.why}</span></div>
-      ) : (
-        <div key={p.n} className={`pl ${p.up ? "up" : ""}`}>
-          <b>{p.n}</b><span>최대 집값 <em>{p.mx}</em> · 대출 {p.ln} · 금리 {p.r0}~{p.r1}%</span>
-          <small>주택가격 {p.cap}억 이하 · 한도 {p.lim}억 · LTV 70%(지방 생애최초 80%) · DTI 60%{p.capHit ? " · 주택가격 상한이 한도" : ""} <a href={p.u} target="_blank">조건 원문</a></small>
-        </div>
+      <div className="hl" style={{ marginTop: 16 }}><span className="hlt">정책대출로 보면</span><span className="hlv">최대 집값</span></div>
+      <HBar t="은행 대출 기준" v={bank} max={top} lab={eok(bank)} c="vn" />
+      {on.map((p) => (
+        <HBar key={p.n} t={p.n} v={p.mxN ?? 0} max={top} lab={p.mx!} c="v1" tag={p.up ? "더 큼" : undefined}
+          sub={<>대출 {p.ln} · 금리 {p.r0}~{p.r1}% · <a href={p.u} target="_blank" rel="noopener">조건 원문</a></>} />
       ))}
-      <div className="src">은행 대출 기준 최대(위) {v.bank}와 비교해 더 크면 초록색이에요. 공통 조건: 무주택, 순자산 5.11억 원 이하, 전용 85㎡ 이하 등. 한도는 2025.6.27. 이후 계약분 기준(주택도시기금, 2026-12-20 확인). 소득·만기별 세부 금리와 보금자리론 조건은 공식 원문을 확인하지 못해 넣지 않았어요. 실제 가능 여부는 은행 심사로 정해져요.</div>
+      {off.map((p) => <div key={p.n} className="cap">{p.n}: 대상 아님({p.why})</div>)}
+      <More t="조건">
+        <div className="src">
+          {on.map((p) => <div key={p.n}>{p.n}: 주택가격 {p.cap}억 이하 · 한도 {p.lim}억 · LTV 70%(지방 생애최초 80%) · DTI 60%{p.capHit ? " · 주택가격 상한이 한도" : ""}</div>)}
+          공통: 무주택, 순자산 5.11억 원 이하, 전용 85㎡ 이하 등. 2025.6.27. 이후 계약분 한도(주택도시기금, 2026-12-20 확인). 소득·만기별 세부 금리와 보금자리론은 넣지 않았어요.
+        </div>
+      </More>
+      <div className="cap">실제 가능 여부는 은행 심사로 정해져요</div>
     </div></div>
   );
 }
@@ -58,45 +76,50 @@ function Num({ id, label, v, step, on }: { id: string; label: string; v: number;
 function PayBox({ set }: { set: (k: NumKey, n: number) => void }) {
   const S = window.YN!.S, p = payView();
   return (
-    <div className="maxbox paybox">
-      <h4 style={{ margin: "0 0 4px" }}>매달 갚을 수 있는 돈으로 보면</h4>
+    <div className="maxbox paybox lean">
+      <div className="hl"><span className="hlt">매달 갚을 수 있는 돈으로</span>{p.on && <span className="hlv">최대<b>{p.m0}</b></span>}</div>
       <div className="form">
-        <Num id="mpay" label="매달 갚을 수 있는 돈(만 원)" v={S.mpay} step={10} on={(n) => set("mpay", n)} />
+        <Num id="mpay" label="매달 갚을 돈(만 원)" v={S.mpay} step={10} on={(n) => set("mpay", n)} />
         <Num id="rate" label="대출 금리(%)" v={S.rate} step={0.1} on={(n) => set("rate", n || 4)} />
         <Num id="yrs" label="대출 기간(년)" v={S.yrs} step={5} on={(n) => set("yrs", n || 30)} />
         <Num id="etc" label="이사·기타 비용(만 원)" v={S.etc} step={50} on={(n) => set("etc", n)} />
       </div>
       {p.on ? (
         <>
-          <div style={{ marginTop: 8 }}>월 {S.mpay.toLocaleString()}만 원이면 대출 최대 {p.loan}</div>
-          비규제지역 최대 <b>{p.m0}</b><br />규제지역 최대 {p.m1} · 지방 최대 {p.m2}
-          <div className="src" style={{ marginTop: 6 }}>
-            세금·중개보수까지 내고 남는 현금으로 계산했어요(전용 85㎡ 이하 가정). 위 '최대'({p.plain0})보다 작거나 같고, 지도 색칠도 이 값으로 바뀌어요. 지금 한도: {p.by === "LTV" ? "모은 돈(LTV)" : p.by}.
-            DSR은 위 계산(연소득 40%·스트레스 7%·30년)을 그대로 쓰고, 이번에 새 규제 기준을 넣지는 않았어요.
+          <div className="nums">
+            <div><small>대출 최대</small><b>{p.loan}</b></div>
+            <div><small>수도권 비규제</small><b>{p.m0}</b></div>
+            <div><small>규제지역</small><b>{p.m1}</b></div>
+            <div><small>지방</small><b>{p.m2}</b></div>
           </div>
+          <div className="cap">세금·중개보수 낸 뒤 기준(85㎡ 이하) · 지도 색칠도 이 값 · 한도: {p.by === "LTV" ? "모은 돈(LTV)" : p.by}</div>
         </>
-      ) : <div className="src" style={{ marginTop: 6 }}>금액을 적으면 월 상환·모은 돈·부대비용을 모두 맞춘 최대 집값을 보여 주고, 지도 색칠도 그 값으로 해요. 0이면 안 써요.</div>}
+      ) : <div className="cap">적으면 월 상환·부대비용까지 맞춘 최대 집값을 보여 줘요(0이면 안 씀)</div>}
     </div>
   );
 }
 
-/** 몇 년 모으면: 목표 집값에 필요한 현금과 모자란 돈 ÷ 매달 저축액 */
+/** 몇 년 모으면: 목표 집값에 필요한 현금 대비 모은 돈 막대 */
 function SaveBox({ set }: { set: (k: NumKey, n: number) => void }) {
   const S = window.YN!.S, v = saveView();
+  const fill = v && v.cashN > 0 ? Math.min(100, (S.cash / v.cashN) * 100) : 100;
   return (
-    <div className="maxbox paybox">
-      <h4 style={{ margin: "0 0 4px" }}>몇 년 모으면 될까</h4>
+    <div className="maxbox paybox lean">
+      <div className="hl"><span className="hlt">몇 년 모으면 될까</span>
+        {v && (v.enough ? <Dot s="ok" t="지금 충분" /> : v.noSave ? <Dot s="warn" t={`${v.short} 부족`} /> : <span className="hlv">약<b>{v.time}</b></span>)}</div>
       <div className="form">
         <Num id="goal" label="목표 집값(억 원)" v={S.goal} step={0.5} on={(n) => set("goal", n)} />
         <Num id="save" label="매달 저축액(만 원)" v={S.save} step={10} on={(n) => set("save", n)} />
       </div>
       {v ? (
-        <div style={{ marginTop: 8 }}>
-          필요 현금 {v.cash} <small>(부대비용 {v.costs} 포함, 대출 {v.loan} 뺌)</small><br />
-          {v.enough ? <>지금 모은 돈으로 <b>충분해요</b></> : v.noSave ? <>모자란 돈 <b>{v.short}</b> · 매달 저축액을 적어 주세요</> : <>모자란 돈 {v.short} → 약 <b>{v.time}</b></>}
-          <div className="src" style={{ marginTop: 6 }}>지금 시세 기준이에요. 집값 변동·이자·연봉 변화는 반영하지 않았어요. 수도권 비규제지역, 전용 85㎡ 이하로 계산.</div>
-        </div>
-      ) : <div className="src" style={{ marginTop: 6 }}>목표 집값을 적으면 필요 현금과 모으는 데 걸리는 기간을 보여 줘요. 단지 화면에서도 모자란 돈에 맞춰 보여 줘요.</div>}
+        <>
+          <div className="gauge" role="img" aria-label={`필요 현금 ${v.cash} 중 모은 돈 ${eok(S.cash)}`} style={{ marginTop: 12 }}>
+            <s className={v.enough ? "ok" : "v1"} style={{ width: `${fill}%` }} title={`모은 돈 ${eok(S.cash)}`} />
+          </div>
+          <div className="glab"><span>모은 돈 <b>{eok(S.cash)}</b></span><span>필요 현금 <b>{v.cash}</b></span></div>
+          <div className="cap">필요 현금 = 집값 + 부대비용 {v.costs} − 대출 {v.loan} · 지금 시세, 수도권 비규제·85㎡ 이하 기준</div>
+        </>
+      ) : <div className="cap">목표 집값을 적으면 필요 현금과 걸리는 기간을 보여 줘요</div>}
     </div>
   );
 }
@@ -155,17 +178,17 @@ export function BudgetSheet() {
     <>
       <div className="sh">
         <h2>내 예산</h2>
-        <div className="meta">입력값은 이 기기에만 저장되고 서버로 보내지 않아요. 직장 검색어만 브이월드 검색으로 보내요</div>
+        <div className="meta">이 기기에만 저장 · 직장 검색어만 브이월드로 보내요</div>
         <div className="act"><button onClick={() => call("hideSheet")}>✕</button></div>
       </div>
       <div className="sec form" style={{ borderTop: 0 }}>
         <label className="tgl">예산으로 지도 색칠하기<input type="checkbox" id="bon" className="sw" checked={!!S.bon} onChange={(e) => set("bon", e.target.checked)} /></label>
-        <div className="sm" style={{ fontSize: 12, color: "#8a83a0", margin: "0 4px 6px" }}>끄면 예산과 상관없이 모든 단지를 같은 색으로 보여 줘요</div>
         <label>가구 연봉(만 원)<input type="number" id="inc" value={txt.inc} step={500}
           onChange={(e) => { setTxt({ ...txt, inc: e.target.value }); set("inc", +e.target.value || 0); }} /></label>
         <label>모은 돈(억 원)<input type="number" id="cash" value={txt.cash} step={0.1}
           onChange={(e) => { setTxt({ ...txt, cash: e.target.value }); set("cash", +e.target.value || 0); }} /></label>
         {sw("first", "생애최초 구입")}
+        <More t="가구 조건 (정책대출·청약 소득)">
         <label>가구원 수<select id="hm" value={String(S.hm)} onChange={(e) => set("hm", +e.target.value)}>
           {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={String(n)}>{n}{n === 6 ? "명 이상" : "명"}</option>)}
         </select></label>
@@ -173,11 +196,12 @@ export function BudgetSheet() {
         {sw("nw", "신혼(혼인 7년 이내)")}
         {sw("bb", "2년 안에 출산·입양")}
         {sw("k2", "자녀 2명 이상")}
+        </More>
         <div className="wk">
           <div className="wkh">직장 위치{S.work && <span><b>{S.work.n}</b><button onClick={() => call("setWork", null)}>지우기</button></span>}</div>
           <WorkSearch />
         </div>
-        <button className="btn g findb" onClick={() => call("findSheet")}>🔎 조건 겹쳐 찾기 <small>예산·출퇴근·역·초등학교·세대수</small></button>
+        <button className="btn g findb" onClick={() => call("findSheet")}>조건 겹쳐 찾기</button>
         <MaxBox v={v} />
         <PayBox set={setN} />
         <SaveBox set={setN} />

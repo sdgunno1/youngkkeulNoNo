@@ -2,13 +2,14 @@
 import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { call, useYN } from "./bridge";
+import { Icon } from "./viz";
 
 const TABS: [string, string, string][] = [
-  ["map", "🗺️", "지도"],
-  ["bud", "💰", "내 예산"],
-  ["fav", "⭐", "관심단지"],
-  ["blog", "📝", "임장기"],
-  ["info", "ℹ️", "안내"],
+  ["map", "map", "지도"],
+  ["bud", "won", "내 예산"],
+  ["fav", "star", "관심단지"],
+  ["blog", "note", "임장기"],
+  ["info", "info", "안내"],
 ];
 
 export function TabBar() {
@@ -25,7 +26,7 @@ export function TabBar() {
     <div className="tabbar">
       {TABS.map(([t, ic, name]) => (
         <button key={t} data-t={t} className={cur === t ? "on" : ""} onClick={() => call("goTab", t)}>
-          <b>{ic}</b>
+          <b><Icon n={ic} /></b>
           {name}
           {t === "fav" && nNews > 0 && <i className="tbadge" aria-label={`새 거래가 있는 관심단지 ${nNews}곳`}>{nNews}</i>}
         </button>
