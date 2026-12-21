@@ -206,6 +206,7 @@ export function BudgetSheet() {
         <PayBox set={setN} />
         <SaveBox set={setN} />
         <PolBox v={v} />
+        <button className="btn g findb rkgo" onClick={() => call("rankSheet", "bud")}>이 예산으로 갈 수 있는 단지 <small>참고용</small></button>
       </div>
     </>
   );

@@ -559,6 +559,39 @@ async function findRun(){const b=map.getBounds(),ls=LEAF.filter(l=>l.bounds&&b.i
 function findMark(ids){gFind.clearLayers();(ids||[]).slice(0,300).forEach(i=>{const a=AP[i];if(!a)return;
   L.circleMarker([a.lat,a.lng],{radius:15,color:"#7c4dff",weight:3,opacity:.9,fill:true,fillOpacity:0,bubblingMouseEvents:false}).bindTooltip(esc(a.name)).on("click",()=>openApt(a)).addTo(gFind);});}
 function findClear(){gFind.clearLayers();}
+// ── 내 조건으로 찾기(참고용): 화면은 React(web/src/RankSheet.tsx), 거르기·점수는 rank.ts. 여기서는 단지 값만 만든다(조건 겹쳐 찾기와 같은 값 + 면적별 가격·전세가율, 가까운 큰 사업장·학원가, 구 통계) ──
+let ACAQ=null;
+function rankSheet(from){setTab("bud");closePop();showR("rank",{from:from||""},"full");}
+/** 면적 묶음별 최근 매매가와 최근 1년 전세가율(매매·전세 각 3건 이상일 때만) */
+const rkBands=a=>{const o={};["59","84","L","all"].forEach(k=>{const t=a.last[k],inB=x=>k==="all"||band(x.a)===k,s=a.ok.filter(inB).map(x=>x.p),j=a.J.filter(x=>x.d>=0&&inB(x)).map(x=>x.p);
+  o[k]={p:t?t.p:null,jr:s.length>=3&&j.length>=3?Math.round(med(j)/med(s)*100):null};});return o;};
+const rkNear=(a,P,mx)=>{let best=null;P.forEach(p=>{if(Math.abs(p.lat-a.lat)>mx/111)return;const d=km(a,p);if(d<=mx&&(!best||d<best.d))best={n:p.n,d};});return best;};
+/** o.lis: 지역 칩의 구·시 번호(없으면 지금 지도 화면) · o.cmw: 출퇴근 기준 장소(없으면 내 직장) */
+async function rankRun(o){o=o||{};const inView=!(o.lis&&o.lis.length),b=inView?map.getBounds():null;
+  let ls=inView?LEAF.filter(l=>l.bounds&&b.intersects(l.bounds)):[...new Set(o.lis)].map(i=>LEAF[i]).filter(Boolean);
+  // 화면이 넓으면(구·시가 FMAX곳 넘음) 지도 가운데에서 가까운 FMAX곳만 찾음
+  if(inView&&ls.length>FMAX){const c=map.getCenter();ls=ls.map(l=>[l,c.distanceTo(l.bounds.getCenter())]).sort((x,y)=>x[1]-y[1]).slice(0,FMAX).map(x=>x[0]);}
+  if(!ls.length)return {err:"지금 화면에 단지 자료가 있는 지역이 없어요"};
+  if(ls.length>FMAX)return {err:inView?`지금 지도 화면에 구·시가 ${ls.length}곳 걸쳐 있어요. 지역 조건을 넣거나 지도를 더 확대해 주세요`:`지역이 ${ls.length}곳이에요. ${FMAX}곳 이하로 줄여 주세요`};
+  await Promise.all(ls.map(l=>loadLeaf(l.i)));
+  if(!SCHE){if(!(SCHOOLS&&SCHOOLS.length))SCHOOLS=await getJ("data/school.json").catch(()=>[]);SCHE=new Map();}
+  if(!ACAQ)ACAQ=(await getJ("data/acad.json").catch(()=>[])).filter(x=>x[2]>=30).map(x=>({n:x[3],lat:x[0],lng:x[1]}));
+  const JB=JOBS.map(j=>({n:j[0].replace(/\(주\)|주식회사|㈜/g,"").trim(),lat:j[5],lng:j[6]})),ow=S.work,rows=[];
+  if(o.cmw)S.work={n:o.cmw.n,lat:o.cmw.lat,lng:o.cmw.lng};
+  try{ls.forEach(l=>{const reg=l.reg>0,jb=!(l.m??1),mn=l.r&&l.r.main||[],rg=mn[2]&&mn[2].raw!=null?mn[2].raw:null,rl=mn[3]&&mn[3].raw!=null?mn[3].raw:null;
+    (l.apts||[]).forEach(a=>{if(b&&!b.contains([a.lat,a.lng]))return;const st=nearStn(a);
+      rows.push({i:a.i,li:a.li,name:a.name,f:l.f,umd:a.umd,hh:a.K?a.K[0]:null,age:a.age,stn:st?{n:st.n,d:st.d}:null,sch:schNear(a),cm:S.work?commute(a):null,ap:a.q>1,cnt:a.cnt.all||0,
+        lat:a.lat,lng:a.lng,reg,jb,b:rkBands(a),job:rkNear(a,JB,20),aca:rkNear(a,ACAQ,10),rg,rl,q:encodeURIComponent(`${l.f} ${a.umd} ${a.name} 매물`)});});});}
+  finally{S.work=ow;}
+  return {rows,inView,area:ls.map(l=>l.f).slice(0,3).join("·")+(ls.length>3?` 외 ${ls.length-3}곳`:""),cm:o.cmw?o.cmw.n:S.work?S.work.n.slice(0,12):""};}
+/** 순위 단지를 지도에 번호 붙인 보라색 고리로. fit이면 모두 보이게 옮기고 시트를 내림 */
+function rankMark(ids,fit){gFind.clearLayers();const pts=[];(ids||[]).slice(0,10).forEach((i,k)=>{const a=AP[i];if(!a)return;pts.push([a.lat,a.lng]);
+  L.circleMarker([a.lat,a.lng],{radius:15,color:"#7c4dff",weight:3,opacity:.9,fill:true,fillOpacity:0,bubblingMouseEvents:false}).bindTooltip(`${k+1}위 ${esc(a.name)}`).on("click",()=>openApt(a)).addTo(gFind);
+  L.marker([a.lat,a.lng],{icon:L.divIcon({className:"",html:`<div class="rkn">${k+1}</div>`,iconSize:[20,20],iconAnchor:[-4,26]}),zIndexOffset:8000}).on("click",()=>openApt(a)).addTo(gFind);});
+  if(fit&&pts.length){const mob=innerWidth<=820;sheet.className="peek";map.fitBounds(L.latLngBounds(pts),{maxZoom:15,paddingTopLeft:[40,mob?110:90],paddingBottomRight:mob?[40,innerHeight*.45]:[440,40]});}}
+/** 말로 쓴 조건의 장소 이름을 맞춰 볼 앱 목록: 구·시, 역, 큰 사업장 */
+function rankPlaces(){return {lv:LEAF.map(l=>[l.i,l.s,l.n,l.f]),st:TRANSIT.stations.map(s=>[s[0],s[1],s[2]]),jb:JOBS.map(j=>[j[0],j[5],j[6]])};}
+register({rankSheet,rankRun,rankMark,rankPlaces});
 function blogSheet(){showR("blog",true,"full");}
 // 하단 탭 화면은 React(web/src/TabBar.tsx)가 그린다. setTab은 선택 표시 신호만, goTab은 탭을 눌렀을 때 할 일
 function setTab(t){dispatchEvent(new CustomEvent("yn:tab",{detail:t}));}

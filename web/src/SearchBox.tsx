@@ -2,6 +2,7 @@
 import { createPortal } from "react-dom";
 import { useRef, useState } from "react";
 import { call } from "./bridge";
+import { Icon } from "./viz";
 
 interface Found { ls: { i: number; t: string }[]; as: { gi: number; li: number; nm: string; sub: string }[] }
 
@@ -21,6 +22,7 @@ export function SearchBox() {
   return createPortal(
     <>
       <input id="q" ref={inp} placeholder="단지·동·구 검색" autoComplete="off" onChange={run} />
+      <button className="sfind" onClick={() => { hide(); call("rankSheet", "top"); }} aria-label="내 조건으로 찾기" title="내 조건으로 찾기"><Icon n="sliders" s={18} /></button>
       <div id="sres" style={{ display: res ? "block" : "none" }}>
         {res === "wait" ? <div>불러오는 중…</div>
           : res && (res.ls.length + res.as.length ? (
