@@ -278,7 +278,7 @@ function spBox(r){const m=r[16];if(!m||!m.sp)return null;const [gen,sp,,,,,,ins]
     rows:rows.filter(t=>t[1]>0).map(t=>[t[0],t[1],spJudge(pub,t,pc)])};}
 function openApl(i){const r=APL.rows[i],[k,t]=aplSt(r),d=s=>s?s.replace(/-/g,".").slice(2):"-";
   showR("apl",{name:r[1],k,t,kind:r[6],kind2:r[7]||"",hh:r[8],cap:!!r[15],addr:r[2],ann:d(r[9]),rcpt:`${d(r[10])} ~ ${d(r[11])}`,win:d(r[12]),
-    move:r[13]?r[13].slice(0,4)+"."+r[13].slice(4):"-",sp:spBox(r),approx:r[5]>1,url:r[14],asOf:APL.asOf,pub:r[7]==="국민",spRaw:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[]},"peek");}
+    move:r[13]?r[13].slice(0,4)+"."+r[13].slice(4):"-",sp:spBox(r),approx:r[5]>1,url:r[14],asOf:APL.asOf,pub:r[7]==="국민",spRaw:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[]},"full");}
 function redraw(){
   const z=map.getZoom();zHide(false);  // 같은 작업 안에서 다시 그리므로 옛 위치 표식이 보이는 일은 없음
   if(z<AZ){map.addLayer(gD);drawD();syncM(gA,CA,[]);syncDots([]);$("#hint").textContent=`${LAYERS[S.layer][1]} · 확대하면 단지별 시세`;}
@@ -349,7 +349,7 @@ map.on("click",closePop);
 const sheet=$("#sheet"),SB=$("#sbody");
 // 시트 내용은 React(web/src/Sheet.tsx)가 #sbody 안에 그린다. html 문자열(아직 안 옮긴 화면) 또는 단지 상세 값
 function showApt(d,size){showR("apt",d,size);}
-function showR(k,d,size="peek"){dispatchEvent(new CustomEvent("yn:sheet",{detail:{[k]:d}}));sheet.className=size;SB.scrollTop=0;}
+function showR(k,d,size="full"){dispatchEvent(new CustomEvent("yn:sheet",{detail:{[k]:d}}));sheet.className=size;SB.scrollTop=0;}
 function openAptI(i,k){openApt(AP[i],k,1);}
 // 단지 → 장소: 직선 거리선과 도보 시간(직선 × 1.3, 시속 4.5km 가정)을 그리고 두 곳이 다 보이게 이동
 const gPl=L.layerGroup().addTo(map);
@@ -518,7 +518,7 @@ async function favSheet(){
   await Promise.all(lis.map(loadLeaf));
   const list=keys.map(k=>Object.values(AP).find(a=>a.key===k)).filter(Boolean);
   list.forEach(a=>{if(!NEWS[a.key])NEWS[a.key]=nSnap(trs(a),today());});newsSave();
-  showR("fav",list.map(a=>{const nw=nDiff(trs(a),NEWS[a.key]);return {i:a.i,li:a.li,key:a.key,name:a.name,f:LEAF[a.li].f,p:eokM(a.last.all&&a.last.all.p),news:nw&&(nw.n||nw.cx)?newsView(nw):null};}),"peek");
+  showR("fav",list.map(a=>{const nw=nDiff(trs(a),NEWS[a.key]);return {i:a.i,li:a.li,key:a.key,name:a.name,f:LEAF[a.li].f,p:eokM(a.last.all&&a.last.all.p),news:nw&&(nw.n||nw.cx)?newsView(nw):null};}),"full");
   newsCount();
 }
 // ── 관심단지 새 소식(이 기기 localStorage "ynNews"에만 기록, 계산은 news.ts) ──
@@ -559,7 +559,7 @@ async function findRun(){const b=map.getBounds(),ls=LEAF.filter(l=>l.bounds&&b.i
 function findMark(ids){gFind.clearLayers();(ids||[]).slice(0,300).forEach(i=>{const a=AP[i];if(!a)return;
   L.circleMarker([a.lat,a.lng],{radius:15,color:"#7c4dff",weight:3,opacity:.9,fill:true,fillOpacity:0,bubblingMouseEvents:false}).bindTooltip(esc(a.name)).on("click",()=>openApt(a)).addTo(gFind);});}
 function findClear(){gFind.clearLayers();}
-function blogSheet(){showR("blog",true,"peek");}
+function blogSheet(){showR("blog",true,"full");}
 // 하단 탭 화면은 React(web/src/TabBar.tsx)가 그린다. setTab은 선택 표시 신호만, goTab은 탭을 눌렀을 때 할 일
 function setTab(t){dispatchEvent(new CustomEvent("yn:tab",{detail:t}));}
 function goTab(t){setTab(t);if(t==="map")hideSheet();if(t==="bud")budSheet();if(t==="fav")favSheet();if(t==="blog")blogSheet();if(t==="info")showR("info",true,"full");}
