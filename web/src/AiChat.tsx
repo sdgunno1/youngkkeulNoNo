@@ -19,7 +19,7 @@ type Msg =
   | { k: "txt"; t: string; pick?: boolean; got?: Chip[] }
   | { k: "res"; got: Chip[]; all: Chip[]; pri: Pri | null; dropped: number; note?: string; R: Ranked | null; area: string; err?: string };
 
-const EX = ["판교 출퇴근 40분, 5억 이하", "부천 역세권 신축", "초등학교 가까운 6억 이하"];
+const EX = ["광명 7억 이하 역 가까운 곳", "부천 역세권 신축", "초등학교 가까운 6억 이하"];
 const ASK_HOME = "집 조건(지역·가격·출퇴근·역·학교·연식 등)으로 말해 주세요";
 const RESET = /^\s*(처음부터|다시|초기화|리셋|새로)\s*(시작|할래|하자|해|해줘|해 줘)?\s*[.!]?\s*$/;
 const mob = () => matchMedia("(max-width:820px)").matches;

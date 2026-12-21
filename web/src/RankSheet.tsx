@@ -158,7 +158,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
       <Head t="내 조건으로 찾기" m="참고용" extra={<button onClick={() => call("budSheet")} aria-label="내 예산">←</button>} />
       <div className="sec rk lean2" style={{ borderTop: 0 }}>
         <div className="aiq">
-          <input value={q} maxLength={QMAX} placeholder="말로 쓰기 (예: 판교 출퇴근 40분, 5억 이하)" disabled={!FBON || aiBusy}
+          <input value={q} maxLength={QMAX} placeholder="말로 쓰기 (예: 광명 7억 이하 역 가까운 곳)" disabled={!FBON || aiBusy}
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") ask(); }} aria-label="말로 조건 쓰기" />
           <button className="qb" disabled={!FBON || aiBusy || !q.trim()} onClick={ask}>{aiBusy ? "바꾸는 중" : "조건 만들기"}</button>
         </div>
