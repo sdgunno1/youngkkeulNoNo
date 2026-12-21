@@ -467,7 +467,7 @@ function openApt(a,fa,keep){
     jeo:{s:ok.map(t=>t.p),j:js.map(t=>t.p),from:META.start.slice(0,4)+"."+META.start.slice(4),to:META.end.slice(0,4)+"."+META.end.slice(4),metro:!!(l.m??1),area:fa==="all"?null:+fa},
     trades:ts.slice(0,40).map(t=>({d:dstr(t.d).slice(2),r:!!t.r,x:!!t.x,a:Math.floor(t.a),fl:t.fl,p:eokM(t.p)})),
     jeonse:js.slice().sort((x,y)=>y.d-x.d).slice(0,30).map(t=>({d:dstr(t.d).slice(2),a:Math.floor(t.a),p:eokM(t.p)})),
-    region:l.r||null},keep?sheet.className||"peek":"peek");
+    region:l.r||null},keep?sheet.className||"full":"full");
   drawA();
 }// 택지지구·철도 화면은 React(web/src/MapSheets.tsx)가 그린다
 function openTown(i){const d=TOWN[i],ha=d.area/1e4;
