@@ -298,6 +298,12 @@ for k, a in apts.items():
     else:
         d = dong_pos(a[1], a[2])
         a.append([d[0], d[1], 2] if d else None); stat["동" if d else "없음"] += 1
+# 지번 하나에 여러 단지(예: 일산 후곡마을 23개 단지가 같은 큰 지번)면 한 점에 겹치므로 '근사(2)'로 바꿔 화면에서 그 점 둘레로 퍼뜨림
+# (OSM 이름 맞추기도 '후곡마을' 하나에 '후곡마을(○○)' 26곳이 붙는 일이 있어 출처와 상관없이 적용)
+_jp = Counter((a[-1][0], a[-1][1]) for a in apts.values() if a[-1] and a[-1][2] == 1)
+for k, a in apts.items():
+    if a[-1] and a[-1][2] == 1 and _jp[(a[-1][0], a[-1][1])] > 1:
+        a[-1][2] = 2; stat["단지" if LOC[k] else "지번"] -= 1; stat["한 점 공유→근사"] += 1
 
 # ── 전세(국토부 아파트 전월세 실거래, 최근 12개월, 월세 0원 = 전세) ──
 JEON = defaultdict(list)
