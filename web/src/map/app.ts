@@ -9,6 +9,7 @@ import { spIncome, spJudge } from "./apl";
 import { visitPing } from "./visit";
 import { snap as nSnap, diff as nDiff, dpTxt, readAll as nRead } from "./news";
 import { ReTile } from "./tiles";
+import { DotCanvas, DotM, DOT_COL, dotOpts } from "./dots";
 declare const L: any;
 
 let HKT={},SIDOS=[],ACAD=[],HD0=-730,LEAF=[],D=[],TOWN=[],JOBS=[],TRANSIT={lines:[],stations:[]},RAIL=[],RSTN=[],PLAN5=[],META={};
@@ -55,7 +56,9 @@ const ageOk=a=>S.age==="0"?true:!a.age?false:S.age==="99"?a.age>20:a.age<=+S.age
 const aptP=a=>{const t=a.last[sk()];return t?t.p:null;};
 
 // ── 지도 ──
-const map=L.map("map",{zoomControl:false,minZoom:7,maxZoom:19,attributionControl:true,preferCanvas:true,renderer:L.canvas({padding:.3,tolerance:4}),zoomSnap:1,wheelPxPerZoomLevel:90,markerZoomAnimation:true}).setView([37.50,126.98],10);
+const map=L.map("map",{zoomControl:false,minZoom:7,maxZoom:19,attributionControl:true,preferCanvas:true,renderer:new DotCanvas({padding:.3,tolerance:4}),zoomSnap:1,wheelPxPerZoomLevel:90,markerZoomAnimation:false}).setView([37.50,126.98],10);
+// 확대·축소하는 동안 HTML 표식(가격표·이름표·말풍선)은 숨기고, 새 위치로 다시 그린 뒤(redraw) 보여 줌. 표식마다 따라 움직이는 계산·그리기를 아낌
+const MC=map.getContainer();map.on("zoomstart",()=>MC.classList.add("yn-zm"));
 // 배경: 외부 지도 서버 없이 OSM 자료로 직접 그림(큰 도로·물·녹지·경계만)
 map.attributionControl.addAttribution('지도 자료 &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors (ODbL)');
 // 배경: OSM 표준 지도(색을 연하게). 호갱노노 수준의 국내 지도는 브이월드·카카오 등 키가 필요한 서비스로 교체 검토
@@ -131,6 +134,12 @@ function syncM(g,C,items){const seen=new Set();
     if(it.c)m.on("click",it.c);if(it.t)m.bindTooltip(it.t);g.addLayer(m);C.set(it.k,m);}
   C.forEach((m,k)=>{if(!seen.has(k)){g.removeLayer(m);C.delete(k);}});}
 const CD=new Map(),CA=new Map(),CP=new Map(),CC=new Map();
+// 단지 작은 점: HTML 대신 지도 캔버스에 그림(dots.ts). 같은 단지·같은 색이면 그대로 둠
+const gAD=L.layerGroup().addTo(map),CAD=new Map();
+function syncDots(items){const seen=new Set();
+  for(const it of items){seen.add(it.k);let m=CAD.get(it.k);if(m&&m._col===it.col)continue;if(m)gAD.removeLayer(m);
+    m=new DotM(it.ll,dotOpts(it.col));m._col=it.col;m.on("click",it.c);gAD.addLayer(m);CAD.set(it.k,m);}
+  CAD.forEach((m,k)=>{if(!seen.has(k)){gAD.removeLayer(m);CAD.delete(k);}});}
 const SZ=10;   // 이보다 작게 보면 시도 단위
 function drawD(){
   const it=[];
@@ -153,18 +162,18 @@ function aptOk(a){const p=aptP(a)/10000,f=fitCls(aptP(a),LEAF[a.li]);
   if(S.hide.old&&a.age>30)return false;if(S.hide.ap&&a.q>1)return false;if(S.hide.few&&a.cnt.all<3)return false;return true;}
 const AMAX=matchMedia("(max-width:820px)").matches?140:200;
 function drawA(){
-  const it=[];if(map.getZoom()<AZ||S.hide.all)return syncM(gA,CA,it);
+  const it=[],dt=[];if(map.getZoom()<AZ||S.hide.all){syncDots(dt);return syncM(gA,CA,it);}
   const b=map.getBounds().pad(0.1),placed=[];let dots=0,labels=0;
   viewApts(b).filter(a=>b.contains([a.lat,a.lng])&&ageOk(a)&&aptP(a)!=null&&aptOk(a))
    .sort((x,y)=>(y.i===S.sel)-(x.i===S.sel)||(S.fav.has(y.key)-S.fav.has(x.key))||y.cnt.all-x.cnt.all).slice(0,AMAX*2).forEach(a=>{
     const p=aptP(a),cls=fitCls(p,LEAF[a.li])+(S.sel===a.i?" sel":"")+(S.fav.has(a.key)?" fav":"")+(a.q>1?" ap":"");
     // 겹침 정리: 화면에서 이미 놓인 가격표와 겹치면 작은 점으로
     const pt=map.latLngToContainerPoint([a.lat,a.lng]),bx=[pt.x-27,pt.y-40,pt.x+27,pt.y-4],hit=placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1]);
-    if(hit&&S.sel!==a.i){if(dots++<AMAX)it.push({k:"d"+a.i,ll:[a.lat,a.lng],h:`<div class="amd ${cls}"></div>`,z:-1,c:()=>openApt(a)});return;}
+    if(hit&&S.sel!==a.i){if(dots++<AMAX)dt.push({k:"d"+a.i,ll:[a.lat,a.lng],col:DOT_COL[fitCls(p,LEAF[a.li])]||"#2b3a55",c:()=>openApt(a)});return;}
     if(labels++>=AMAX)return;placed.push(bx);
     it.push({k:a.i,ll:[a.lat,a.lng],h:`<div class="am ${cls}"><b>${eokM(p)}</b><small>${a.age?a.age+"년차":""}</small></div>`,z:S.sel===a.i?5000:a.cnt.all,c:()=>openApt(a)});
   });
-  syncM(gA,CA,it);
+  syncM(gA,CA,it);syncDots(dt);
 }
 function drawDev(){
   gDev.clearLayers();if(!S.dev)return;const z=map.getZoom(),vb=map.getBounds().pad(.2);
@@ -252,8 +261,8 @@ function openApl(i){const r=APL.rows[i],[k,t]=aplSt(r),d=s=>s?s.replace(/-/g,"."
   showR("apl",{name:r[1],k,t,kind:r[6],kind2:r[7]||"",hh:r[8],cap:!!r[15],addr:r[2],ann:d(r[9]),rcpt:`${d(r[10])} ~ ${d(r[11])}`,win:d(r[12]),
     move:r[13]?r[13].slice(0,4)+"."+r[13].slice(4):"-",sp:spBox(r),approx:r[5]>1,url:r[14],asOf:APL.asOf,pub:r[7]==="국민",spRaw:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[]},"peek");}
 function redraw(){
-  const z=map.getZoom();
-  if(z<AZ){map.addLayer(gD);drawD();syncM(gA,CA,[]);$("#hint").textContent=`${LAYERS[S.layer][1]} · 확대하면 단지별 시세`;}
+  const z=map.getZoom();MC.classList.remove("yn-zm");  // 같은 작업 안에서 다시 그리므로 옛 위치 표식이 보이는 일은 없음
+  if(z<AZ){map.addLayer(gD);drawD();syncM(gA,CA,[]);syncDots([]);$("#hint").textContent=`${LAYERS[S.layer][1]} · 확대하면 단지별 시세`;}
   else{map.removeLayer(gD);drawA();$("#hint").textContent="단지별 최근 실거래가 · 점선 = 위치 근사";}
   drawDev();drawLU();drawApl();drawAca();drawStn();drawJob();drawSch();drawReg();drawBase();
 }

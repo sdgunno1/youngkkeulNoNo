@@ -88,3 +88,5 @@ details.cost>summary,details.memo>summary,.sec>details>summary{color:var(--t1);f
 .hbtrack{flex:1;min-width:0;display:block}.hbtrack .hbf{display:block}
 .hbr b{min-width:44px;text-align:right}
 .lay label>span{flex:1;min-width:0;padding-right:10px}
+/* 지도 확대·축소 중에는 HTML 표식을 숨김(app.ts: zoomstart에 yn-zm, 다시 그린 뒤 뺌) */
+.yn-zm .leaflet-marker-pane,.yn-zm .leaflet-tooltip-pane{visibility:hidden}
