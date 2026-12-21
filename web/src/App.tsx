@@ -5,6 +5,7 @@ import { TabBar } from "./TabBar";
 import { Sheet } from "./Sheet";
 import { Chips } from "./Chips";
 import { SearchBox } from "./SearchBox";
+import { AiChat } from "./AiChat";
 import { listenSchoolPop } from "./SchoolPop";
 import { call } from "./bridge";
 
@@ -26,6 +27,7 @@ export function App() {
       <RightMenu />
       <TabBar />
       <Sheet />
+      <AiChat />
     </>
   );
 }

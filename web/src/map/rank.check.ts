@@ -1,6 +1,6 @@
 // rank.ts·ai.ts 자가 점검(정해진 입력 → 정해진 결과). 실행: (web/) npx esbuild src/map/rank.check.ts --bundle --platform=node --log-level=warning | node
-import { rank, filter, parts, score, lin, notes, plainSum, facts, PRI0, REGION_NA, type RRow, type Opt, type Pri } from "./rank";
-import { parseChips, checkSum, findRegion, findPlace, nums, type Places } from "./ai";
+import { mergeChips, mergePri, type Chip, rank, filter, parts, score, lin, notes, plainSum, facts, PRI0, REGION_NA, type RRow, type Opt, type Pri } from "./rank";
+import { ASKBAN, priGiven, parseChips, checkSum, findRegion, findPlace, nums, type Places } from "./ai";
 let bad = 0;
 const eq = (name: string, got: unknown, want: unknown, tol = 1e-9) => {
   const ok = typeof want === "number" && typeof got === "number" ? Math.abs(got - want) <= tol : JSON.stringify(got) === JSON.stringify(want);
@@ -114,6 +114,17 @@ eq("금지어 → 버림", checkSum('{"summary":"가단지는 앞으로 오를 �
 eq("추천 → 버림", checkSum('{"summary":"가단지를 추천합니다."}', FF), null);
 eq("JSON 깨짐 → 버림", checkSum('{"summary":"가단지', FF), null);
 eq("링크 → 버림", checkSum('{"summary":"자세한 건 https://x.y 에서 보세요"}', FF), null);
+
+// 채팅: 칩 합치기·우선순위 일부만 바꾸기·예측 질문 거르기
+const rg = (v: string, i: number): Chip => ({ t: "region", v, li: [i] });
+const ra = rg("가구", 1), rb = rg("나구", 2), rc = rg("다구", 3), rd = rg("라구", 4);
+eq("같은 종류는 바꿈", mergeChips([{ t: "pmax", v: 5 }, ra], [{ t: "pmax", v: 7 }]), [{ t: "pmax", v: 7 }, ra]);
+eq("지역은 더함·같은 지역은 한 번", mergeChips([ra], [rb, ra]), [ra, rb]);
+eq("지역 3곳 넘으면 처음 것 뺌", mergeChips([ra, rb, rc], [rd]), [rb, rc, rd]);
+eq("찾지 못한 조건은 안 더함", mergeChips([{ t: "miss", v: "x" }], [{ t: "miss", v: "y" }, { t: "stn", v: 0.5 }]), [{ t: "stn", v: 0.5 }]);
+eq("말한 우선순위만 바꿈", mergePri(PRI0, { job: 1, tr: 1, edu: 5, green: 1, life: 1 }, priGiven('{"chips":[],"priority":{"edu":5}}')), { job: 5, tr: 4, edu: 5, green: 2, life: 1 });
+eq("우선순위 없으면 그대로", mergePri(PRI0, null, []), PRI0);
+eq("예측 질문 거름", ["어디가 오를까", "투자 추천해줘", "부천 역세권 신축", "초등학교 가까운 6억 이하"].map((x) => ASKBAN.test(x)), [true, true, false, false]);
 
 console.log(bad ? `실패 ${bad}건` : "모두 통과");
 if (bad) throw new Error(`rank 점검 실패 ${bad}건`);

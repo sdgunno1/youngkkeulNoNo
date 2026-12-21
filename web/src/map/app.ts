@@ -416,7 +416,8 @@ function openLeaf(l){
     flow:leafFlow(l),top:(l.top||[]).map(([gi,nm,umd,p])=>({gi,nm,umd,p:eokM(p)})),dev:nearDev(l),ind:l.r||null,
     src:`${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)}`});
 }
-async function goApt(i,li){if(!AP[i]&&li!=null)await loadLeaf(li);const a=AP[i];if(!a)return;map.setView([a.lat,a.lng],15);openApt(a);}
+/** o.map: 목록의 '지도에서 보기' — 단지 화면을 낮게(peek) 열어 지도에서 단지가 보이게(focusApt가 시트 위 지도 칸으로 옮김). 표식 누르기·검색은 크게(full) */
+async function goApt(i,li,o){if(!AP[i]&&li!=null)await loadLeaf(li);const a=AP[i];if(!a)return;map.setView([a.lat,a.lng],15);openApt(a,undefined,false,o&&o.map?"peek":"full");}
 function chart(T,fa,J){
   const W=340,H=160,pl=38,pb=18,ts=T.filter(t=>fa==="all"||Math.floor(t.a)==fa),js=(J||[]).filter(t=>fa==="all"||Math.floor(t.a)==fa);if(!ts.length)return "";
   const ps=ts.map(t=>t.p).concat(js.map(t=>t.p)),lo=Math.min(...ps)*.95,hi=Math.max(...ps)*1.05,x=d=>pl+(W-pl-6)*(d-HD0)/(365-HD0),y=p=>6+(H-pb-6)*(1-(p-lo)/(hi-lo||1));
@@ -433,7 +434,7 @@ function nearestDev(a){let best=null;RAIL.forEach(r=>r.lines.forEach(l=>l.forEac
 function focusApt(a){if(!a||a.lat==null)return;const sz=map.getSize(),pt=map.latLngToContainerPoint([a.lat,a.lng]),mob=innerWidth<=820;
   if(mob){const top=sz.y*.08+60,bot=sz.y*.42;if(pt.y<top||pt.y>bot||pt.x<30||pt.x>sz.x-30)map.panBy([pt.x-sz.x/2,pt.y-sz.y*.27],{animate:true});}
   else{const right=sz.x-440;if(pt.x>right-30||pt.x<40||pt.y<80||pt.y>sz.y-40)map.panBy([pt.x-(right/2),pt.y-sz.y/2],{animate:true});}}
-function openApt(a,fa,keep){
+function openApt(a,fa,keep,size){
   if(S.sel!==a.i)gPl.clearLayers();S.sel=a.i;if(!keep)setTimeout(()=>focusApt(a),80);const l=LEAF[a.li],areas={};a.T.forEach(t=>{const k=Math.floor(t.a);areas[k]=(areas[k]||0)+1;});
   const keys=Object.keys(areas).sort((x,y)=>areas[y]-areas[x]);
   if(fa==null)fa=(S.size!=="all"&&keys.find(k=>band(+k)===S.size))||keys[0];_fa=fa;
@@ -467,7 +468,7 @@ function openApt(a,fa,keep){
     jeo:{s:ok.map(t=>t.p),j:js.map(t=>t.p),from:META.start.slice(0,4)+"."+META.start.slice(4),to:META.end.slice(0,4)+"."+META.end.slice(4),metro:!!(l.m??1),area:fa==="all"?null:+fa},
     trades:ts.slice(0,40).map(t=>({d:dstr(t.d).slice(2),r:!!t.r,x:!!t.x,a:Math.floor(t.a),fl:t.fl,p:eokM(t.p)})),
     jeonse:js.slice().sort((x,y)=>y.d-x.d).slice(0,30).map(t=>({d:dstr(t.d).slice(2),a:Math.floor(t.a),p:eokM(t.p)})),
-    region:l.r||null},keep?sheet.className||"full":"full");
+    region:l.r||null},keep?sheet.className||"full":size||"full");
   drawA();
 }// 택지지구·철도 화면은 React(web/src/MapSheets.tsx)가 그린다
 function openTown(i){const d=TOWN[i],ha=d.area/1e4;
@@ -561,7 +562,8 @@ function findMark(ids){gFind.clearLayers();(ids||[]).slice(0,300).forEach(i=>{co
 function findClear(){gFind.clearLayers();}
 // ── 내 조건으로 찾기(참고용): 화면은 React(web/src/RankSheet.tsx), 거르기·점수는 rank.ts. 여기서는 단지 값만 만든다(조건 겹쳐 찾기와 같은 값 + 면적별 가격·전세가율, 가까운 큰 사업장·학원가, 구 통계) ──
 let ACAQ=null;
-function rankSheet(from){setTab("bud");closePop();showR("rank",{from:from||""},"full");}
+/** pre: 채팅(AI로 찾기)에서 넘긴 조건·우선순위로 채워 열기 */
+function rankSheet(from,pre){setTab("bud");closePop();showR("rank",{from:from||"",pre:pre||undefined},"full");}
 /** 면적 묶음별 최근 매매가와 최근 1년 전세가율(매매·전세 각 3건 이상일 때만) */
 const rkBands=a=>{const o={};["59","84","L","all"].forEach(k=>{const t=a.last[k],inB=x=>k==="all"||band(x.a)===k,s=a.ok.filter(inB).map(x=>x.p),j=a.J.filter(x=>x.d>=0&&inB(x)).map(x=>x.p);
   o[k]={p:t?t.p:null,jr:s.length>=3&&j.length>=3?Math.round(med(j)/med(s)*100):null};});return o;};

@@ -211,3 +211,27 @@ export function facts(R: Ranked, chips: Chip[]): string[] {
   R.hits.slice(0, 3).forEach((h) => f.push(`${h.rank}위 ${h.r.name}: 점수 ${h.score}점${h.good.length ? ", " + h.good.join(", ") : ""}${h.bad ? ", 아쉬운 점 " + h.bad : ""}`));
   return f;
 }
+
+/** 채팅: 새 칩을 지금 칩에 더함. 같은 종류는 바꾸고, 지역은 3곳까지 더함(넘으면 가장 먼저 넣은 지역을 뺌). 찾지 못한 조건은 더하지 않음 */
+export function mergeChips(cur: Chip[], add: Chip[]): Chip[] {
+  let out = cur.filter((c) => c.t !== "miss");
+  for (const c of add) {
+    if (c.t === "miss") continue;
+    if (c.t === "region") {
+      if (out.some((x) => x.t === "region" && x.v === c.v)) continue;
+      const rs = out.filter((x) => x.t === "region");
+      if (rs.length >= 3) out = out.filter((x) => x !== rs[0]);
+      out.push(c);
+      continue;
+    }
+    const k = out.findIndex((x) => x.t === c.t);
+    out = k >= 0 ? out.map((x, j) => (j === k ? c : x)) : [...out, c];
+  }
+  return out;
+}
+/** 채팅: 말한 우선순위 항목만 바꿈 */
+export const mergePri = (cur: Pri, add: Pri | null, keys: PriKey[]): Pri =>
+  add && keys.length ? { ...cur, ...Object.fromEntries(keys.map((k) => [k, add[k]])) } : cur;
+/** 카드 한 줄 사실(최대 2개): 맞는 점, 없으면 자료가 있는 항목 근거 */
+export const keyFacts = (h: Hit): string[] =>
+  h.good.length ? h.good : PRI_KEYS.map((k) => h.parts[k].why).filter((w) => !/없음|\(구\)/.test(w)).slice(0, 2);

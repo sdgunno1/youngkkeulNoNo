@@ -6,6 +6,7 @@ import { AptSheet, type Apt } from "./AptSheet";
 import { BudgetSheet } from "./BudgetSheet";
 import { FindSheet, type FindRes } from "./FindSheet";
 import { RankSheet } from "./RankSheet";
+import type { RankPre } from "./rankCore";
 import { FavSheet, CmpSheet, type FavItem, type Cmp } from "./FavSheet";
 import { AdminSheet, BlogSheet, IdeaSheet, InfoSheet } from "./InfoSheets";
 import { JobSheet, LayerSheet, LeafSheet, type Job, type Lay, type Leaf } from "./LeafSheets";
@@ -13,7 +14,7 @@ import { AplListSheet, AplSheet, RailSheet, TownSheet, type Apl, type AplList, t
 
 type Content = {
   html?: string; apt?: Apt; bud?: true; fav?: FavItem[]; cmp?: Cmp; blog?: true; info?: true; idea?: true; adm?: true;
-  find?: { last: FindRes | null }; rank?: { from?: string }; town?: Town; leaf?: Leaf; job?: Job; lay?: Lay; rail?: Rail; aplList?: AplList; apl?: Apl;
+  find?: { last: FindRes | null }; rank?: { from?: string; pre?: RankPre }; town?: Town; leaf?: Leaf; job?: Job; lay?: Lay; rail?: Rail; aplList?: AplList; apl?: Apl;
 };
 
 export function Sheet() {

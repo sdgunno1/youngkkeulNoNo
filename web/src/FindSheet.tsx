@@ -74,7 +74,7 @@ export function FindSheet({ d }: { d: { last: FindRes | null } }) {
             </div>
             <div className="list flist">
               {shown.map((r) => (
-                <div key={r.i} onClick={() => call("goApt", r.i, r.li)}>
+                <div key={r.i} onClick={() => call("goApt", r.i, r.li, { map: true })}>
                   <span>{r.name} <small style={{ color: "#888" }}>{r.f} {r.umd}{r.ap ? " · 위치 근사" : ""}</small>
                     <small className="mt">
                       {[r.stn ? `${r.stn.n}역 ${dist(r.stn.d)}` : "", r.sch ? `${r.sch.n} ${dist(r.sch.d)}(도보 ${walkMin(r.sch.d)}분)` : "",

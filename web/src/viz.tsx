@@ -76,6 +76,8 @@ const IC: Record<string, ReactNode> = {
   work: <><rect x="3.5" y="7.5" width="17" height="12" rx="2" /><path d="M9 7.5V5h6v2.5M3.5 12.5h17" /></>,
   pin: <><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></>,
   chat: <path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z" />,
+  /** AI로 찾기: 둥근 말풍선 + 점 세 개(제안 버튼의 네모 말풍선과 구별) */
+  ask: <><path d="M12 4.5c4.7 0 8.5 3 8.5 6.8S16.7 18 12 18c-.9 0-1.8-.1-2.6-.3L5 19.8l1.2-3.5C4.5 15 3.5 13.3 3.5 11.3 3.5 7.5 7.3 4.5 12 4.5Z" /><path d="M8.3 11.3h.01M12 11.3h.01M15.7 11.3h.01" strokeWidth={2.6} /></>,
   search: <><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></>,
   sliders: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
 };

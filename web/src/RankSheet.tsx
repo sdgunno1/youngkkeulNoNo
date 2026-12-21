@@ -2,19 +2,20 @@
 // - 값은 지도 코드(rankRun)가 앱 자료로 만들고, 거르기·점수는 map/rank.ts, 말로 쓴 조건 검사는 map/ai.ts
 // - 말로 쓰기(AI)는 운영자 앱스 스크립트를 거쳐 조건 칩 JSON만 받는다. 안 되면 칩을 직접 고르면 됨(AI 없이도 다 동작)
 // - 조건·우선순위는 이 기기 localStorage "ynRank"에만 저장. 말로 쓴 글은 저장하지 않음
+// - 화면은 단순하게: 강조색 하나(보라)와 회색, 우선순위는 접어 두고 한 줄 요약, 카드는 이름·가격·사실 한 줄
+// - AI 부르기·범위·거르기·점수는 rankCore.ts(채팅 AiChat.tsx와 같이 씀)
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, useYN } from "./bridge";
 import { Head } from "./ui";
-import { Dot, More } from "./viz";
-import { FBON, fbPost } from "./feedback";
-import { budMax, lim } from "./map/budget";
+import { More } from "./viz";
+import { FBON } from "./feedback";
+import { lim } from "./map/budget";
 import { need } from "./map/costs";
 import { eok, eokM, dist } from "./map/util";
-import { CHIPS, PRI0, PRI_KEYS, PRI_NAME, RULES, REGION_NA, chipTxt, facts, plainSum, rank, type Chip, type ChipT, type Pri, type PriKey, type RRow, type Size } from "./map/rank";
-import { QMAX, checkSum, findPlace, parseChips, type Places } from "./map/ai";
+import { CHIPS, PRI0, PRI_KEYS, PRI_NAME, RULES, REGION_NA, chipTxt, keyFacts, type Chip, type ChipT, type Hit, type Pri, type PriKey, type Size } from "./map/rank";
+import { QMAX, findPlace, parseChips, type Places } from "./map/ai";
+import { ai, goMap, rankWith, runScope, scopeOf, type RankPre, type Res } from "./rankCore";
 
-interface RunRes { rows: RRow[]; inView: boolean; area: string; cm: string }
-type Res = RunRes | { err: string } | null;
 type AiNote = { k: "ok" | "warn" | "bad"; t: string } | null;
 
 const LS = "ynRank";
@@ -42,7 +43,11 @@ const save = (chips: Chip[], pri: Pri, P: Places | null) => { try { localStorage
 const vTxt = (t: ChipT, v: number) => (t === "pmax" ? `${v}억` : t === "cm" ? `${v}분` : t === "age" ? `${v}년` : t === "hh" ? `${v.toLocaleString()}+` : t === "jr" ? `${v}%` : dist(v));
 const SIZE_OPT: [Size, string][] = [["59", "59㎡형"], ["84", "84㎡형"], ["L", "대형"]];
 const ADD_ORDER: Exclude<ChipT, "miss">[] = ["bud", "pmax", "region", "cm", "place", "stn", "sch", "aca", "age", "size", "hh", "jr"];
-const PC: Record<PriKey, string> = { job: "kj", tr: "kt", edu: "ke", green: "kg", life: "kl" };
+const HINT = "ynAiHint";
+/** 우선순위 한 줄: 높은 순 3개(같으면 기본 순서) */
+export const priLine = (pri: Pri) => PRI_KEYS.filter((k) => pri[k] > 0).sort((a, b) => pri[b] - pri[a] || PRI_KEYS.indexOf(a) - PRI_KEYS.indexOf(b)).slice(0, 3).map((k) => PRI_NAME[k]).join(" > ") || "모두 안 봄";
+/** 예산 판정 글자(내 예산이 켜져 있을 때만) */
+export const fitTxt = (f: Hit["fit"]) => (f === "in" ? "예산 안" : f === "near" ? "예산 근접" : f === "out" ? "예산 초과" : "");
 
 /** 우선순위 막대(1~5칸). 누르거나 끌어서 정하고, 지금 값과 같은 칸을 다시 누르면 '안 봄'(0) */
 function PriBar({ k, v, on }: { k: PriKey; v: number; on: (n: number) => void }) {
@@ -51,14 +56,14 @@ function PriBar({ k, v, on }: { k: PriKey; v: number; on: (n: number) => void })
   const at = (x: number) => { const r = ref.current!.getBoundingClientRect(); return Math.max(1, Math.min(5, Math.ceil(((x - r.left) / r.width) * 5))); };
   return (
     <div className="pri">
-      <span className="pn"><i className={PC[k]} />{PRI_NAME[k]}</span>
+      <span className="pn">{PRI_NAME[k]}</span>
       <div className="pcells" ref={ref} role="slider" tabIndex={0} aria-label={`${PRI_NAME[k]} 중요도`} aria-valuemin={0} aria-valuemax={5} aria-valuenow={v}
         onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowUp") on(Math.min(5, v + 1)); if (e.key === "ArrowLeft" || e.key === "ArrowDown") on(Math.max(0, v - 1)); }}
         onPointerDown={(e) => { ref.current!.setPointerCapture(e.pointerId); const n = at(e.clientX); drag.current = { v0: v, moved: n !== v }; if (n !== v) on(n); }}
         onPointerMove={(e) => { if (!drag.current) return; const n = at(e.clientX); if (n !== v) { drag.current.moved = true; on(n); } }}
         onPointerUp={(e) => { const d = drag.current; drag.current = null; if (d && !d.moved && at(e.clientX) === d.v0) on(0); }}
         onPointerCancel={() => { drag.current = null; }}>
-        {[1, 2, 3, 4, 5].map((n) => <span key={n} className={n <= v ? `on ${PC[k]}` : ""} />)}
+        {[1, 2, 3, 4, 5].map((n) => <span key={n} className={n <= v ? "on" : ""} />)}
       </div>
       <b className="pv">{v ? v : "안 봄"}</b>
     </div>
@@ -69,11 +74,13 @@ function Seg({ items, cur, on }: { items: [string, string][]; cur: string; on: (
   return <div className="seg">{items.map(([v, t]) => <button key={v} className={v === cur ? "on" : ""} onClick={() => on(v)}>{t}</button>)}</div>;
 }
 
-export function RankSheet({ d }: { d: { from?: string } }) {
+export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
   const yn = useYN();
   const S = yn?.S;
   const P = useMemo<Places | null>(() => (yn ? (call("rankPlaces") as Places) : null), [yn]);
   const [st, setSt] = useState(() => {
+    // 채팅에서 넘긴 조건이 있으면 그것으로 시작(저장도 함)
+    if (d.pre) { const s = { chips: d.pre.chips.filter((c) => c.t !== "miss"), pri: d.pre.pri }; save(s.chips, s.pri, P); return s; }
     const s = load(P);
     if (d.from === "bud" && window.YN?.S.bon && !s.chips.some((c) => c.t === "bud")) s.chips = [{ t: "bud" }, ...s.chips];
     return s;
@@ -86,50 +93,33 @@ export function RankSheet({ d }: { d: { from?: string } }) {
   const [q, setQ] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiNote, setAiNote] = useState<AiNote>(FBON ? null : { k: "warn", t: "지금은 말로 쓰기를 쓸 수 없어요. 아래에서 조건을 골라 주세요" });
-  /** want: 이 번호 이상의 찾기 결과가 나오면 요약을 한 번 요청(null = 요청 안 함) */
-  const [aiSum, setAiSum] = useState<{ want: number | null; t: string | null }>({ want: null, t: null });
-  const [seq, setSeq] = useState(0);
+  const [hint] = useState(() => { try { return !localStorage.getItem(HINT); } catch { return true; } });
   const [plIn, setPlIn] = useState("");
   const [plErr, setPlErr] = useState("");
-  const set = (c: Chip[], p: Pri = pri) => { setSt({ chips: c, pri: p }); save(c, p, P); setAiSum((o) => ({ ...o, t: null })); };
+  const set = (c: Chip[], p: Pri = pri) => { setSt({ chips: c, pri: p }); save(c, p, P); };
   const setPri = (k: PriKey, n: number) => set(chips, { ...pri, [k]: n });
 
-  // 범위(지역 칩·출퇴근 장소·내 직장)가 바뀌면 단지 값을 다시 만듦. 나머지 칩·우선순위는 아래 rank()로 바로 다시 계산
-  const scopeOf = (cs: Chip[]) => {
-    const lis = cs.flatMap((c) => (c.t === "region" ? c.li : []));
-    const cmc = cs.find((c) => c.t === "cm") as Extract<Chip, { t: "cm" }> | undefined;
-    const cmw = cmc?.n && cmc.lat != null ? { n: cmc.n, lat: cmc.lat, lng: cmc.lng! } : null;
-    return { lis, cmw, key: JSON.stringify([lis, cmw && [cmw.lat, cmw.lng], S?.work && [S.work.lat, S.work.lng], S?.size]) };
-  };
-  const { lis, cmw, key: scope } = scopeOf(chips);
+  // 범위(지역 칩·출퇴근 장소·내 직장)가 바뀌면 단지 값을 다시 만듦. 나머지 칩·우선순위는 아래 rankWith()로 바로 다시 계산
+  const { cmOn, key: scope } = scopeOf(chips, S);
   const rid = useRef(0);
   const run = () => {
     const id = ++rid.current; // 늦게 끝난 예전 찾기 결과는 버림
     setBusy(true);
-    Promise.resolve(call("rankRun", { lis, cmw }) as Promise<Res>).then((r) => { if (id !== rid.current) return; setRes(r); setBusy(false); setSeq((n) => n + 1); })
-      .catch(() => { if (id !== rid.current) return; setRes({ err: "자료를 불러오지 못했어요" }); setBusy(false); });
+    runScope(chips, S).then((r) => { if (id !== rid.current) return; setRes(r); setBusy(false); });
   };
   useEffect(() => { if (yn) run(); }, [scope, !!yn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ok = res && "rows" in res ? res : null;
-  const cmOn = !!cmw || !!S?.work;
-  const R = useMemo(() => (ok && S ? rank(ok.rows, { chips, pri, size: (S.size as Size) || "84", bm: S.bon ? (r, j) => budMax(r, j) : null, cmOn }) : null),
+  const R = useMemo(() => (ok && S ? rankWith(ok.rows, chips, pri, S) : null),
     [ok, chips, pri, S?.bon, S?.size, cmOn, S?.cash, S?.inc, S?.mpay]); // eslint-disable-line react-hooks/exhaustive-deps
   const ids = R ? R.hits.map((h) => h.r.i).join(",") : "";
   useEffect(() => { if (R) call("rankMark", R.hits.map((h) => h.r.i), false); }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // AI 요약: 말로 쓴 조건으로 찾은 뒤 한 번만. 숫자는 보낸 사실 안의 것만 허용(map/ai.ts checkSum), 아니면 정해진 요약
-  const F = R && R.hits.length ? facts(R, chips) : null;
-  useEffect(() => {
-    if (aiSum.want == null || seq < aiSum.want || !F || busy) return;
-    setAiSum({ want: null, t: null });
-    ai({ t: "ai", k: "sum", f: F }).then((r) => { const s = r.ok ? checkSum(r.out, F) : null; if (s) setAiSum({ want: null, t: s }); });
-  }, [aiSum.want, seq, ids, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ask = () => {
     const t = q.trim().slice(0, QMAX);
     if (!t || !P) return;
     setAiBusy(true); setAiNote(null);
+    try { localStorage.setItem(HINT, "1"); } catch { /* 없어도 동작 */ }
     ai({ t: "ai", k: "chips", q: t }).then((r) => {
       setAiBusy(false);
       if (!r.ok) { setAiNote({ k: "warn", t: r.why === "limit" ? "오늘 말로 쓰기 사용량이 다 찼어요. 아래에서 조건을 골라 주세요" : "지금은 말로 쓰기를 쓸 수 없어요. 아래에서 조건을 골라 주세요" }); return; }
@@ -140,9 +130,7 @@ export function RankSheet({ d }: { d: { from?: string } }) {
       set(nc, p.pri || pri);
       setEdit(null); setAdding(null);
       const miss = p.chips.filter((c) => c.t === "miss").length;
-      setAiNote({ k: "ok", t: `조건 ${p.chips.length - miss}개로 바꿨어요${miss ? ` · 못 찾은 말 ${miss}개` : ""}${p.dropped ? ` · 쓸 수 없는 값 ${p.dropped}개 뺌` : ""}. 확인하고 고쳐 쓰세요` });
-      // 범위(지역·출퇴근 장소)가 바뀌면 새로 찾은 결과로, 아니면 지금 결과로 요약
-      setAiSum({ want: scopeOf(nc).key !== scope || busy ? seq + 1 : seq, t: null });
+      setAiNote({ k: "ok", t: `조건 ${p.chips.length - miss}개로 바꿨어요${miss ? ` · 못 찾은 말 ${miss}개` : ""}${p.dropped ? ` · 쓸 수 없는 값 ${p.dropped}개 뺌` : ""}` });
     });
   };
 
@@ -165,24 +153,22 @@ export function RankSheet({ d }: { d: { from?: string } }) {
   }, [P]);
 
   const sizeTxt = R ? SIZE_OPT.find((x) => x[0] === R.size)?.[1] ?? "전체 면적" : "";
-  const sw = PRI_KEYS.reduce((s, k) => s + pri[k], 0);
   return (
     <>
-      <Head t="내 조건으로 찾기" m="참고용 · 앱 자료로 거르고 우선순위로 점수를 매겨요" extra={<button onClick={() => call("budSheet")} aria-label="내 예산">←</button>} />
-      <div className="sec rk" style={{ borderTop: 0 }}>
+      <Head t="내 조건으로 찾기" m="참고용" extra={<button onClick={() => call("budSheet")} aria-label="내 예산">←</button>} />
+      <div className="sec rk lean2" style={{ borderTop: 0 }}>
         <div className="aiq">
-          <input value={q} maxLength={QMAX} placeholder="말로 조건 쓰기 (예: 판교 출퇴근 40분, 5억 이하)" disabled={!FBON || aiBusy}
+          <input value={q} maxLength={QMAX} placeholder="말로 쓰기 (예: 판교 출퇴근 40분, 5억 이하)" disabled={!FBON || aiBusy}
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") ask(); }} aria-label="말로 조건 쓰기" />
-          <button className="btn g" disabled={!FBON || aiBusy || !q.trim()} onClick={ask}>{aiBusy ? "바꾸는 중" : "조건 만들기"}</button>
+          <button className="qb" disabled={!FBON || aiBusy || !q.trim()} onClick={ask}>{aiBusy ? "바꾸는 중" : "조건 만들기"}</button>
         </div>
-        {aiNote ? <div className={`ain ${aiNote.k}`}><Dot s={aiNote.k === "ok" ? "ok" : "warn"} t="" />{aiNote.t}</div>
-          : FBON && <div className="cap">AI가 조건 칩만 만들어요(참고용). 쓴 글은 저장하지 않아요</div>}
+        {aiNote ? <div className="cap">{aiNote.t}</div>
+          : FBON && hint && <div className="cap">AI가 조건만 만들어요. 쓴 글은 저장하지 않아요</div>}
 
-        <h5>조건</h5>
         <div className="rchips">
           {chips.map((c, k) => (
             <span key={k} className={`rch${c.t === "miss" ? " miss" : ""}${edit === k ? " ed" : ""}`}>
-              <button className="rcl" onClick={() => setEdit(edit === k || c.t === "miss" ? null : k)}>{c.t === "miss" ? `찾지 못한 조건: ${c.v}` : chipTxt(c)}</button>
+              <button className="rcl" onClick={() => setEdit(edit === k || c.t === "miss" ? null : k)}>{c.t === "miss" ? `찾지 못함: ${c.v}` : chipTxt(c)}</button>
               <button className="rcx" onClick={() => del(k)} aria-label={`${chipTxt(c)} 빼기`}>×</button>
             </span>
           ))}
@@ -206,7 +192,7 @@ export function RankSheet({ d }: { d: { from?: string } }) {
           <div className="red">
             <div className="aiq">
               <input value={plIn} maxLength={20} placeholder="역 이름 또는 큰 회사 이름" onChange={(e) => setPlIn(e.target.value)} aria-label="역·회사 이름" />
-              <button className="btn o" onClick={() => {
+              <button className="qb" onClick={() => {
                 const p = P && findPlace(plIn, P);
                 if (!p) { setPlErr("앱 목록에서 찾지 못했어요. 역 이름(예: 판교)이나 큰 회사 이름을 정확히 써 주세요"); return; }
                 set([...chips, { t: "place", v: 3, ...p }]); setEdit(chips.length); setAdding(null);
@@ -233,59 +219,48 @@ export function RankSheet({ d }: { d: { from?: string } }) {
           </div>
         )}
 
-        <h5>우선순위 <em>누르거나 끌어서 1~5</em>
-          <button className="rreset" onClick={() => set(chips, PRI0)}>기본값</button></h5>
-        {PRI_KEYS.map((k) => <PriBar key={k} k={k} v={pri[k]} on={(n) => setPri(k, n)} />)}
+        <More t={<>우선순위 <span className="pline">{priLine(pri)}</span></>}>
+          {PRI_KEYS.map((k) => <PriBar key={k} k={k} v={pri[k]} on={(n) => setPri(k, n)} />)}
+          <button className="rreset" onClick={() => set(chips, PRI0)}>기본값으로</button>
+        </More>
       </div>
 
-      <div className="sec rk">
-        <div className="fhead">
-          {busy ? <b>찾는 중…</b> : R && ok ? <b>{R.pass.toLocaleString()}곳 맞음 <small>/ {R.total.toLocaleString()}곳 · {ok.area} · {sizeTxt}</small></b>
-            : res && "err" in res ? <b className="ferr">{res.err}</b> : null}
-          {ok?.inView && <button className="btn o" disabled={busy} onClick={run}>이 화면에서 다시</button>}
+      <div className="sec rk lean2">
+        <div className="rhead">
+          {busy ? <span>찾는 중…</span> : R && ok ? <span>{R.pass.toLocaleString()}곳 · {ok.area} · {sizeTxt}</span>
+            : res && "err" in res ? <span className="ferr">{res.err}</span> : <span />}
+          {ok?.inView && <button className="qb" disabled={busy} onClick={run}>이 화면에서 다시</button>}
         </div>
         {R && R.hits.length > 0 && (
           <>
-            <div className="rsum"><span className="badge">{aiSum.t ? "AI 요약 · 참고용" : "요약"}</span>{aiSum.t || plainSum(R)}</div>
-            <div className="gleg rleg">{PRI_KEYS.filter((k) => pri[k] > 0).map((k) => <span key={k}><i className={PC[k]} />{PRI_NAME[k]}</span>)}</div>
             {R.hits.map((h) => {
               const n = S && S.bon ? need({ price: h.p, first: S.first, over85: R.size === "L", etc: S.etc }, lim(h.r.reg, h.r.jb), S.cash, S.rate, S.yrs) : null;
+              const ft = fitTxt(h.fit);
               return (
                 <div className="rkc" key={h.r.i}>
                   <div className="rkh"><b className="rkr">{h.rank}</b>
-                    <span className="rkt">{h.r.name}<small>{h.r.f} {h.r.umd}{h.r.ap ? " · 위치 근사" : ""}</small></span>
+                    <span className="rkt">{h.r.name}<small>{h.r.f.split(" ").pop()} {h.r.umd}{h.r.ap ? " · 위치 근사" : ""}</small></span>
                     <span className="rkp">{eokM(h.p)}</span></div>
-                  <div className="rkm">
-                    {h.fit === "in" ? <Dot s="ok" t="예산 안" /> : h.fit === "near" ? <Dot s="warn" t="예산 근접" /> : h.fit === "out" ? <Dot s="bad" t="예산 초과" /> : <Dot s="na" t="예산 끔" />}
-                    {n && <span>필요 현금 <b>{eok(Math.max(0, n.cash))}</b></span>}
-                    <span className="rks">점수 <b>{h.score}</b></span>
+                  <div className="rkf">
+                    <span>{keyFacts(h).join(" · ")}{ft && <em className={h.fit}>{ft}{n ? ` · 현금 ${eok(Math.max(0, n.cash))}` : ""}</em>}</span>
+                    <span className="rka">
+                      <button className="qb" onClick={() => goMap(h.r)}>지도</button>
+                      <a className="qb" href={`https://search.naver.com/search.naver?query=${h.r.q}`} target="_blank" rel="noopener">매물</a>
+                    </span>
                   </div>
-                  <div className="rkbar" role="img" aria-label={`점수 ${h.score}점`}>
-                    {sw > 0 && PRI_KEYS.filter((k) => pri[k] > 0).map((k) => <span key={k} className={PC[k]} style={{ width: `${(pri[k] * h.parts[k].s / sw) * 100}%` }} />)}
-                  </div>
-                  {(h.good.length > 0 || h.bad) && (
-                    <div className="rkn2">
-                      {h.good.map((g) => <span key={g} className="g">{g}</span>)}
-                      {h.bad && <span className="b">{h.bad}</span>}
-                    </div>
-                  )}
                   <More>
                     {PRI_KEYS.map((k) => (
                       <div className="rpart" key={k}><span>{PRI_NAME[k]}{pri[k] ? ` ×${pri[k]}` : " (안 봄)"}</span><small>{h.parts[k].why}</small>
-                        <span className="rpt"><span className={PC[k]} style={{ width: `${h.parts[k].s * 100}%` }} /></span><b>{Math.round(h.parts[k].s * 100)}</b></div>
+                        <span className="rpt"><span style={{ width: `${h.parts[k].s * 100}%` }} /></span><b>{Math.round(h.parts[k].s * 100)}</b></div>
                     ))}
-                    {h.jr != null && <div className="cap">전세가율(최근 1년) {h.jr}% · 세대수 {h.r.hh ? h.r.hh.toLocaleString() : "-"} · {h.r.age ? `${h.r.age}년차` : "연식 -"}</div>}
+                    <div className="cap">점수 {h.score}점{h.jr != null ? ` · 전세가율(최근 1년) ${h.jr}%` : ""} · 세대수 {h.r.hh ? h.r.hh.toLocaleString() : "-"} · {h.r.age ? `${h.r.age}년차` : "연식 -"}{h.bad ? ` · 아쉬운 점 ${h.bad}` : ""}</div>
                   </More>
-                  <div className="mact">
-                    <button className="btn o" onClick={() => call("goApt", h.r.i, h.r.li)}>지도에서 보기</button>
-                    <a className="btn g" href={`https://search.naver.com/search.naver?query=${h.r.q}`} target="_blank" rel="noopener">매물 보기</a>
-                  </div>
                 </div>
               );
             })}
-            <div className="mact">
-              <button className="btn g" onClick={() => call("rankMark", R.hits.map((h) => h.r.i), true)}>지도에서 {R.hits.length}곳 보기</button>
-              <button className="btn o" onClick={() => call("findClear")}>표시 지우기</button>
+            <div className="rfoot">
+              <button className="qb" onClick={() => call("rankMark", R.hits.map((h) => h.r.i), true)}>지도에서 {R.hits.length}곳 보기</button>
+              <button className="qb" onClick={() => call("findClear")}>표시 지우기</button>
             </div>
           </>
         )}
@@ -295,7 +270,7 @@ export function RankSheet({ d }: { d: { from?: string } }) {
             {R.relax ? (
               <>
                 <div className="cap">'{chipTxt(R.relax.c)}' 조건을 빼면 {R.relax.n.toLocaleString()}곳이 맞아요</div>
-                <button className="btn o" onClick={() => set(chips.filter((c) => c !== R.relax!.c))}>이 조건 빼기</button>
+                <button className="qb" onClick={() => set(chips.filter((c) => c !== R.relax!.c))}>이 조건 빼기</button>
               </>
             ) : R.total ? <div className="cap">조건을 하나씩 빼 보거나 지도를 옮겨 다시 찾아 주세요</div> : <div className="cap">지역 조건을 바꾸거나 지도를 옮겨 주세요</div>}
           </div>
@@ -316,11 +291,4 @@ export function RankSheet({ d }: { d: { from?: string } }) {
       </div>
     </>
   );
-}
-
-/** 앱스 스크립트 AI 길(20초 넘으면 실패로) */
-function ai(body: Record<string, unknown>): Promise<{ ok: boolean; out?: unknown; why?: string }> {
-  if (!FBON) return Promise.resolve({ ok: false, why: "off" });
-  const t = new Promise<{ ok: boolean; why: string }>((r) => setTimeout(() => r({ ok: false, why: "err" }), 20000));
-  return Promise.race([fbPost(body).then((r) => (r && r.ok ? { ok: true, out: r.out } : { ok: false, why: (r && r.why) || "err" })).catch(() => ({ ok: false, why: "err" })), t]);
 }

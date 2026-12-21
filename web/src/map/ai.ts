@@ -136,3 +136,13 @@ export function checkSum(raw: unknown, facts: string[]): string | null {
   if (nums(out).some((n) => !ok.has(n))) return null;
   return out;
 }
+
+/** AI 답에서 우선순위로 '말한' 항목만(채팅에서 이 항목만 바꿈). parseChips가 우선순위를 받은 경우에만 쓴다 */
+export function priGiven(raw: unknown): (typeof PRI_KEYS)[number][] {
+  let o: any = raw;
+  if (typeof raw === "string") { try { o = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); } catch { return []; } }
+  const w = o && typeof o === "object" ? o.priority : null;
+  return w && typeof w === "object" && !Array.isArray(w) ? PRI_KEYS.filter((k) => w[k] != null) : [];
+}
+/** 채팅 글 중 집값 예측·매수 추천을 묻는 말(AI를 부르지 않고 앱이 하지 않는 일이라고 답함) */
+export const ASKBAN = /오를|오르는|오른다|상승|떡상|하락|떨어질|투자|추천해|추천 해|추천좀|추천 좀|추천해줘|유망|전망|사야|살까|매수|매도|팔까/;
