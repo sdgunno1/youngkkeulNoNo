@@ -58,7 +58,8 @@ const aptP=a=>{const t=a.last[sk()];return t?t.p:null;};
 // ── 지도 ──
 const map=L.map("map",{zoomControl:false,minZoom:7,maxZoom:19,attributionControl:true,preferCanvas:true,renderer:new DotCanvas({padding:.3,tolerance:4}),zoomSnap:1,wheelPxPerZoomLevel:90,markerZoomAnimation:false}).setView([37.50,126.98],10);
 // 확대·축소하는 동안 HTML 표식(가격표·이름표·말풍선)은 숨기고, 새 위치로 다시 그린 뒤(redraw) 보여 줌. 표식마다 따라 움직이는 계산·그리기를 아낌
-const MC=map.getContainer();map.on("zoomstart",()=>MC.classList.add("yn-zm"));
+// (칸 자체의 투명도만 바꿔서 표식 하나하나의 모양 계산은 다시 하지 않음)
+const ZH=[map.getPane("markerPane"),map.getPane("tooltipPane")],zHide=on=>ZH.forEach(p=>{p.style.opacity=on?"0":"";});map.on("zoomstart",()=>zHide(true));
 // 다시 그리기 나눠 하기: 지도가 멈추면 단지(drawA)·구(drawD)를 먼저 그리고, 나머지 층은 브라우저가 한가할 때 조금씩 그린다.
 // 층마다 '무엇을 보고 그렸나(서명)'를 기억해 두고, 나눠 그리기 차례에서 서명이 같으면 건너뜀(직접 부를 때는 늘 그림)
 const LS={};let _sch=false,_q=[],_qh=0;
@@ -279,7 +280,7 @@ function openApl(i){const r=APL.rows[i],[k,t]=aplSt(r),d=s=>s?s.replace(/-/g,"."
   showR("apl",{name:r[1],k,t,kind:r[6],kind2:r[7]||"",hh:r[8],cap:!!r[15],addr:r[2],ann:d(r[9]),rcpt:`${d(r[10])} ~ ${d(r[11])}`,win:d(r[12]),
     move:r[13]?r[13].slice(0,4)+"."+r[13].slice(4):"-",sp:spBox(r),approx:r[5]>1,url:r[14],asOf:APL.asOf,pub:r[7]==="국민",spRaw:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[]},"peek");}
 function redraw(){
-  const z=map.getZoom();MC.classList.remove("yn-zm");  // 같은 작업 안에서 다시 그리므로 옛 위치 표식이 보이는 일은 없음
+  const z=map.getZoom();zHide(false);  // 같은 작업 안에서 다시 그리므로 옛 위치 표식이 보이는 일은 없음
   if(z<AZ){map.addLayer(gD);drawD();syncM(gA,CA,[]);syncDots([]);$("#hint").textContent=`${LAYERS[S.layer][1]} · 확대하면 단지별 시세`;}
   else{map.removeLayer(gD);drawA();$("#hint").textContent="단지별 최근 실거래가 · 점선 = 위치 근사";}
   window.__perfA=performance.now();
