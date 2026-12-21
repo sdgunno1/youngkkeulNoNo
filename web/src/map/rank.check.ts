@@ -1,0 +1,119 @@
+// rank.ts·ai.ts 자가 점검(정해진 입력 → 정해진 결과). 실행: (web/) npx esbuild src/map/rank.check.ts --bundle --platform=node --log-level=warning | node
+import { rank, filter, parts, score, lin, notes, plainSum, facts, PRI0, REGION_NA, type RRow, type Opt, type Pri } from "./rank";
+import { parseChips, checkSum, findRegion, findPlace, nums, type Places } from "./ai";
+let bad = 0;
+const eq = (name: string, got: unknown, want: unknown, tol = 1e-9) => {
+  const ok = typeof want === "number" && typeof got === "number" ? Math.abs(got - want) <= tol : JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) bad++;
+  console.log(`${ok ? "OK  " : "FAIL"} ${name}: ${JSON.stringify(got)} (기대 ${JSON.stringify(want)})`);
+};
+const row = (i: number, o: Partial<RRow> = {}): RRow => ({
+  i, li: 0, name: `단지${i}`, f: "가구", umd: "가동", hh: 500, age: 10, stn: { n: "가", d: 0.3 }, sch: { n: "가초", d: 0.2 }, cm: null, ap: false, cnt: 5,
+  lat: 37.5, lng: 127, reg: false, jb: false, b: { "84": { p: 50000, jr: 60 }, "59": { p: 40000, jr: 65 }, L: { p: null, jr: null }, all: { p: 50000, jr: 60 } },
+  job: { n: "회사", d: 1 }, aca: { n: "가동", d: 0.5 }, rg: 80, rl: 20, q: "x", ...o,
+});
+const O = (o: Partial<Opt> = {}): Opt => ({ chips: [], pri: PRI0, size: "84", bm: null, cmOn: false, ...o });
+
+// 직선 점수
+eq("lin 좋음 이하 = 1", lin(0.1, 0.3, 2), 1); eq("lin 나쁨 이상 = 0", lin(3, 0.3, 2), 0); eq("lin 가운데", lin(1.15, 0.3, 2), 0.5);
+eq("lin 큰 값이 좋음(녹지)", lin(45, 80, 10), 0.5);
+// 모든 항목 만점 → 100점
+const full = row(1);
+eq("만점 단지 100점", score(parts(full, false), PRI0), 100);
+// 자료 없음: 역·학교·학원가·사업장 없음 → 0, 구 통계 없음 → 0.5
+const none = row(2, { stn: null, sch: null, aca: null, job: null, rg: null, rl: null });
+const pn = parts(none, false);
+eq("역 없음 0", pn.tr.s, 0); eq("학군 없음 0", pn.edu.s, 0); eq("일자리 없음 0", pn.job.s, 0); eq("녹지 통계 없음 0.5", pn.green.s, REGION_NA);
+eq("자료 없음 점수 = (2×0.5+1×0.5)/15×100", score(pn, PRI0), 10);
+// 출퇴근 모드: 직장 정했으면 cm으로 일자리 점수
+eq("출퇴근 20분 → 1", parts(row(3, { cm: 20 }), true).job.s, 1);
+eq("출퇴근 55분 → 0.5", parts(row(3, { cm: 55 }), true).job.s, 0.5);
+eq("출퇴근 추정 없음 → 0", parts(row(3, { cm: null }), true).job.s, 0);
+// 가중치 0 전부 → 점수 0, 가격 낮은 순
+const W0: Pri = { job: 0, tr: 0, edu: 0, green: 0, life: 0 };
+const cheap = row(4, { b: { "84": { p: 30000, jr: 50 } } }), pricey = row(5, { b: { "84": { p: 90000, jr: 50 } } });
+let R = rank([pricey, cheap], O({ pri: W0 }));
+eq("가중치 0 → 점수 0", R.hits.map((h) => h.score), [0, 0]); eq("가중치 0 → 가격 순", R.hits.map((h) => h.r.i), [4, 5]);
+// 같은 점수 → 가격 → 이름 → 번호
+const t1 = row(10, { name: "나단지" }), t2 = row(11, { name: "가단지" }), t3 = row(12, { name: "가단지" });
+R = rank([t1, t3, t2], O());
+eq("동점 → 이름 → 번호", R.hits.map((h) => h.r.i), [11, 12, 10]); eq("순위 번호", R.hits.map((h) => h.rank), [1, 2, 3]);
+// 우선순위가 바뀌면 순위도 바뀜: A는 역 가깝고 녹지 적음, B는 역 멀고 녹지 많음
+const A = row(20, { name: "A", stn: { n: "a", d: 0.3 }, rg: 10 }), B = row(21, { name: "B", stn: { n: "b", d: 2 }, rg: 80 });
+eq("교통 우선 → A 먼저", rank([A, B], O({ pri: { job: 0, tr: 5, edu: 0, green: 1, life: 0 } })).hits[0].r.name, "A");
+eq("녹지 우선 → B 먼저", rank([A, B], O({ pri: { job: 0, tr: 1, edu: 0, green: 5, life: 0 } })).hits[0].r.name, "B");
+// 거르기: 가격 없는 단지는 빠짐, 최대 가격, 지역, 학원가, 전세가율, 장소 거리, find.ts 조건(역·세대수·연차)
+const rows = [row(30), row(31, { b: { "84": { p: null, jr: null } } }), row(32, { b: { "84": { p: 80000, jr: 85 } }, li: 1 }), row(33, { aca: null, hh: 200, age: 30, stn: { n: "x", d: 1.2 } })];
+eq("가격 없는 단지 빠짐", filter(rows, O()).map((x) => x.r.i), [30, 33, 32]);
+eq("최대 7억", filter(rows, O({ chips: [{ t: "pmax", v: 7 }] })).map((x) => x.r.i), [30, 33]);
+eq("지역 li=1", filter(rows, O({ chips: [{ t: "region", v: "나구", li: [1] }] })).map((x) => x.r.i), [32]);
+eq("학원가 1km(없으면 빠짐)", filter(rows, O({ chips: [{ t: "aca", v: 1 }] })).map((x) => x.r.i), [30, 32]);
+eq("전세가율 70% 이하", filter(rows, O({ chips: [{ t: "jr", v: 70 }] })).map((x) => x.r.i), [30, 33]);
+eq("역 500m", filter(rows, O({ chips: [{ t: "stn", v: 0.5 }] })).map((x) => x.r.i), [30, 32]);
+eq("세대수 300+", filter(rows, O({ chips: [{ t: "hh", v: 300 }] })).map((x) => x.r.i), [30, 32]);
+eq("연식 20년", filter(rows, O({ chips: [{ t: "age", v: 20 }] })).map((x) => x.r.i), [30, 32]);
+eq("장소 1km 안(0.009도 ≈ 1km)", filter([row(40), row(41, { lat: 37.52 })], O({ chips: [{ t: "place", v: 1, n: "p", lat: 37.505, lng: 127 }] })).map((x) => x.r.i), [40]);
+eq("면적 칩 59 → 59 가격", rank([row(42)], O({ chips: [{ t: "size", v: "59" }] })).hits[0].p, 40000);
+// 예산: bm(최대 집값 억) 5 → 5억 안, 5.4억 근접, 6억 초과. 예산 칩은 '안'만 남김
+const bm = () => 5;
+const br = [row(50, { b: { "84": { p: 50000, jr: 1 } } }), row(51, { b: { "84": { p: 54000, jr: 1 } } }), row(52, { b: { "84": { p: 60000, jr: 1 } } })];
+eq("예산 판정", rank(br, O({ bm })).hits.map((h) => h.fit), ["in", "near", "out"]);
+eq("예산 칩 → 안만", filter(br, O({ bm, chips: [{ t: "bud" }] })).map((x) => x.r.i), [50]);
+eq("예산 꺼짐이면 예산 칩 무시", filter(br, O({ chips: [{ t: "bud" }] })).length, 3);
+eq("출퇴근 칩은 출퇴근 값이 있을 때만", filter([row(53, { cm: 70 })], O({ chips: [{ t: "cm", v: 60 }] })).length, 1);
+eq("출퇴근 60분 → 70분 빠짐", filter([row(53, { cm: 70 })], O({ cmOn: true, chips: [{ t: "cm", v: 60 }] })).length, 0);
+// 모두 걸러짐 → 하나 빼면 가장 많이 나오는 칩
+R = rank(rows, O({ chips: [{ t: "pmax", v: 1 }, { t: "stn", v: 0.5 }] }));
+eq("모두 걸러짐 0곳", R.hits.length, 0); eq("풀 조건 = 최대 가격", R.relax && R.relax.c.t, "pmax"); eq("풀면 2곳", R.relax && R.relax.n, 2);
+eq("자료 없음(빈 목록)", rank([], O()).hits.length, 0); eq("빈 목록 relax 없음", rank([], O({ chips: [{ t: "pmax", v: 1 }] })).relax, null);
+eq("10곳까지", rank(Array.from({ length: 15 }, (_, k) => row(100 + k)), O()).hits.length, 10);
+// 맞는 점·아쉬운 점
+const nt = notes(parts(row(60, { stn: { n: "a", d: 1.9 }, rg: 80 }), false), PRI0);
+eq("맞는 점 2개(일자리·학군)", nt.good, ["회사 1.0km", "초등 200m · 학원가 500m"]); eq("아쉬운 점 = 역", nt.bad, "역 1.9km");
+// 요약·사실
+R = rank([full], O());
+eq("정해진 요약", plainSum(R), "조건에 맞는 1곳 중 우선순위 점수가 높은 1곳이에요. 1위 단지1: 회사 1.0km, 역 300m.");
+const F = facts(R, [{ t: "pmax", v: 5 }]);
+eq("사실 첫 줄", F[0], "조건: 5억 이하");
+
+// ── ai.ts ──
+const P: Places = {
+  lv: [[0, "서울", "강서구", "강서구"], [1, "부산", "강서구", "강서구"], [2, "경기", "장안구", "수원시 장안구"], [3, "경기", "영통구", "수원시 영통구"], [4, "서울", "강남구", "강남구"]],
+  st: [["판교", 37.39, 127.11], ["강남", 37.49, 127.02]],
+  jb: [["삼성전자(주)", 37.25, 127.05], ["삼성전자(주)", 37.21, 127.07], ["네이버(주)", 37.35, 127.1]],
+};
+eq("구 이름 하나", findRegion("강남구", P), { v: "강남구", li: [4] });
+eq("끝말 없이", findRegion("강남", P), { v: "강남구", li: [4] });
+eq("시·도 다른 같은 이름 → 못 찾음", findRegion("강서구", P), null);
+eq("시·도를 붙이면 찾음", findRegion("부산 강서구", P), { v: "강서구", li: [1] });
+eq("시 → 구 여러 곳", findRegion("수원시", P), { v: "수원시", li: [2, 3] });
+eq("없는 곳", findRegion("판타지구", P), null);
+eq("역 이름", findPlace("판교역", P), { n: "판교역", lat: 37.39, lng: 127.11 });
+eq("사업장 한 곳", findPlace("네이버", P), { n: "네이버", lat: 37.35, lng: 127.1 });
+eq("사업장 여러 곳 → 못 찾음", findPlace("삼성전자", P), null);
+eq("비슷한 이름은 안 받음", findPlace("판교테크노밸리", P), null);
+let pc = parseChips('{"chips":[{"type":"cm","value":40,"place":"판교"},{"type":"sch","value":0.3},{"type":"pmax","value":5}],"priority":{"job":5,"tr":3,"edu":4,"green":1,"life":1},"unknown":[]}', P);
+eq("판교 출퇴근 40분 칩", pc && pc.chips, [{ t: "cm", v: 40, n: "판교역", lat: 37.39, lng: 127.11 }, { t: "sch", v: 0.3 }, { t: "pmax", v: 5 }]);
+eq("우선순위", pc && pc.pri, { job: 5, tr: 3, edu: 4, green: 1, life: 1 });
+pc = parseChips('```json\n{"chips":[{"type":"region","value":"강서구"},{"type":"stn","value":0.5},{"type":"age","value":5},{"type":"jr","value":60}]}\n```', P);
+eq("여러 시·도 지역은 고르라고", pc && pc.chips, [{ t: "miss", v: "강서구(서울·부산 중 고르기)" }, { t: "stn", v: 0.5 }, { t: "age", v: 5 }, { t: "jr", v: 60 }]);
+pc = parseChips('{"chips":[{"type":"pmax","value":500},{"type":"stn","value":"0.5"},{"type":"hack","value":1},{"type":"pmax","value":4},{"type":"pmax","value":6},{"type":"size","value":"84"}],"priority":{"job":9}}', P);
+eq("범위 밖·글자 숫자·없는 종류·중복은 버림", pc && pc.chips, [{ t: "pmax", v: 4 }, { t: "size", v: "84" }]); eq("버린 개수", pc && pc.dropped, 4); eq("틀린 우선순위 무시", pc && pc.pri, null);
+eq("우선순위 일부만 → 나머지 1", parseChips('{"chips":[],"priority":{"green":5}}', P)!.pri, { job: 1, tr: 1, edu: 1, green: 5, life: 1 });
+eq("우선순위 글자 값 → 무시", parseChips('{"chips":[],"priority":{"green":"5"}}', P)!.pri, null);
+eq("JSON 아님 → null", parseChips("시를 써 드릴게요", P), null);
+eq("chips 없음 → null", parseChips('{"poem":"..."}', P), null);
+eq("빈 칩", parseChips('{"chips":[]}', P), { chips: [], pri: null, dropped: 0 });
+eq("unknown 금지어는 버림", parseChips('{"chips":[],"unknown":["오를 곳","한강뷰"]}', P)!.chips, [{ t: "miss", v: "한강뷰" }]);
+// 요약 검사
+const FF = ["조건에 맞는 단지 12곳 중 상위 10곳", "1위 가단지: 점수 87.5점, 역 600m"];
+eq("숫자 추출", nums("1,234곳과 0.5km"), ["1234", "0.5"]);
+eq("사실 숫자만 → 통과", checkSum('{"summary":"조건에 맞는 12곳 중 1위는 가단지로 역 600m예요."}', FF), "조건에 맞는 12곳 중 1위는 가단지로 역 600m예요.");
+eq("없는 숫자 → 버림", checkSum('{"summary":"가단지는 역 500m로 가까워요."}', FF), null);
+eq("금지어 → 버림", checkSum('{"summary":"가단지는 앞으로 오를 가능성이 있어요."}', FF), null);
+eq("추천 → 버림", checkSum('{"summary":"가단지를 추천합니다."}', FF), null);
+eq("JSON 깨짐 → 버림", checkSum('{"summary":"가단지', FF), null);
+eq("링크 → 버림", checkSum('{"summary":"자세한 건 https://x.y 에서 보세요"}', FF), null);
+
+console.log(bad ? `실패 ${bad}건` : "모두 통과");
+if (bad) throw new Error(`rank 점검 실패 ${bad}건`);

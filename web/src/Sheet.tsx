@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { AptSheet, type Apt } from "./AptSheet";
 import { BudgetSheet } from "./BudgetSheet";
 import { FindSheet, type FindRes } from "./FindSheet";
+import { RankSheet } from "./RankSheet";
 import { FavSheet, CmpSheet, type FavItem, type Cmp } from "./FavSheet";
 import { AdminSheet, BlogSheet, IdeaSheet, InfoSheet } from "./InfoSheets";
 import { JobSheet, LayerSheet, LeafSheet, type Job, type Lay, type Leaf } from "./LeafSheets";
@@ -12,7 +13,7 @@ import { AplListSheet, AplSheet, RailSheet, TownSheet, type Apl, type AplList, t
 
 type Content = {
   html?: string; apt?: Apt; bud?: true; fav?: FavItem[]; cmp?: Cmp; blog?: true; info?: true; idea?: true; adm?: true;
-  find?: { last: FindRes | null }; town?: Town; leaf?: Leaf; job?: Job; lay?: Lay; rail?: Rail; aplList?: AplList; apl?: Apl;
+  find?: { last: FindRes | null }; rank?: { from?: string }; town?: Town; leaf?: Leaf; job?: Job; lay?: Lay; rail?: Rail; aplList?: AplList; apl?: Apl;
 };
 
 export function Sheet() {
@@ -32,6 +33,7 @@ export function Sheet() {
   const body = d.apt ? <AptSheet a={d.apt} />
     : d.bud ? <BudgetSheet key={c.n} />
     : d.find ? <FindSheet key={c.n} d={d.find} />
+    : d.rank ? <RankSheet key={c.n} d={d.rank} />
     : d.fav ? <FavSheet key={c.n} list={d.fav} />
     : d.cmp ? <CmpSheet key={c.n} d={d.cmp} />
     : d.blog ? <BlogSheet key={c.n} />
