@@ -468,7 +468,9 @@ if tp.exists():
         for tk in toks:
             base = dbase(tk)
             for (li, bs), gs in DONG.items():
-                if bs == base and LEAF[li]["c"][:2] == code[:2] and (LEAF[li]["c"][:4] == code[:4] or not cs):
+                # 같은 시·군(앞 4자리) 동만. 광역시(구 개편으로 코드가 바뀐 곳)만 같은 시·도 안 다른 구도 허용
+                # (예전엔 도 안 아무 시의 같은 이름 동도 받아 '이천 갈산지구'가 안양 갈산동에 찍혔음)
+                if bs == base and LEAF[li]["c"][:2] == code[:2] and (LEAF[li]["c"][:4] == code[:4] or (not cs and code[:2] in ("11", "26", "27", "28", "29", "30", "31", "36"))):
                     cs += [centroid(g) for g in gs]
         if not cs:
             lf = [l for l in LEAF if l["c"] == code[:5]] or [l for l in LEAF if l["c"][:4] == code[:4]]
