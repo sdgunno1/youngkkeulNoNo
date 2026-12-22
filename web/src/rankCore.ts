@@ -23,12 +23,13 @@ export function scopeOf(cs: Chip[], S: State | undefined) {
   const lis = cs.flatMap((c) => (c.t === "region" ? c.li : []));
   const cmc = cs.find((c) => c.t === "cm") as Extract<Chip, { t: "cm" }> | undefined;
   const cmw = cmc?.n && cmc.lat != null ? { n: cmc.n, lat: cmc.lat, lng: cmc.lng! } : null;
-  return { lis, cmw, cmOn: !!cmw || !!S?.work, key: JSON.stringify([lis, cmw && [cmw.lat, cmw.lng], S?.work && [S.work.lat, S.work.lng], S?.size]) };
+  const cmMin = cmc?.v ?? 0, bud = cs.some((c) => c.t === "bud");
+  return { lis, cmw, cmMin, bud, cmOn: !!cmw || !!S?.work, key: JSON.stringify([lis, cmw && [cmw.lat, cmw.lng], cmMin, bud, S?.work && [S.work.lat, S.work.lng], S?.size]) };
 }
 /** 단지 값 만들기(지도 코드) */
 export const runScope = (cs: Chip[], S: State | undefined) => {
-  const { lis, cmw } = scopeOf(cs, S);
-  return Promise.resolve(call("rankRun", { lis, cmw }) as Promise<Res>).catch(() => ({ err: "자료를 불러오지 못했어요" }));
+  const { lis, cmw, cmMin, bud } = scopeOf(cs, S);
+  return Promise.resolve(call("rankRun", { lis, cmw, cmMin, bud }) as Promise<Res>).catch(() => ({ err: "자료를 불러오지 못했어요" }));
 };
 /** 거르기·점수(rank.ts) — 내 예산·면적은 지금 앱 설정 */
 export const rankWith = (rows: RRow[], cs: Chip[], pri: Pri, S: State, top?: number): Ranked =>

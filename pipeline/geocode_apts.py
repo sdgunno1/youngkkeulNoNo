@@ -5,7 +5,9 @@
 - 그래서 이름으로 정확히 못 맞춘 단지만 '시도 시군구 읍면동 지번'으로 좌표를 찾는다.
 - 결과가 그 구·시 범위(bbox) 밖이면 버린다. 지번이 '지구BL'처럼 숫자가 아니면 부르지 않는다.
 - 이미 찾은(또는 못 찾은) 지번은 다시 부르지 않는다. 1초에 1번, 오류·한도면 멈춤(키는 출력하지 않음).
-- 사용: python pipeline/geocode_apts.py [최대 호출 수]
+- 사용: python pipeline/geocode_apts.py [최대 호출 수] [--retry]
+  --retry: 전에 못 찾은(0) 지번만 다시 찾는다. 시 아래 구를 뺀 주소(예: 화성시 효행구 → 화성시, 구 개편 전 주소),
+  본번만(281-2 → 281) 순서로 한 번씩 더 불러 본다. 본번만으로 찾은 점은 같은 필지 묶음의 대표점이라 '근사(2)'로 둔다.
 """
 import csv, json, os, re, sys, time, urllib.parse, urllib.request
 from collections import Counter, defaultdict
@@ -14,7 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 IN = ROOT / "input"
 KEY = os.environ.get("VWORLD_KEY") or sys.exit("VWORLD_KEY 환경변수 없음")
-MAX = int(sys.argv[1]) if len(sys.argv) > 1 else 10 ** 9
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+RETRY = "--retry" in sys.argv
+MAX = int(ARGS[0]) if ARGS else 10 ** 9
 geo_f = IN / "geo" / "apt_jibun.json"
 geo_f.parent.mkdir(exist_ok=True)
 GEO = json.loads(geo_f.read_text("utf-8")) if geo_f.exists() else {}
@@ -30,7 +34,7 @@ for p in (ROOT / "docs" / "data" / "apt").glob("*.json"):
         if row[5] and row[5][2] == 1:
             EXACT.add((p.stem, row[2], row[1]))
 
-# 단지별 지번(많이 나온 순)
+# 단지별 지번(많이 나온 순). 같은 동에 같은 이름 단지가 여럿(예: 화성 양노리 스타캐슬 2곳)일 수 있어 단지 번호(aptSeq)로 나눔
 JB = defaultdict(Counter)
 _yms = sorted({p.stem.split("_")[1] for p in (IN / "molit").glob("*_*.csv")})
 for p in sorted((IN / "molit").glob("*.csv")):
@@ -42,7 +46,7 @@ for p in sorted((IN / "molit").glob("*.csv")):
             k = (code, r["umdNm"].strip(), r["aptNm"].strip())
             jb = (r.get("jibun") or "").strip()
             if k not in EXACT and re.fullmatch(r"(산)?\d+(-\d+)?", jb):
-                JB[k][jb] += 1
+                JB[k + ((r.get("aptSeq") or "").strip(),)][jb] += 1
 
 
 def getcoord(adr):
@@ -78,8 +82,33 @@ def inside(code, la, lo):
     return not bb or (bb[0] - 0.02 <= la <= bb[2] + 0.02 and bb[1] - 0.02 <= lo <= bb[3] + 0.02)
 
 
+if RETRY:
+    # 못 찾은 지번 다시: 구 뺀 주소 → 본번만. 결과는 [위도, 경도] 또는 [위도, 경도, 2](본번 대표점 = 근사)
+    bad = [k for k, v in GEO.items() if not v]
+    print(f"다시 찾을 지번 {len(bad)}개", flush=True)
+    n = ok = 0
+    for k in bad:
+        if n >= MAX:
+            break
+        code, umd, jb = k.split("|")
+        nm = NAME[code]; t = nm.split()
+        cands = []
+        if len(t) >= 3 and t[-1].endswith("구") and t[-2].endswith("시"):
+            cands.append((f"{' '.join(t[:-1])} {umd} {jb}", 1))
+        if "-" in jb:
+            cands.append((f"{nm} {umd} {jb.split('-')[0]}", 2))
+            if len(cands) == 2:
+                cands.append((f"{' '.join(t[:-1])} {umd} {jb.split('-')[0]}", 2))
+        for adr, q in cands:
+            r = getcoord(adr); n += 1
+            if r and inside(code, *r):
+                GEO[k] = [r[0], r[1]] if q == 1 else [r[0], r[1], 2]; ok += 1
+                break
+    save()
+    raise SystemExit(f"다시 찾기 끝: 호출 {n} · 찾음 {ok}")
+
 todo = []
-for (code, umd, name), c in JB.items():
+for (code, umd, name, _seq), c in JB.items():
     for jb, _ in c.most_common(2):
         k = f"{code}|{umd}|{jb}"
         if k in GEO:

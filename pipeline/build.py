@@ -254,6 +254,9 @@ def locate(name, li, umd):
     if not cands and len(n) >= 4:
         cands = [p for k in OSM_KEYS if k.startswith(n) or n.startswith(k) for p in OSM[k]]
     own = [p for p in cands if leaf_of(p[0], p[1], li) == li]
+    if not own and len(n) >= 7:
+        # OSM 이름 앞에 동네 이름이 붙은 경우(예: '봉담중흥S-클래스센트럴에듀아파트' ↔ 실거래 '중흥S-클래스센트럴에듀')
+        own = [p for k in OSM_KEYS if k.endswith(n) and 1 <= len(k) - len(n) <= 4 for p in OSM[k] if leaf_of(p[0], p[1], li) == li]
     if not own:
         return None
     dongs = DONG.get((li, dbase(umd)), [])
@@ -294,7 +297,8 @@ for k, a in apts.items():
     if r:
         a.append([r[0], r[1], 1]); stat["단지"] += 1
     elif g:
-        a.append([g[0], g[1], 1]); stat["지번"] += 1
+        q = g[2] if len(g) > 2 else 1  # 2 = 본번만으로 찾은 대표점(근사)
+        a.append([g[0], g[1], q]); stat["지번" if q == 1 else "지번 본번(근사)"] += 1
     else:
         d = dong_pos(a[1], a[2])
         a.append([d[0], d[1], 2] if d else None); stat["동" if d else "없음"] += 1

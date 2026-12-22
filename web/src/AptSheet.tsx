@@ -41,7 +41,7 @@ export function NewsBox({ v }: { v: NewsV }) {
 
 export interface Chip { ic: string; t: string; tip: string; go: { school?: string; la?: number; lo?: number; n?: string } }
 export interface Apt {
-  i: number; key: string; news: NewsV | null; name: string; grade: string; f: string; umd: string; age: number | null; reg: boolean; approx: boolean; fav: boolean;
+  i: number; key: string; news: NewsV | null; name: string; grade: string; f: string; umd: string; age: number | null; reg: boolean; approx: boolean; nopos?: boolean; lead?: string | null; fav: boolean;
   sizes: string[]; fa: string; big: string; lastSub: string; med: string; cnt: number; chart: string;
   peak: { v: string; s: string } | null; jr: string; jSub: string;
   K: { hh: number; dong: number; ym: string; fl: number; park: number; kind: string } | null;
@@ -66,8 +66,10 @@ export function AptSheet({ a }: { a: Apt }) {
         <div className="meta">
           <span dangerouslySetInnerHTML={{ __html: a.grade }} /> {a.f} {a.umd} · {a.age ? `${a.age}년차` : ""}
           {a.reg && <> <span className="tag" title="투기과열지구·조정대상지역 (__REGASOF__ 국토부 발표 기준)">규제</span></>}
-          {a.approx && <> <span className="tag" title="지도 위치는 동·구 중심 근사">위치 근사</span></>}
+          {a.nopos ? <> <span className="tag" title="실거래 지번이 아직 없어(신축 등) 지도에 표시하지 않아요">지도 위치 없음</span></>
+            : a.approx && <> <span className="tag" title="지도 위치는 동·지번 대표점 근사">위치 근사</span></>}
         </div>
+        {a.lead && <div className="leadl">👑 {a.lead}</div>}
         <div className="act">
           <button onClick={() => call("toggleFav", a.i)} aria-label={a.fav ? "관심단지에서 빼기" : "관심단지에 넣기"} aria-pressed={a.fav} className={a.fav ? "favon" : ""}><Icon n="star" s={17} fill={a.fav} /></button>
           <button onClick={() => call("hideSheet")} aria-label="닫기">✕</button>

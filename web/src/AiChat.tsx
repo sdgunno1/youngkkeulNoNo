@@ -8,8 +8,9 @@ import { call, useYN } from "./bridge";
 import { Icon } from "./viz";
 import { FBON } from "./feedback";
 import { eokM } from "./map/util";
+import { budView } from "./map/budget";
 import { PRI0, chipTxt, keyFacts, mergeChips, mergePri, type Chip, type Pri, type Ranked, type RRow } from "./map/rank";
-import { ASKBAN, QMAX, parseChips, priGiven, type Places } from "./map/ai";
+import { ASKBAN, QMAX, REC, STN_ASK, findPlace, localChips, parseChips, parseMoney, parseWork, priGiven, stripRec, type Places } from "./map/ai";
 import { ai, goMap, markFit, rankWith, runScope } from "./rankCore";
 import { fitTxt, priLine } from "./RankSheet";
 
@@ -17,7 +18,7 @@ type Msg =
   | { k: "me"; t: string }
   | { k: "hi" }
   | { k: "txt"; t: string; pick?: boolean; got?: Chip[] }
-  | { k: "res"; got: Chip[]; all: Chip[]; pri: Pri | null; dropped: number; note?: string; R: Ranked | null; area: string; err?: string };
+  | { k: "res"; got: Chip[]; all: Chip[]; pri: Pri | null; dropped: number; note?: string; info?: string[]; R: Ranked | null; area: string; err?: string };
 
 const EX = ["광명 7억 이하 역 가까운 곳", "부천 역세권 신축", "초등학교 가까운 6억 이하"];
 const ASK_HOME = "집 조건(지역·가격·출퇴근·역·학교·연식 등)으로 말해 주세요";
@@ -65,9 +66,19 @@ export function AiChat() {
     setCur({ chips: all, pri });
     const r = await runScope(all, S);
     if (!r || "err" in r || !S) { bot({ k: "res", ...m, pri: m.pri ?? null, all, R: null, area: "", err: r && "err" in r ? r.err : "자료를 불러오지 못했어요" }); return; }
-    const R = rankWith(r.rows, all, pri, S, 10);
+    let R = rankWith(r.rows, all, pri, S, 10), info = m.info;
+    // 면적을 말하지 않았고 지금 면적(예 84㎡형)으로 0곳이면 모든 면적으로 한 번 더(알림 붙임)
+    if (!R.hits.length && !all.some((c) => c.t === "size") && S.size !== "all") {
+      // 59㎡형 → 모든 면적 순서(원룸형 작은 집이 먼저 잡히지 않게)
+      for (const sz of (S.size === "59" ? ["all"] : ["59", "all"]) as ("59" | "all")[]) {
+        const R2 = rankWith(r.rows, all, pri, { ...S, size: sz }, 10);
+        if (!R2.hits.length) continue;
+        R = R2; info = [...(info || []), `${S.size === "L" ? "대형" : S.size + "㎡형"}으로는 맞는 곳이 없어 ${sz === "59" ? "59㎡형" : "모든 면적"}의 최근 거래가로 찾았어요`];
+        break;
+      }
+    }
     top10(R);
-    bot({ k: "res", ...m, pri: m.pri ?? null, all, R, area: r.area });
+    bot({ k: "res", ...m, info, pri: m.pri ?? null, all, R, area: r.area });
   };
 
   const send = async (raw: string) => {
@@ -76,27 +87,70 @@ export function AiChat() {
     setQ("");
     add({ k: "me", t });
     if (RESET.test(t)) { setCur({ chips: [], pri: PRI0 }); call("findClear"); bot({ k: "txt", t: "처음부터 다시 할게요. 원하는 집 조건을 말해 주세요" }); return; }
-    if (ASKBAN.test(t)) { bot({ k: "txt", t: `이 앱은 집값을 예측하거나 살 곳을 골라 드리지 않아요. ${ASK_HOME}` }); return; }
+    // 연봉·모은 돈은 앱이 직접 읽어 '내 예산'에 넣고 '예산 안' 조건으로 씀(AI에는 보내지 않음: 1.5억을 최대 가격으로 잘못 읽지 않게)
+    const mo = parseMoney(t), rec = REC.test(t), qa = stripRec(mo.rest);
+    if (ASKBAN.test(qa)) { bot({ k: "txt", t: `이 앱은 집값을 예측하거나 살 곳을 골라 드리지 않아요. ${ASK_HOME}` }); return; }
     // 장소 목록(구·시·역·사업장)은 지도 자료를 다 받은 뒤에 차므로 보낼 때마다 새로 받음
     const P = yn ? (call("rankPlaces") as Places) : null;
     if (!P || !P.lv.length || !P.st.length || !S) { bot({ k: "txt", t: "지도 자료를 불러오는 중이에요. 잠시 뒤 다시 보내 주세요" }); return; }
     setBusy(true);
     try {
-      const r = await ai({ t: "ai", k: "chips", q: t });
+      const info: string[] = [];
+      const budC: Chip[] = [];
+      if (mo.inc != null || mo.cash != null) {
+        if (mo.inc != null) S.inc = mo.inc;
+        if (mo.cash != null) S.cash = mo.cash;
+        S.bon = true;
+        call("budChanged");
+        budC.push({ t: "bud" });
+        const bv = budView();
+        info.push(`내 예산에 ${[mo.inc != null ? `연봉 ${mo.inc.toLocaleString()}만 원` : "", mo.cash != null ? `모은 돈 ${mo.cash}억` : ""].filter(Boolean).join(" · ")}을 넣고 '예산 안' 조건으로 찾았어요(최대 집값 약 ${bv.max0}, 규제지역 약 ${bv.max1}). 대출 조건은 '내 예산' 탭에서 바꿀 수 있어요`);
+      }
+      if (/추천/.test(t)) info.push("살 곳을 골라 드리는 추천은 하지 않아요. 말씀하신 조건에 맞는 단지를 보여 드려요");
+      if (/매물/.test(t)) info.push("매물은 공식 공개 자료가 없어 단지 화면의 '매물 검색'으로 이어져요. 여기서는 조건에 맞는 단지를 보여 드려요");
+      const words = qa.replace(/[^가-힣a-zA-Z0-9]/g, "").length;
+      // 연봉·모은 돈만 말했으면 AI를 부르지 않고 예산 조건으로만 찾음
+      if (budC.length && words < 4) { await find(mergeChips(cur.chips, budC), cur.pri, { got: budC, dropped: 0, info }); return; }
+      if (!words) { bot({ k: "txt", t: rec ? `살 곳을 골라 드리는 추천은 하지 않아요. ${ASK_HOME}` : ASK_HOME }); return; }
+      const r0 = await ai({ t: "ai", k: "chips", q: qa });
+      // 앱이 직접 읽은 조건(AI가 놓친 종류만 더함). AI가 안 되거나 빈 답이어도 이것으로 찾음
+      const wn0 = parseWork(qa), loc = localChips(qa, P, wn0 ? [wn0] : []);
+      const r = !r0.ok && loc.length ? { ok: true, out: { chips: [] }, why: r0.why } : r0;
       if (!r.ok) {
-        bot({ k: "txt", pick: true, t: r.why === "limit" ? "오늘 AI 사용량이 다 찼어요. 조건을 직접 골라 찾을 수 있어요" : r.why === "off" ? "지금은 AI를 쓸 수 없어요. 조건을 직접 골라 찾을 수 있어요" : "AI 답을 받지 못했어요. 다시 보내거나 조건을 직접 골라 주세요" });
+        const why = r.why === "limit" ? "오늘 AI 사용량이 다 찼어요" : r.why === "off" ? "지금은 AI를 쓸 수 없어요" : "AI 답을 받지 못했어요";
+        if (budC.length) { await find(mergeChips(cur.chips, budC), cur.pri, { got: budC, dropped: 0, info: [...info, `${why}. 나머지 조건은 '조건 직접 고르기'에서 더해 주세요`] }); return; }
+        bot({ k: "txt", pick: true, t: r.why === "err" || !r.why ? "AI 답을 받지 못했어요. 다시 보내거나 조건을 직접 골라 주세요" : `${why}. 조건을 직접 골라 찾을 수 있어요` });
         return;
       }
       const p = parseChips(r.out, P);
-      const real = p ? p.chips.filter((c) => c.t !== "miss") : [];
-      if (!p || (!real.length && !p.pri)) {
-        const miss = p ? p.chips.filter((c) => c.t === "miss") : [];
+      let got = [...(p ? p.chips : []), ...budC];
+      // 앱이 직접 읽은 값(국평=84 등 정해진 말)이 AI 값보다 우선. 지역은 더하기, 출퇴근은 장소를 살리고 시간만
+      for (const c of loc) {
+        if (c.t === "region") { if (!got.some((x) => x.t === "region" && (x.v === c.v || x.li.some((i) => c.li.includes(i))))) got.push(c); continue; }
+        const k = got.findIndex((x) => x.t === c.t);
+        if (k < 0) { got.push(c); continue; }
+        const o = got[k];
+        got[k] = c.t === "cm" && o.t === "cm" && o.n ? { ...o, v: c.v } : c;
+      }
+      // 직장을 말했는데 AI가 지역·역세권으로 읽은 경우: 앱이 직장 이름을 직접 읽어 출퇴근 조건으로 바꿈(시간을 안 말했으면 60분)
+      const wn = parseWork(qa), wp = wn ? findPlace(wn, P) ?? findPlace(wn + "역", P) : null;
+      if (wn && wp && !got.some((c) => c.t === "cm" && "n" in c && c.n)) {
+        const same = (v: string) => { const x = v.replace(/\s/g, ""); return [wn, wn + "역", wp.n].includes(x) || x.replace(/(구|시|군)$/, "") === wn; };
+        const cmAi = got.find((c) => c.t === "cm");
+        got = got.filter((c) => !(c.t === "region" && same(c.v)) && !(c.t === "miss" && same(c.v)) && !(c.t === "place" && same(c.n)) && c.t !== "cm");
+        got.push({ t: "cm", v: cmAi ? cmAi.v : 60, ...wp });
+        if (!cmAi) info.push(`직장(${wp.n})까지 출퇴근 시간을 말하지 않아 지하철 기준 추정 60분 안으로 찾았어요. '40분 안'처럼 말하면 바꿀게요`);
+      }
+      if (!STN_ASK.test(qa)) got = got.filter((c) => c.t !== "stn");
+      const real = got.filter((c) => c.t !== "miss");
+      if (!real.length && !p?.pri) {
+        const miss = got.filter((c) => c.t === "miss");
         bot(miss.length ? { k: "txt", got: miss, t: `앱 자료로는 찾을 수 없는 조건이에요. ${ASK_HOME}` } : { k: "txt", t: ASK_HOME });
         return;
       }
       const keys = priGiven(r.out);
-      const pri = mergePri(cur.pri, p.pri, keys);
-      await find(mergeChips(cur.chips, p.chips), pri, { got: p.chips, dropped: p.dropped, pri: keys.length && p.pri ? pri : null });
+      const pri = mergePri(cur.pri, p?.pri ?? null, keys);
+      await find(mergeChips(cur.chips, got), pri, { got, dropped: p?.dropped ?? 0, pri: keys.length && p?.pri ? pri : null, info });
     } finally { setBusy(false); }
   };
 
@@ -142,6 +196,7 @@ export function AiChat() {
     const R = m.R, same = m.got.length === m.all.length && m.got.every((c) => m.all.includes(c));
     return (
       <div key={i} className="am-bot">
+        {m.info?.map((x, k) => <p key={"i" + k} className="as">{x}</p>)}
         {m.note ? <p>{m.note}</p> : <><p className="ah">이렇게 이해했어요</p><Pills cs={m.got} /></>}
         {m.pri && <p className="as">우선순위 {priLine(m.pri)}</p>}
         {!same && m.all.length > 0 && <><p className="ah">지금 조건</p><Pills cs={m.all} /></>}

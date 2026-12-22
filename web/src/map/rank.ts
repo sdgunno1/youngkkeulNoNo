@@ -225,7 +225,10 @@ export function mergeChips(cur: Chip[], add: Chip[]): Chip[] {
       continue;
     }
     const k = out.findIndex((x) => x.t === c.t);
-    out = k >= 0 ? out.map((x, j) => (j === k ? c : x)) : [...out, c];
+    // 출퇴근 시간만 다시 말하면(장소 없음) 앞서 말한 직장은 그대로 두고 시간만 바꿈
+    const keep = k >= 0 && c.t === "cm" && !c.n ? out[k] : null;
+    const nc: Chip = keep && keep.t === "cm" && keep.n && c.t === "cm" ? { ...keep, v: c.v } : c;
+    out = k >= 0 ? out.map((x, j) => (j === k ? nc : x)) : [...out, nc];
   }
   return out;
 }

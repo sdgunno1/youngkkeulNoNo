@@ -6,12 +6,13 @@ import { Sheet } from "./Sheet";
 import { Chips } from "./Chips";
 import { SearchBox } from "./SearchBox";
 import { AiChat } from "./AiChat";
+import { NavBtns } from "./NavBtns";
 import { listenSchoolPop } from "./SchoolPop";
 import { call } from "./bridge";
 
 // 관리자 화면: 화면에 메뉴를 두지 않고 주소 끝 #admin 으로만 연다(열고 나면 주소에서 지움)
 function listenAdmin() {
-  const chk = () => { if (location.hash === "#admin") { history.replaceState(null, "", location.pathname + location.search); call("admSheet"); } };
+  const chk = () => { if (location.hash === "#admin") { history.replaceState(history.state, "", location.pathname + location.search); call("admSheet"); } };
   chk();
   addEventListener("hashchange", chk);
   return () => removeEventListener("hashchange", chk);
@@ -27,6 +28,7 @@ export function App() {
       <RightMenu />
       <TabBar />
       <Sheet />
+      <NavBtns />
       <AiChat />
     </>
   );

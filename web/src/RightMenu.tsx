@@ -21,7 +21,7 @@ function Opt({ on, tip, children, onClick }: { on: boolean; tip?: string; childr
 
 function active(S: any): Record<string, boolean> {
   return {
-    filter: S.size !== "84" || S.age !== "0" || S.nmin > 0 || S.hh > 0 || S.cm > 0 || S.fit || S.pmin > 0 || S.pmax < 40,
+    filter: S.lead || S.size !== "84" || S.age !== "0" || S.nmin > 0 || S.hh > 0 || S.cm > 0 || S.fit || S.pmin > 0 || S.pmax < 40,
     near: S.poi.size > 0 || S.zone || S.aca || S.apl || S.sub || S.job || S.near.e || S.near.m || S.near.h,
     policy: S.pol.reg || S.dev,
     hide: Object.values(S.hide).some(Boolean),
@@ -57,6 +57,7 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
   if (k === "filter")
     return (
       <>
+        <h5>동네 1위 <em>같은 동 ㎡당 실거래가 1위</em></h5><Seg items={[["0", "전체"], ["1", "동네 1위만"]]} cur={S.lead ? "1" : "0"} on={(v) => call("fLead", v)} />
         <h5>면적</h5><Seg items={yn.SIZES} cur={S.size} on={(v) => call("fSize", v)} />
         <PriceRange yn={yn} />
         <h5>입주</h5><Seg items={yn.AGES} cur={S.age} on={(v) => call("fAge", v)} />
