@@ -7,18 +7,18 @@ import { MemoBox } from "./Memo";
 import { JeonseBox, type JeoIn } from "./JeonseBox";
 import { Dot, Icon } from "./viz";
 
-/** 내 예산 대비: 최근 거래가 막대 + 내 최대 집값 표시선 */
+/** 내 예산 대비: 대표가 막대 + 내 최대 집값 표시선 */
 function BudGauge({ b, big }: { b: NonNullable<Apt["bud"]>; big: string }) {
   const top = Math.max(b.pr, b.mx, 0.01) * 1.12, w = (v: number) => `${Math.min(100, (v / top) * 100)}%`;
   const s = b.fc === "in" ? "ok" : b.fc === "near" ? "warn" : "bad";
   return (
     <div className="budg">
       <div className="hl"><span className="hlt">내 예산과 비교</span>{b.fc === "in" ? <Dot s="ok" t="예산 안" /> : <Dot s={s} t={`${b.gap} 부족`} />}</div>
-      <div className="gauge" role="img" aria-label={`최근 거래가 ${big}, 내 최대 집값 ${b.max}`}>
-        <s className={s} style={{ width: w(b.pr) }} title={`최근 거래가 ${big}`} />
+      <div className="gauge" role="img" aria-label={`대표가 ${big}, 내 최대 집값 ${b.max}`}>
+        <s className={s} style={{ width: w(b.pr) }} title={`대표가 ${big}`} />
         <u style={{ left: w(b.mx) }} title={`내 최대 집값 ${b.max}`} />
       </div>
-      <div className="glab"><span>최근 거래 <b>{big}</b></span><span>내 최대(세로선) <b>{b.max}</b>{b.strict ? " · 월 상환 반영" : ""}</span></div>
+      <div className="glab"><span>대표가 <b>{big}</b></span><span>내 최대(세로선) <b>{b.max}</b>{b.strict ? " · 월 상환 반영" : ""}</span></div>
     </div>
   );
 }
@@ -42,7 +42,7 @@ export function NewsBox({ v }: { v: NewsV }) {
 export interface Chip { ic: string; t: string; tip: string; go: { school?: string; la?: number; lo?: number; n?: string } }
 export interface Apt {
   i: number; key: string; news: NewsV | null; name: string; grade: string; f: string; umd: string; age: number | null; reg: boolean; approx: boolean; nopos?: boolean; lead?: string | null; fav: boolean;
-  sizes: string[]; fa: string; big: string; lastSub: string; med: string; cnt: number; chart: string;
+  sizes: string[]; fa: string; big: string; lastSub: string; lastT?: string; med: string; cnt: number; chart: string;
   peak: { v: string; s: string } | null; jr: string; jSub: string;
   K: { hh: number; dong: number; ym: string; fl: number; park: number; kind: string } | null;
   work: { n: string; cm: number | null } | null; chips: Chip[];
@@ -84,7 +84,7 @@ export function AptSheet({ a }: { a: Apt }) {
           <button className={a.fa === "all" ? "on" : ""} onClick={() => call("openAptI", a.i, "all")}>전체</button>
         </div>
         <div className="kv">
-          <div><div className="big">{a.big}</div><div className="sm">{a.lastSub}</div></div>
+          <div><div className="big">{a.big}</div><div className="sm">{a.lastSub}</div>{a.lastT && <div className="sm" style={{ color: "#8a8f9c" }}>{a.lastT}</div>}</div>
           <div className="sm" style={{ paddingBottom: 6 }}>중위 <b>{a.med}</b> · {a.cnt}건</div>
         </div>
         <div dangerouslySetInnerHTML={{ __html: a.chart }} />

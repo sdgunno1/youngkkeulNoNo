@@ -76,7 +76,7 @@ export function AiChat() {
       for (const sz of (S.size === "59" ? ["all"] : ["59", "all"]) as ("59" | "all")[]) {
         const R2 = rankWith(r.rows, all, pri, { ...S, size: sz }, 10);
         if (!R2.hits.length) continue;
-        R = R2; info = [...(info || []), `${S.size === "L" ? "대형" : S.size + "㎡형"}으로는 맞는 곳이 없어 ${sz === "59" ? "59㎡형" : "모든 면적"}의 최근 거래가로 찾았어요`];
+        R = R2; info = [...(info || []), `${S.size === "L" ? "대형" : S.size + "㎡형"}으로는 맞는 곳이 없어 ${sz === "59" ? "59㎡형" : "모든 면적"}의 대표가로 찾았어요`];
         break;
       }
     }

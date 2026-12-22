@@ -199,3 +199,4 @@ details.cost>summary,details.memo>summary,.sec>details>summary{color:var(--t1);f
 .am-me{white-space:pre-wrap}
 .aic-in{align-items:flex-end}.aic-in .asend{margin-bottom:1px}
 .aic-in .acnt{top:auto;bottom:15px;transform:none}
+.am.ref{opacity:.75}

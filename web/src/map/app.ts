@@ -39,7 +39,10 @@ function loadLeaf(li){const l=LEAF[li];if(l.st===2)return Promise.resolve(l);if(
       for(let k=0;k<(jf||[]).length;k+=3)J.push({d:jf[k],a:jf[k+1],p:jf[k+2]});
       T.sort((x,y)=>y.d-x.d);const ok=T.filter(t=>!t.x&&t.d>=0),last={},cnt={all:ok.length};
       ok.forEach(t=>{const b=band(t.a);cnt[b]=(cnt[b]||0)+1;if(!last[b])last[b]=t;if(!last.all)last.all=t;});
-      const a={i:gi,name,li,umd,by,age:by?YEAR-by+1:null,T,J,K:K||null,ok,last,cnt,es:es||[],pos,key:`${l.c}|${umd}|${name}`};AP[gi]=a;l.apts.push(a);});
+      // 대표가: 면적대별(59·84·대형) 타입(전용면적)마다 최근 3건 평균 중 가장 비싼 값. 전체 면적은 거래가 가장 많은 면적대의 값
+      const rep={};["59","84","L","etc"].forEach(b=>{const r=repOf(T.filter(t=>band(t.a)===b));if(r)rep[b]=r;});
+      const tb=Object.keys(cnt).filter(k=>k!=="all"&&rep[k]).sort((x,y)=>cnt[y]-cnt[x])[0];rep.all=tb?rep[tb]:null;
+      const a={i:gi,name,li,umd,by,age:by?YEAR-by+1:null,T,J,K:K||null,ok,last,rep,cnt,es:es||[],pos,key:`${l.c}|${umd}|${name}`};AP[gi]=a;l.apts.push(a);});
     // 위치: 1=단지(OSM 이름 일치) 2=동 중심 근사 3=구 중심 근사
     const cos=Math.cos(l.lat*Math.PI/180),grp={};
     l.apts.forEach(a=>{const p=a.pos;if(p&&p[2]===1){a.q=1;a.lat=p[0];a.lng=p[1];return;}
@@ -56,7 +59,18 @@ function viewApts(b){const out=[];LEAF.forEach(l=>{if(!l.bounds||!b.intersects(l
 function fitCls(p,l){if(p==null)return "na";if(!S.bon)return "";const m=budMax(l.reg>0,!(l.m??1)),v=p/10000;return v<=m?"in":v<=m*1.1?"near":"out";}
 const sk=()=>S.size;
 const ageOk=a=>S.age==="0"?true:!a.age?false:S.age==="99"?a.age>20:a.age<=+S.age;
-const aptP=a=>{const t=a.last[sk()];return t?t.p:null;};
+const aptP=a=>{const r=a.rep[sk()];return r?r.p:null;};
+// 대표가 계산(호갱노노 공식 기준은 확인 못 함 → 운영자 결정 2026-12-22):
+// 해제·직거래·1~3층(REP_FL 미만)을 뺀 거래로, 전용면적 타입마다 최근 6개월 최근 3건 평균(3건이 안 되면 1년 안 최근 3건까지).
+// 타입 중 가장 비싼 평균을 대표가로. 남는 거래가 없으면 저층·직거래까지 넣어 계산하고 ref(참고)로 표시
+const REP_N=3,REP_FL=4,REP_6M=183;
+function repOf(ts){
+  const pick=strict=>{const g={};ts.forEach(t=>{if(t.x||t.d<0)return;if(strict&&(t.r||t.fl<REP_FL))return;(g[t.a]=g[t.a]||[]).push(t);});
+    let best=null;for(const k in g){const L=g[k].sort((x,y)=>y.d-x.d);let u=L.filter(t=>t.d>=REP_6M).slice(0,REP_N);if(u.length<REP_N)u=L.slice(0,REP_N);
+      const p=Math.round(u.reduce((s,t)=>s+t.p,0)/u.length);if(!best||p>best.p)best={p,n:u.length,a:+k,d0:u[u.length-1].d,d1:u[0].d};}
+    return best;};
+  const s=pick(true);if(s)return s;const r=pick(false);if(r)r.ref=true;return r;}
+const repTxt=r=>`최근 ${r.n}건 평균 · ${r.a}㎡ · ${dstr(r.d0).slice(2,7)}${r.d0!==r.d1?"~"+dstr(r.d1).slice(2,7):""}${r.ref?" · 저층·직거래 포함(참고)":""}`;
 
 // ── 지도 ──
 const map=L.map("map",{zoomControl:false,minZoom:7,maxZoom:19,attributionControl:true,preferCanvas:true,renderer:new DotCanvas({padding:.3,tolerance:4}),zoomSnap:1,wheelPxPerZoomLevel:90,markerZoomAnimation:false}).setView([37.50,126.98],10);
@@ -193,7 +207,7 @@ function drawA(){
   const o=map.getPixelOrigin(),q0=map.containerPointToLayerPoint([0,0]),ox=o.x+q0.x,oy=o.y+q0.y;
   for(let i=0,n=Math.min(c.length,AMAX*2);i<n;i++){const {a,p,f,s,v}=c[i];
     if(a._pz!==z){const pp=map.project([a.lat,a.lng],z);a._pz=z;a._px=Math.round(pp.x);a._py=Math.round(pp.y);}
-    const cls=f+(s?" sel":"")+(v?" fav":"")+(a.q>1?" ap":"")+(a.lead?" lead":"");
+    const cls=f+(s?" sel":"")+(v?" fav":"")+(a.q>1?" ap":"")+(a.lead?" lead":"")+(a.rep[sk()]&&a.rep[sk()].ref?" ref":"");
     // 겹침 정리: 화면에서 이미 놓인 가격표와 겹치면 작은 점으로
     const x=a._px-ox,y=a._py-oy,bx=[x-27,y-40,x+27,y-4],hit=placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1]);
     if(hit&&!s){if(dots++<AMAX)dt.push({k:"d"+a.i,ll:[a.lat,a.lng],col:DOT_COL[f]||"#2b3a55",c:()=>openApt(a)});continue;}
@@ -202,7 +216,7 @@ function drawA(){
   }
   // 다른 면적만 거래된 단지: 회색 가격표(그 면적의 최근 가격 + 면적). 겹치면 회색 점
   noP.sort((x,y)=>y.cnt.all-x.cnt.all);
-  for(const a of noP){const t=a.last.all;if(!t)continue;
+  for(const a of noP){const t=a.rep.all;if(!t)continue;
     if(a._pz!==z){const pp=map.project([a.lat,a.lng],z);a._pz=z;a._px=Math.round(pp.x);a._py=Math.round(pp.y);}
     const x=a._px-ox,y=a._py-oy,bx=[x-27,y-40,x+27,y-4],hit=placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1]);
     const sl=a.i===S.sel;
@@ -299,7 +313,7 @@ function openApl(i){const r=APL.rows[i],[k,t]=aplSt(r),d=s=>s?s.replace(/-/g,"."
 function redraw(){
   const z=map.getZoom();zHide(false);  // 같은 작업 안에서 다시 그리므로 옛 위치 표식이 보이는 일은 없음
   if(z<AZ){map.addLayer(gD);drawD();syncM(gA,CA,[]);syncDots([]);$("#hint").textContent=`${LAYERS[S.layer][1]} · 확대하면 단지별 시세`;}
-  else{map.removeLayer(gD);drawA();$("#hint").textContent="단지별 최근 실거래가 · 점선 = 위치 근사";}
+  else{map.removeLayer(gD);drawA();$("#hint").textContent="단지 대표가(4층 이상 최근 3건 평균) · 점선 = 위치 근사";}
   window.__perfA=performance.now();
   // 나머지 층(생활시설·상업지역 포함)은 한가할 때 차례로. 새로 움직이기 시작하면(movestart) 남은 차례는 버림
   qStop();_q=[drawDev,drawLU,drawApl,drawAca,drawStn,drawJob,drawSch,drawReg,drawBase,drawPoi,setZone];_qh=ric(qRun);
@@ -490,10 +504,11 @@ function openApt(a,fa,keep,size){
   const keys=Object.keys(areas).sort((x,y)=>areas[y]-areas[x]);
   if(fa==null)fa=(S.size!=="all"&&keys.find(k=>band(+k)===S.size))||keys[0];_fa=fa;
   const ts=a.T.filter(t=>fa==="all"||Math.floor(t.a)==fa),okA=ts.filter(t=>!t.x),ok=okA.filter(t=>t.d>=0),last=okA[0],md=med(ok.map(t=>t.p));
+  const rp=fa==="all"?a.rep.all:repOf(ts),bigP=rp?rp.p:last?last.p:null;
   const pk=okA.reduce((m,t)=>!m||t.p>m.p?t:m,null),drop=last&&pk?Math.round((last.p/pk.p-1)*100):null;
   const js=a.J.filter(t=>t.d>=0&&(fa==="all"||Math.floor(t.a)==fa)),jmd=med(js.map(t=>t.p)),jFew=js.length<3||ok.length<3,jr=jmd&&md&&!jFew?Math.round(jmd/md*100):null;
   const K=a.K,cm=S.work?commute(a):null;
-  const b=budget(l.reg>0,!(l.m??1)),bm=budMax(l.reg>0,!(l.m??1)),fc=last?fitCls(last.p,l):"na";
+  const b=budget(l.reg>0,!(l.m??1)),bm=budMax(l.reg>0,!(l.m??1)),fc=bigP!=null?fitCls(bigP,l):"na";
   const q=encodeURIComponent(`${l.f} ${a.umd} ${a.name} 매물`);
   const st=nearStn(a),jb=nearJobs(a)[0],dv=nearestDev(a),ap=a.q>1?"≈":"";
   const es=a.es||[];
@@ -502,19 +517,20 @@ function openApt(a,fa,keep,size){
     st?{ic:"역",t:`${st.n} ${ap}${dist(st.d)}`,tip:"역 위치 보기(직선거리)",go:{la:st.lat,lo:st.lng,n:st.n+"역"}}:null,
     jb?{ic:"회사",t:`${nm(jb.j[0]).slice(0,10)} ${dist(jb.d)}`,tip:"사업장 위치 보기 (10km 안 가장 큰 사업장)",go:{la:jb.j[5],lo:jb.j[6],n:nm(jb.j[0])}}:null,
     dv?{ic:dv.ic,t:`${dv.n.slice(0,10)} ${dist(dv.d)}`,tip:"위치 보기 (가까운 개발호재)",go:{la:dv.lat,lo:dv.lng,n:dv.n}}:null].filter(Boolean);
-  const gap=last?last.p/10000-bm:0;
+  const gap=bigP!=null?bigP/10000-bm:0;
   // 관심단지 새 소식: 처음 그릴 때 계산해 두고(면적 탭을 바꿔도 유지) 본 것으로 기록
   if(_nwI!==a.i){_nwI=a.i;_nwV=null;if(S.fav.has(a.key)){const nw=nDiff(trs(a),NEWS[a.key]);_nwV=nw&&(nw.n||nw.cx)?newsView(nw):null;NEWS[a.key]=nSnap(trs(a),today());newsSave();newsCount();}}
   // 화면은 React(web/src/AptSheet.tsx)가 그린다. 여기서는 보여 줄 값만 만들어 넘김
   showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,approx:a.q>1,nopos:a.q===3,lead:a.lead?`${a.umd.split(" ").pop()} ㎡당 실거래가 1위 · ${a.lead.of}곳 중 · ㎡당 ${a.lead.v.toLocaleString()}만 원(최근 1년 중위 · 거래 ${a.lead.n}건)`:null,fav:S.fav.has(a.key),key:a.key,news:_nwV,sizes:keys.slice(0,4),fa:String(fa),
-    big:last?eokM(last.p):"-",lastSub:last?dstr(last.d).slice(2)+" · "+last.fl+"층":"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa,a.J),
+    big:bigP!=null?eokM(bigP):"-",lastSub:rp?repTxt(rp):last?dstr(last.d).slice(2)+" · "+last.fl+"층":"",
+    lastT:rp&&last?`마지막 거래 ${eokM(last.p)} (${dstr(last.d).slice(2)} · ${last.fl}층${last.r?" · 직거래":""})`:"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa,a.J),
     peak:pk&&last?{v:drop===0?"최고가":drop+"%",s:`최고 ${eokM(pk.p)} (${dstr(pk.d).slice(2,7)})`}:null,
     jr:jr!=null?jr+"%":"-",jSub:!js.length?"1년 전세 거래 없음":jFew?`거래가 적어 판단 어려움 (매매 ${ok.length}·전세 ${js.length}건)`:"전세 중위 "+eokM(jmd)+" · "+js.length+"건",
     K:K?{hh:K[0],dong:K[1],ym:K[2].slice(0,4)+"."+K[2].slice(4,6),fl:K[4],park:K[3],kind:K[5]||"-"}:null,
     work:S.work?{n:S.work.n.slice(0,8),cm}:null,chips,
-    bud:last&&S.bon?{fc,max:eok(bm),gap:eok(gap),strict:S.mpay>0,pr:last.p/10000,mx:bm}:null,q,
-    // 진짜 필요한 돈(React CostBox가 costs.ts로 계산): 최근 거래가(만 원), 규제·지방 여부, 고른 면적(전용㎡, 전체면 null)
-    cost:last?{p:last.p,reg:l.reg>0,jb:!(l.m??1),area:fa==="all"?null:+fa}:null,
+    bud:bigP!=null&&S.bon?{fc,max:eok(bm),gap:eok(gap),strict:S.mpay>0,pr:bigP/10000,mx:bm}:null,q,
+    // 진짜 필요한 돈(React CostBox가 costs.ts로 계산): 대표가(만 원), 규제·지방 여부, 고른 면적(전용㎡, 전체면 null)
+    cost:bigP!=null?{p:bigP,reg:l.reg>0,jb:!(l.m??1),area:fa==="all"?null:+fa}:null,
     // 전세 위험 신호(React JeonseBox가 map/jeonse.ts로 계산): 최근 1년 같은 면적 매매가·전세 보증금(만 원), 기간, 수도권 여부
     jeo:{s:ok.map(t=>t.p),j:js.map(t=>t.p),from:META.start.slice(0,4)+"."+META.start.slice(4),to:META.end.slice(0,4)+"."+META.end.slice(4),metro:!!(l.m??1),area:fa==="all"?null:+fa},
     trades:ts.slice(0,40).map(t=>({d:dstr(t.d).slice(2),r:!!t.r,x:!!t.x,a:Math.floor(t.a),fl:t.fl,p:eokM(t.p)})),
@@ -570,7 +586,7 @@ async function favSheet(){
   await Promise.all(lis.map(loadLeaf));
   const list=keys.map(k=>Object.values(AP).find(a=>a.key===k)).filter(Boolean);
   list.forEach(a=>{if(!NEWS[a.key])NEWS[a.key]=nSnap(trs(a),today());});newsSave();
-  showR("fav",list.map(a=>{const nw=nDiff(trs(a),NEWS[a.key]);return {i:a.i,li:a.li,key:a.key,name:a.name,f:LEAF[a.li].f,p:eokM(a.last.all&&a.last.all.p),news:nw&&(nw.n||nw.cx)?newsView(nw):null};}),"full");
+  showR("fav",list.map(a=>{const nw=nDiff(trs(a),NEWS[a.key]);return {i:a.i,li:a.li,key:a.key,name:a.name,f:LEAF[a.li].f,p:eokM(a.rep.all&&a.rep.all.p),news:nw&&(nw.n||nw.cx)?newsView(nw):null};}),"full");
   newsCount();
 }
 // ── 관심단지 새 소식(이 기기 localStorage "ynNews"에만 기록, 계산은 news.ts) ──
@@ -616,7 +632,7 @@ let ACAQ=null;
 /** pre: 채팅(AI로 찾기)에서 넘긴 조건·우선순위로 채워 열기 */
 function rankSheet(from,pre){setTab("bud");closePop();showR("rank",{from:from||"",pre:pre||undefined},"full");}
 /** 면적 묶음별 최근 매매가와 최근 1년 전세가율(매매·전세 각 3건 이상일 때만) */
-const rkBands=a=>{const o={};["59","84","L","all"].forEach(k=>{const t=a.last[k],inB=x=>k==="all"||band(x.a)===k,s=a.ok.filter(inB).map(x=>x.p),j=a.J.filter(x=>x.d>=0&&inB(x)).map(x=>x.p);
+const rkBands=a=>{const o={};["59","84","L","all"].forEach(k=>{const t=a.rep[k],inB=x=>k==="all"||band(x.a)===k,s=a.ok.filter(inB).map(x=>x.p),j=a.J.filter(x=>x.d>=0&&inB(x)).map(x=>x.p);
   o[k]={p:t?t.p:null,jr:s.length>=3&&j.length>=3?Math.round(med(j)/med(s)*100):null};});return o;};
 const rkNear=(a,P,mx)=>{let best=null;P.forEach(p=>{if(Math.abs(p.lat-a.lat)>mx/111)return;const d=km(a,p);if(d<=mx&&(!best||d<best.d))best={n:p.n,d};});return best;};
 /** o.lis: 지역 칩의 구·시 번호(없으면 지금 지도 화면) · o.cmw: 출퇴근 기준 장소(없으면 내 직장) */
