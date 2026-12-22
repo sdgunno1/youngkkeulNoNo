@@ -251,6 +251,7 @@ def locate(name, li, umd):
     if len(n) < 2 or li not in LPOLY:
         return None
     cands = OSM.get(n, [])
+    fz = not cands   # 이름이 정확히 같지 않고 앞·뒤 일부로 맞춘 경우(다른 단지에 잘못 붙을 수 있어 지번 좌표로 확인)
     if not cands and len(n) >= 4:
         cands = [p for k in OSM_KEYS if k.startswith(n) or n.startswith(k) for p in OSM[k]]
     own = [p for p in cands if leaf_of(p[0], p[1], li) == li]
@@ -262,10 +263,10 @@ def locate(name, li, umd):
     dongs = DONG.get((li, dbase(umd)), [])
     same = [p for p in own if any(pip(p[0], p[1], g) for g in dongs)]
     if same:
-        return cluster(same, same[0]) + (True,)
+        return cluster(same, same[0]) + (True, fz)
     spots = {(round(p[0], 2), round(p[1], 2)) for p in own}
     if len(spots) == 1 or (len(spots) <= 2 and max(km(*own[0], *p) for p in own) <= 1.2):
-        return cluster(own, own[0]) + (False,)   # 구 안에 그 이름이 한 곳뿐
+        return cluster(own, own[0]) + (False, fz)   # 구 안에 그 이름이 한 곳뿐
     return None
 
 def dong_pos(li, umd):
@@ -288,12 +289,19 @@ for k, r in LOC.items():
 # 이름으로 못 맞춘 단지는 실거래 지번 → 브이월드 좌표(pipeline/geocode_apts.py가 저장)
 _jf = IN / "geo" / "apt_jibun.json"
 JGEO_APT = json.loads(_jf.read_text("utf-8")) if _jf.exists() else {}
+FUZZY = []   # 이름 일부로 맞췄는데 지번 좌표가 아직 없는 단지 → geocode_apts.py가 찾음
 for k, a in apts.items():
     r = LOC[k]
-    g = None
-    if not r:
-        code = LEAF[a[1]]["c"]
-        g = next((JGEO_APT[f"{sg}|{umd}|{jb}"] for sg, umd, jb in sorted(JIBUN.get(k, ())) if sg == code and JGEO_APT.get(f"{sg}|{umd}|{jb}")), None)
+    code = LEAF[a[1]]["c"]
+    g = next((JGEO_APT[f"{sg}|{umd}|{jb}"] for sg, umd, jb in sorted(JIBUN.get(k, ())) if sg == code and JGEO_APT.get(f"{sg}|{umd}|{jb}")), None)
+    # 이름으로 맞춘 점이 실거래 지번 좌표(정확 필지)와 크게 어긋나면 지번을 씀:
+    # 이름 일부로 맞춘 경우 300m, 이름이 정확히 같은 경우 1km(같은 이름 다른 단지). 예: '고덕국제신도시파라곤'이 '…파라곤에듀포레'에 붙던 문제
+    if r and g and len(g) == 2:
+        if km(r[0], r[1], g[0], g[1]) > (0.3 if r[3] else 1.0):
+            stat["이름↔지번 어긋남→지번(" + ("일부" if r[3] else "정확") + ")"] += 1
+            r = None
+    elif r and r[3] and not g:
+        FUZZY.append([code, a[2], a[0]])
     if r:
         a.append([r[0], r[1], 1]); stat["단지"] += 1
     elif g:
@@ -302,6 +310,7 @@ for k, a in apts.items():
     else:
         d = dong_pos(a[1], a[2])
         a.append([d[0], d[1], 2] if d else None); stat["동" if d else "없음"] += 1
+(IN / "geo" / "fuzzy.json").write_text(json.dumps(FUZZY, ensure_ascii=False), "utf-8")
 # 지번 하나에 여러 단지(예: 일산 후곡마을 23개 단지가 같은 큰 지번)면 한 점에 겹치므로 '근사(2)'로 바꿔 화면에서 그 점 둘레로 퍼뜨림
 # (OSM 이름 맞추기도 '후곡마을' 하나에 '후곡마을(○○)' 26곳이 붙는 일이 있어 출처와 상관없이 적용)
 _jp = Counter((a[-1][0], a[-1][1]) for a in apts.values() if a[-1] and a[-1][2] == 1)

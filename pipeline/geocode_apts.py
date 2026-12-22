@@ -34,6 +34,9 @@ for p in (ROOT / "docs" / "data" / "apt").glob("*.json"):
         if row[5] and row[5][2] == 1:
             EXACT.add((p.stem, row[2], row[1]))
 
+# 이름 일부로만 맞춘 단지(build.py가 저장) — 다른 단지에 잘못 붙었는지 지번 좌표로 확인해야 해서 같이 찾음
+_fz = IN / "geo" / "fuzzy.json"
+FZ = {tuple(x) for x in json.loads(_fz.read_text("utf-8"))} if _fz.exists() else set()
 # 단지별 지번(많이 나온 순). 같은 동에 같은 이름 단지가 여럿(예: 화성 양노리 스타캐슬 2곳)일 수 있어 단지 번호(aptSeq)로 나눔
 JB = defaultdict(Counter)
 _yms = sorted({p.stem.split("_")[1] for p in (IN / "molit").glob("*_*.csv")})
@@ -45,7 +48,7 @@ for p in sorted((IN / "molit").glob("*.csv")):
         for r in csv.DictReader(f):
             k = (code, r["umdNm"].strip(), r["aptNm"].strip())
             jb = (r.get("jibun") or "").strip()
-            if k not in EXACT and re.fullmatch(r"(산)?\d+(-\d+)?", jb):
+            if (k not in EXACT or k in FZ) and re.fullmatch(r"(산)?\d+(-\d+)?", jb):
                 JB[k + ((r.get("aptSeq") or "").strip(),)][jb] += 1
 
 

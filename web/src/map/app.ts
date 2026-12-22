@@ -480,7 +480,7 @@ function openLeaf(l){
 /** o.map: 목록의 '지도에서 보기' — 단지 화면을 낮게(peek) 열어 지도에서 단지가 보이게(focusApt가 시트 위 지도 칸으로 옮김). 표식 누르기·검색은 크게(full) */
 async function goApt(i,li,o){if(!AP[i]&&li!=null)await loadLeaf(li);const a=AP[i];if(!a)return;map.setView([a.lat,a.lng],15);openApt(a,undefined,false,o&&o.map?"peek":"full");}
 function chart(T,fa,J){
-  const W=340,H=160,pl=38,pb=18,ts=T.filter(t=>fa==="all"||Math.floor(t.a)==fa),js=(J||[]).filter(t=>fa==="all"||Math.floor(t.a)==fa);if(!ts.length)return "";
+  const W=340,H=160,pl=38,pb=18,ts=T.filter(t=>fa==="all"||String(t.a)===fa),js=(J||[]).filter(t=>fa==="all"||String(t.a)===fa);if(!ts.length)return "";
   const ps=ts.map(t=>t.p).concat(js.map(t=>t.p)),lo=Math.min(...ps)*.95,hi=Math.max(...ps)*1.05,x=d=>pl+(W-pl-6)*(d-HD0)/(365-HD0),y=p=>6+(H-pb-6)*(1-(p-lo)/(hi-lo||1));
   let g="";for(let k=0;k<=3;k++){const p=lo+(hi-lo)*k/3;g+=`<line x1="${pl}" x2="${W}" y1="${y(p)}" y2="${y(p)}" stroke="#eee"/><text x="${pl-3}" y="${y(p)+3}" font-size="9" text-anchor="end" fill="#888">${eokM(p)}</text>`;}
   for(let d=HD0;d<365;d+=183)g+=`<text x="${x(d)}" y="${H-3}" font-size="9" fill="#888">${dstr(d).slice(2,7)}</text>`;
@@ -500,13 +500,15 @@ const gHL=L.layerGroup().addTo(map);let _hlI=null;
 function hlApt(a){if(_hlI===a.i)return;_hlI=a.i;gHL.clearLayers();if(a.q===3)return;
   L.marker([a.lat,a.lng],{interactive:false,keyboard:false,zIndexOffset:9000,icon:L.divIcon({className:"",html:'<div class="hlring"><i></i><i></i></div>',iconSize:[0,0]})}).addTo(gHL);}
 function openApt(a,fa,keep,size){
-  if(S.sel!==a.i)gPl.clearLayers();S.sel=a.i;hlApt(a);if(!keep&&a.q!==3)setTimeout(()=>focusApt(a),80);const l=LEAF[a.li],areas={};a.T.forEach(t=>{const k=Math.floor(t.a);areas[k]=(areas[k]||0)+1;});
-  const keys=Object.keys(areas).sort((x,y)=>areas[y]-areas[x]);
-  if(fa==null)fa=(S.size!=="all"&&keys.find(k=>band(+k)===S.size))||keys[0];_fa=fa;
-  const ts=a.T.filter(t=>fa==="all"||Math.floor(t.a)==fa),okA=ts.filter(t=>!t.x),ok=okA.filter(t=>t.d>=0),last=okA[0],md=med(ok.map(t=>t.p));
+  if(S.sel!==a.i)gPl.clearLayers();S.sel=a.i;hlApt(a);if(!keep&&a.q!==3)setTimeout(()=>focusApt(a),80);const l=LEAF[a.li],areas={};a.T.forEach(t=>{const k=String(t.a);areas[k]=(areas[k]||0)+1;});
+  // 면적 탭 = 전용면적 타입(84.97㎡·84.95㎡ 등, 같은 84㎡형 안의 A·B·C 타입). 처음엔 지도 대표가를 낸 타입
+  const keys=Object.keys(areas).sort((x,y)=>areas[y]-areas[x]),rb=S.size!=="all"&&a.rep[S.size];
+  if(fa!=null&&fa!=="all"&&!areas[fa])fa=null;
+  if(fa==null)fa=(rb&&areas[String(rb.a)]&&String(rb.a))||(S.size!=="all"&&keys.find(k=>band(+k)===S.size))||keys[0];_fa=fa;
+  const ts=a.T.filter(t=>fa==="all"||String(t.a)===fa),okA=ts.filter(t=>!t.x),ok=okA.filter(t=>t.d>=0),last=okA[0],md=med(ok.map(t=>t.p));
   const rp=fa==="all"?a.rep.all:repOf(ts),bigP=rp?rp.p:last?last.p:null;
   const pk=okA.reduce((m,t)=>!m||t.p>m.p?t:m,null),drop=last&&pk?Math.round((last.p/pk.p-1)*100):null;
-  const js=a.J.filter(t=>t.d>=0&&(fa==="all"||Math.floor(t.a)==fa)),jmd=med(js.map(t=>t.p)),jFew=js.length<3||ok.length<3,jr=jmd&&md&&!jFew?Math.round(jmd/md*100):null;
+  const js=a.J.filter(t=>t.d>=0&&(fa==="all"||String(t.a)===fa)),jmd=med(js.map(t=>t.p)),jFew=js.length<3||ok.length<3,jr=jmd&&md&&!jFew?Math.round(jmd/md*100):null;
   const K=a.K,cm=S.work?commute(a):null;
   const b=budget(l.reg>0,!(l.m??1)),bm=budMax(l.reg>0,!(l.m??1)),fc=bigP!=null?fitCls(bigP,l):"na";
   const q=encodeURIComponent(`${l.f} ${a.umd} ${a.name} 매물`);
@@ -521,7 +523,7 @@ function openApt(a,fa,keep,size){
   // 관심단지 새 소식: 처음 그릴 때 계산해 두고(면적 탭을 바꿔도 유지) 본 것으로 기록
   if(_nwI!==a.i){_nwI=a.i;_nwV=null;if(S.fav.has(a.key)){const nw=nDiff(trs(a),NEWS[a.key]);_nwV=nw&&(nw.n||nw.cx)?newsView(nw):null;NEWS[a.key]=nSnap(trs(a),today());newsSave();newsCount();}}
   // 화면은 React(web/src/AptSheet.tsx)가 그린다. 여기서는 보여 줄 값만 만들어 넘김
-  showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,approx:a.q>1,nopos:a.q===3,lead:a.lead?`${a.umd.split(" ").pop()} ㎡당 실거래가 1위 · ${a.lead.of}곳 중 · ㎡당 ${a.lead.v.toLocaleString()}만 원(최근 1년 중위 · 거래 ${a.lead.n}건)`:null,fav:S.fav.has(a.key),key:a.key,news:_nwV,sizes:keys.slice(0,4),fa:String(fa),
+  showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,approx:a.q>1,nopos:a.q===3,lead:a.lead?`${a.umd.split(" ").pop()} ㎡당 실거래가 1위 · ${a.lead.of}곳 중 · ㎡당 ${a.lead.v.toLocaleString()}만 원(최근 1년 중위 · 거래 ${a.lead.n}건)`:null,fav:S.fav.has(a.key),key:a.key,news:_nwV,sizes:keys.slice(0,8).sort((x,y)=>+x-+y),fa:String(fa),
     big:bigP!=null?eokM(bigP):"-",lastSub:rp?repTxt(rp):last?dstr(last.d).slice(2)+" · "+last.fl+"층":"",
     lastT:rp&&last?`마지막 거래 ${eokM(last.p)} (${dstr(last.d).slice(2)} · ${last.fl}층${last.r?" · 직거래":""})`:"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa,a.J),
     peak:pk&&last?{v:drop===0?"최고가":drop+"%",s:`최고 ${eokM(pk.p)} (${dstr(pk.d).slice(2,7)})`}:null,
@@ -533,8 +535,8 @@ function openApt(a,fa,keep,size){
     cost:bigP!=null?{p:bigP,reg:l.reg>0,jb:!(l.m??1),area:fa==="all"?null:+fa}:null,
     // 전세 위험 신호(React JeonseBox가 map/jeonse.ts로 계산): 최근 1년 같은 면적 매매가·전세 보증금(만 원), 기간, 수도권 여부
     jeo:{s:ok.map(t=>t.p),j:js.map(t=>t.p),from:META.start.slice(0,4)+"."+META.start.slice(4),to:META.end.slice(0,4)+"."+META.end.slice(4),metro:!!(l.m??1),area:fa==="all"?null:+fa},
-    trades:ts.slice(0,40).map(t=>({d:dstr(t.d).slice(2),r:!!t.r,x:!!t.x,a:Math.floor(t.a),fl:t.fl,p:eokM(t.p)})),
-    jeonse:js.slice().sort((x,y)=>y.d-x.d).slice(0,30).map(t=>({d:dstr(t.d).slice(2),a:Math.floor(t.a),p:eokM(t.p)})),
+    trades:ts.slice(0,40).map(t=>({d:dstr(t.d).slice(2),r:!!t.r,x:!!t.x,a:t.a,fl:t.fl,p:eokM(t.p)})),
+    jeonse:js.slice().sort((x,y)=>y.d-x.d).slice(0,30).map(t=>({d:dstr(t.d).slice(2),a:t.a,p:eokM(t.p)})),
     region:l.r||null},keep?sheet.className||"full":size||"full");
   drawA();
 }// 택지지구·철도 화면은 React(web/src/MapSheets.tsx)가 그린다
