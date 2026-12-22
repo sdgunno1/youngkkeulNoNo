@@ -164,8 +164,8 @@ details.cost>summary,details.memo>summary,.sec>details>summary{color:var(--t1);f
 .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
 @keyframes ydot{0%,60%,100%{opacity:.25}30%{opacity:.9}}
 .aic-in{display:flex;align-items:center;gap:8px;padding:10px 12px 6px;border-top:1px solid var(--g1);position:relative}
-.aic-in input{flex:1;min-width:0;border:1px solid var(--g2);border-radius:20px;background:var(--g1);padding:10px 52px 10px 14px;font-size:14px;font-family:inherit;color:var(--t1)}
-.aic-in input:focus{outline:0;border-color:var(--rk);background:#fff}
+.aic-in textarea{resize:none;line-height:1.4;max-height:120px;overflow-y:hidden;display:block;flex:1;min-width:0;border:1px solid var(--g2);border-radius:20px;background:var(--g1);padding:10px 52px 10px 14px;font-size:14px;font-family:inherit;color:var(--t1)}
+.aic-in textarea:focus{outline:0;border-color:var(--rk);background:#fff}
 .acnt{position:absolute;right:62px;top:50%;transform:translateY(-35%);font-size:10.5px;color:var(--g3);pointer-events:none}
 .asend{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:var(--rk);color:#fff;cursor:pointer;display:grid;place-items:center}.asend:disabled{background:var(--g2);cursor:default}
 .aic-f{font-size:10.5px;color:var(--g3);text-align:center;padding:2px 12px calc(8px + env(safe-area-inset-bottom))}
@@ -190,3 +190,12 @@ details.cost>summary,details.memo>summary,.sec>details>summary{color:var(--t1);f
 /* 동네 1위(같은 동 ㎡당 실거래가 1위) */
 .am.lead{position:relative}.am.lead::before{content:"👑";position:absolute;left:-7px;top:-11px;font-size:13px;line-height:1;filter:drop-shadow(0 1px 1px #0004)}
 .leadl{margin:4px 0 2px;font-size:12px;color:#7a5a00;background:#fff6d6;border-radius:8px;padding:4px 8px;display:inline-block}
+/* 고른 단지 강조 고리(깜빡임) */
+.hlring{position:absolute;left:0;top:0;pointer-events:none}
+.hlring i{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;border:4px solid #7c4dff;box-shadow:0 0 0 3px #fff8;animation:hlp 1.4s ease-out infinite}
+.hlring i+i{animation-delay:.7s}
+@keyframes hlp{0%{transform:scale(.35);opacity:1}100%{transform:scale(1.5);opacity:0}}
+.am.oth.sel{background:#e03131!important;opacity:1}.am.oth.sel b,.am.oth.sel small{color:#fff!important}
+.am-me{white-space:pre-wrap}
+.aic-in{align-items:flex-end}.aic-in .asend{margin-bottom:1px}
+.aic-in .acnt{top:auto;bottom:15px;transform:none}

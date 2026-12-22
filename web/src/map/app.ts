@@ -205,9 +205,10 @@ function drawA(){
   for(const a of noP){const t=a.last.all;if(!t)continue;
     if(a._pz!==z){const pp=map.project([a.lat,a.lng],z);a._pz=z;a._px=Math.round(pp.x);a._py=Math.round(pp.y);}
     const x=a._px-ox,y=a._py-oy,bx=[x-27,y-40,x+27,y-4],hit=placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1]);
-    if(hit||labels>=AMAX){if(dots++<AMAX)dt.push({k:"d"+a.i,ll:[a.lat,a.lng],col:"#a8adbb",c:()=>openApt(a)});continue;}
+    const sl=a.i===S.sel;
+    if((hit||labels>=AMAX)&&!sl){if(dots++<AMAX)dt.push({k:"d"+a.i,ll:[a.lat,a.lng],col:"#a8adbb",c:()=>openApt(a)});continue;}
     labels++;placed.push(bx);
-    it.push({k:a.i,ll:[a.lat,a.lng],h:`<div class="am oth${a.q>1?" ap":""}${a.lead?" lead":""}"><b>${eokM(t.p)}</b><small>${Math.round(t.a)}㎡</small></div>`,z:0,c:()=>openApt(a)});}
+    it.push({k:a.i,ll:[a.lat,a.lng],z:sl?5000:0,h:`<div class="am oth${sl?" sel":""}${a.q>1?" ap":""}${a.lead?" lead":""}"><b>${eokM(t.p)}</b><small>${Math.round(t.a)}㎡</small></div>`,c:()=>openApt(a)});}
   syncM(gA,CA,it);syncDots(dt);
 }
 function drawDev(){if(same("dev",S.dev?vsig():"off"))return;
@@ -379,7 +380,7 @@ function goSchool(nm){const go=()=>{const a=AP[S.sel];if(!a)return;const b=nm.re
   const c=(SCHOOLS||[]).filter(x=>x[1]==="e"&&(x[0]===b+"초등학교"||x[0].startsWith(b+"초"))).sort((p,q)=>km(a,{lat:p[2],lng:p[3]})-km(a,{lat:q[2],lng:q[3]}))[0];
   if(c)goPlace(c[2],c[3],c[0].replace("초등학교","초"),"초");else alertBox("학교 위치를 찾지 못했어요");};
   if(SCHOOLS&&SCHOOLS.length)go();else getJ("data/school.json").then(x=>{SCHOOLS=x;go();});}
-function hideSheet(){gPl.clearLayers();_nwI=null;sheet.className="";S.sel=null;drawA();setTab("map");navRec(null);}
+function hideSheet(){gPl.clearLayers();gHL.clearLayers();_hlI=null;_nwI=null;sheet.className="";S.sel=null;drawA();setTab("map");navRec(null);}
 // ── 뒤로·앞으로 ──
 // 화면(시트 종류·단지) 하나가 기록 한 칸. 같은 화면을 다시 그리면(별 누름·예산 바꿈 등) 칸을 늘리지 않고 덮어씀.
 // 지도를 옮기면 지금 칸의 지도 위치만 고침 → 뒤로 가면 그 화면과 그때 보던 지도 위치로 돌아감.
@@ -480,8 +481,12 @@ function nearestDev(a){let best=null;RAIL.forEach(r=>r.lines.forEach(l=>l.forEac
 function focusApt(a){if(!a||a.lat==null)return;const sz=map.getSize(),pt=map.latLngToContainerPoint([a.lat,a.lng]),mob=innerWidth<=820;
   if(mob){const top=sz.y*.08+60,bot=sz.y*.42;if(pt.y<top||pt.y>bot||pt.x<30||pt.x>sz.x-30)map.panBy([pt.x-sz.x/2,pt.y-sz.y*.27],{animate:true});}
   else{const right=sz.x-440;if(pt.x>right-30||pt.x<40||pt.y<80||pt.y>sz.y-40)map.panBy([pt.x-(right/2),pt.y-sz.y/2],{animate:true});}}
+// 고른 단지 강조: 깜빡이는 고리(목록의 '지도'·표식 누르기 모두). 단지 화면을 닫으면 지움
+const gHL=L.layerGroup().addTo(map);let _hlI=null;
+function hlApt(a){if(_hlI===a.i)return;_hlI=a.i;gHL.clearLayers();if(a.q===3)return;
+  L.marker([a.lat,a.lng],{interactive:false,keyboard:false,zIndexOffset:9000,icon:L.divIcon({className:"",html:'<div class="hlring"><i></i><i></i></div>',iconSize:[0,0]})}).addTo(gHL);}
 function openApt(a,fa,keep,size){
-  if(S.sel!==a.i)gPl.clearLayers();S.sel=a.i;if(!keep&&a.q!==3)setTimeout(()=>focusApt(a),80);const l=LEAF[a.li],areas={};a.T.forEach(t=>{const k=Math.floor(t.a);areas[k]=(areas[k]||0)+1;});
+  if(S.sel!==a.i)gPl.clearLayers();S.sel=a.i;hlApt(a);if(!keep&&a.q!==3)setTimeout(()=>focusApt(a),80);const l=LEAF[a.li],areas={};a.T.forEach(t=>{const k=Math.floor(t.a);areas[k]=(areas[k]||0)+1;});
   const keys=Object.keys(areas).sort((x,y)=>areas[y]-areas[x]);
   if(fa==null)fa=(S.size!=="all"&&keys.find(k=>band(+k)===S.size))||keys[0];_fa=fa;
   const ts=a.T.filter(t=>fa==="all"||Math.floor(t.a)==fa),okA=ts.filter(t=>!t.x),ok=okA.filter(t=>t.d>=0),last=okA[0],md=med(ok.map(t=>t.p));

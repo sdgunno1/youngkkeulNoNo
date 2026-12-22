@@ -39,7 +39,10 @@ export function AiChat() {
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
   const body = useRef<HTMLDivElement>(null);
-  const inp = useRef<HTMLInputElement>(null);
+  const inp = useRef<HTMLTextAreaElement>(null);
+  /** 입력칸 높이를 글 줄 수에 맞춤(최대 5줄쯤) */
+  const grow = (el: HTMLTextAreaElement | null) => { if (!el) return; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 120) + "px"; el.style.overflowY = el.scrollHeight > 120 ? "auto" : "hidden"; };
+  useEffect(() => { if (!q) grow(inp.current); }, [q]);
   const toTop = useRef(false);
 
   useEffect(() => {
@@ -142,6 +145,9 @@ export function AiChat() {
         if (!cmAi) info.push(`직장(${wp.n})까지 출퇴근 시간을 말하지 않아 지하철 기준 추정 60분 안으로 찾았어요. '40분 안'처럼 말하면 바꿀게요`);
       }
       if (!STN_ASK.test(qa)) got = got.filter((c) => c.t !== "stn");
+      // AI가 글에 없는 가격을 만든 경우(예: '자금 1.5억'을 '15억 이하'로) 버림: 글 속 숫자와 같거나 정수부가 같을 때만
+      const nums = (qa.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+      got = got.filter((c) => c.t !== "pmax" || nums.some((n) => n === c.v || n === Math.floor(c.v)));
       const real = got.filter((c) => c.t !== "miss");
       if (!real.length && !p?.pri) {
         const miss = got.filter((c) => c.t === "miss");
@@ -260,8 +266,21 @@ export function AiChat() {
             {busy && <div className="am-bot typing" aria-label="찾는 중"><i /><i /><i /></div>}
           </div>
           <form className="aic-in" onSubmit={(e) => { e.preventDefault(); send(q); }}>
-            <input ref={inp} value={q} maxLength={QMAX} placeholder={FBON ? "예: 광명 7억 이하 역 가까운 곳" : "지금은 AI를 쓸 수 없어요"} disabled={!FBON}
-              onChange={(e) => setQ(e.target.value)} aria-label="조건 말하기" />
+            {/* Enter 보내기 · Shift/Alt+Enter 줄바꿈(한글 입력 중 Enter는 글자 확정만) · 5줄까지 늘어남 */}
+            <textarea ref={inp} value={q} maxLength={QMAX} rows={1} placeholder={FBON ? "예: 광명 7억 이하 역 가까운 곳" : "지금은 AI를 쓸 수 없어요"} disabled={!FBON}
+              onChange={(e) => { setQ(e.target.value); grow(e.target); }} aria-label="조건 말하기"
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                if (e.shiftKey) return; // 기본 동작이 줄바꿈
+                e.preventDefault();
+                if (e.altKey) {
+                  const el = e.currentTarget, a = el.selectionStart, b = el.selectionEnd, v = (q.slice(0, a) + "\n" + q.slice(b)).slice(0, QMAX);
+                  setQ(v);
+                  requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = Math.min(a + 1, v.length); grow(el); });
+                  return;
+                }
+                send(q);
+              }} />
             <small className="acnt">{q.length}/{QMAX}</small>
             <button type="submit" className="asend" disabled={busy || !q.trim() || !FBON} aria-label="보내기">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>

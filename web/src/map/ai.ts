@@ -164,7 +164,7 @@ export function parseMoney(t: string): Money {
     const m = manOf(mi);
     if (m >= 500 && m <= 1e5) { inc = Math.round(m); rest = rest.replace(mi[0], " "); }
   }
-  const mc = rest.match(new RegExp(String.raw`(모은\s*돈|모아\s*(?:둔|논|놓은|놨던)\s*돈|현금|자산|저축|종잣돈|자기\s*자본|자기자금)[^\d]{0,8}?` + NUM));
+  const mc = rest.match(new RegExp(String.raw`(모은\s*돈|모아\s*(?:둔|논|놓은|놨던)\s*(?:돈|자금|자산)|가진\s*돈|보유\s*(?:자금|현금|자산)|현금|자산|자금|목돈|저축|종잣돈|자기\s*자본|자기자금)[^\d]{0,8}?` + NUM));
   if (mc) {
     const v = +mc[2].replace(",", ""), e = mc[3] ? manOf(mc) / 1e4 : v >= 100 ? v / 1e4 : v;
     if (e > 0 && e <= 200) { cash = Math.round(e * 100) / 100; rest = rest.replace(mc[0], " "); }
