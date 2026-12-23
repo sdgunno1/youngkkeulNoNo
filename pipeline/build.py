@@ -741,6 +741,8 @@ for sd in dict.fromkeys(l["s"] for l in LEAF):
         la, lo = 37.25, 127.25
     if sd == "전남광주":                   # 섬이 많아 중심이 바다쪽 → 광주·나주 사이로
         la, lo = 35.05, 126.82
+    if sd == "인천":                       # 옹진군 섬까지 넣으면 중심이 서해 바다 위 → 인천시청(구월동) 쪽으로
+        la, lo = 37.456, 126.705
     b = SBY[sd]
     SIDOS.append({"s": sd, "lat": round(la, 4), "lng": round(lo, 4), "nn": {k: len(b[k]) for k in ("59", "84", "L", "all")},
                   "med": {k: (statistics.median(b[k]) if len(b[k]) >= 10 else None) for k in ("59", "84", "L", "all")}})
