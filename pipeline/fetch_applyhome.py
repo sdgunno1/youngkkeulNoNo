@@ -3,7 +3,10 @@
 - 최근 180일 안에 모집공고가 난 전국 아파트 분양을 모은다.
 - 공급위치 주소는 브이월드 지오코더로 좌표를 찾는다(번지 → 도로명 → 동 중심 순).
   찾은 좌표는 input/applyhome/geo.json에 저장해 다시 묻지 않는다.
-- 호출은 1초에 1번, 오류·한도 응답이 오면 멈춘다(키는 출력하지 않음).
+- 호출은 1초에 1번, 청약홈(공공데이터포털) 오류·한도 응답이 오면 멈춘다(키는 출력하지 않음).
+- 브이월드 키: VWORLD_SERVER_KEY(서버용, 있으면) → 없으면 VWORLD_KEY. 키가 없거나 브이월드 오류·한도·접속 실패면
+  위치 찾기만 멈추고(경고 한 줄, 주소·키 없음) 이미 찾은 좌표(geo.json)로 apply.json을 만든다. 좌표가 없는 새 공고는
+  이번에는 빠지고 '못 찾음'으로 적지 않아 다음 실행 때 다시 찾는다.
 """
 import json, os, re, sys, time, datetime, urllib.parse, urllib.request
 from pathlib import Path
@@ -12,14 +15,32 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "input" / "applyhome"
 OUT.mkdir(parents=True, exist_ok=True)
 DKEY = os.environ.get("DATA_GO_KR_KEY", "")
-VKEY = os.environ.get("VWORLD_KEY", "")
-if not DKEY or not VKEY:
-    sys.exit("DATA_GO_KR_KEY, VWORLD_KEY 환경변수가 필요합니다")
-AREAS = {"서울", "경기", "인천"}
+# 서버용 키(VWORLD_SERVER_KEY)가 있으면 그것, 없거나 비었으면 화면용과 같은 VWORLD_KEY(서버용 키를 넣기 전까지는 예전과 같음)
+VKEY = (os.environ.get("VWORLD_SERVER_KEY") or "").strip() or (os.environ.get("VWORLD_KEY") or "").strip()
+if not DKEY:
+    sys.exit("DATA_GO_KR_KEY 환경변수가 필요합니다")
 URL = "https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/getAPTLttotPblancDetail"
 
 
-def get(url, tries=2):
+def mask(t):
+    """주소(URL)와 키(원문·URL 인코딩)를 지움 — 자르기 전에 부른다"""
+    t = re.sub(r"https?://\S+", "(주소 생략)", str(t))
+    for k in {DKEY, VKEY, urllib.parse.quote(DKEY, safe=""), urllib.parse.quote(VKEY, safe=""), urllib.parse.quote_plus(DKEY), urllib.parse.quote_plus(VKEY)} - {""}:
+        t = t.replace(k, "***")
+    return t
+
+
+def warn(msg):
+    """경고 한 줄: 주소(URL)·키는 지우고, GitHub Actions에서는 ::warning:: 표시"""
+    msg = re.sub(r"[\x00-\x1f\x7f]", " ", mask(msg))[:300]
+    print("::warning::" + msg.replace("%", "%25") if os.environ.get("GITHUB_ACTIONS") else "경고: " + msg, flush=True)
+
+
+class VWorldStop(Exception):
+    """브이월드 오류·한도·접속 실패: 위치 찾기만 멈춤(청약 자료 갱신은 계속)"""
+
+
+def get(url, tries=2, vworld=False):
     for i in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "youngkkeulnono-pipeline"}), timeout=30) as r:
@@ -27,6 +48,8 @@ def get(url, tries=2):
         except Exception as e:  # 키가 섞인 URL은 출력하지 않는다
             err = type(e).__name__
             time.sleep(2)
+    if vworld:
+        raise VWorldStop(f"브이월드 접속 실패({err})")
     sys.exit(f"호출 실패({err}) — 중단")
 
 
@@ -37,7 +60,7 @@ def fetch_list(days=180):
         q = urllib.parse.urlencode({"page": page, "perPage": 500, "serviceKey": DKEY, "cond[RCRIT_PBLANC_DE::GTE]": since})
         d = get(f"{URL}?{q}")
         if "data" not in d:
-            sys.exit(f"청약홈 응답 이상: {str(d)[:200]} — 중단")
+            sys.exit(f"청약홈 응답 이상: {mask(d)[:200]} — 중단")
         rows += d["data"]
         time.sleep(1)
         if page * 500 >= d.get("matchCount", 0):
@@ -66,12 +89,13 @@ def models(k):
 def vw(params):
     q = urllib.parse.urlencode({**params, "key": VKEY, "format": "json", "errorformat": "json"})
     base = "https://api.vworld.kr/req/address" if params.get("service") == "address" else "https://api.vworld.kr/req/search"
-    d = get(f"{base}?{q}")
+    d = get(f"{base}?{q}", vworld=True)
     time.sleep(1)
-    r = d.get("response", {})
+    r = d.get("response", {}) if isinstance(d, dict) else {}
     st = r.get("status")
     if st == "ERROR":
-        sys.exit(f"브이월드 오류: {r.get('error', {}).get('text', '')[:120]} — 중단")
+        e = r.get("error") or {}
+        raise VWorldStop(f"브이월드 오류 {str(e.get('code', ''))[:40]}: {str(e.get('text', ''))[:100]}")
     return r if st == "OK" else None
 
 
@@ -118,11 +142,20 @@ def main():
     tmp.write_text(json.dumps({"asOf": datetime.date.today().isoformat(), "rows": sup}, ensure_ascii=False), "utf-8"); tmp.replace(sf)
     gf = OUT / "geo.json"
     geo = json.loads(gf.read_text("utf-8")) if gf.exists() else {}
-    out, miss = [], 0
+    out, miss, skip = [], 0, 0
+    vw_stop = "" if VKEY else "브이월드 키(VWORLD_SERVER_KEY·VWORLD_KEY) 없음"
     for r in rows:
         k = r["HOUSE_MANAGE_NO"]
         if k not in geo:
-            geo[k] = geocode(r["HSSPLY_ADRES"] or "")
+            if vw_stop:   # 위치 찾기를 멈춘 뒤: 이번에는 빼고 geo.json에 적지 않음(다음 실행 때 다시)
+                skip += 1
+                continue
+            try:
+                geo[k] = geocode(r["HSSPLY_ADRES"] or "")
+            except VWorldStop as e:
+                vw_stop = str(e)
+                skip += 1
+                continue
         g = geo[k]
         if not g:
             miss += 1
@@ -139,9 +172,12 @@ def main():
         r.append(mdl[r[0]])
     tmp = mf.with_suffix(".tmp"); tmp.write_text(json.dumps(mdl, ensure_ascii=False), "utf-8"); tmp.replace(mf)
     tmp = gf.with_suffix(".tmp"); tmp.write_text(json.dumps(geo, ensure_ascii=False), "utf-8"); tmp.replace(gf)
+    if vw_stop:
+        warn(f"청약 공고 위치 찾기를 멈춤: {vw_stop} — 이미 찾은 좌표로 계속, 좌표 없는 새 공고 {skip}건은 이번에 빠지고 다음 실행 때 다시 찾음")
     f = OUT / "apply.json"; tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps({"asOf": datetime.date.today().isoformat(), "rows": out}, ensure_ascii=False), "utf-8"); tmp.replace(f)
-    print(f"입주물량용 공고 {len(sup)}건 · 청약 공고 {len(rows)}건 중 좌표 {len(out)}건(동 중심 근사 {sum(1 for x in out if x[5] == 2)}건, 못 찾음 {miss}건) → {f}")
+    print(f"입주물량용 공고 {len(sup)}건 · 청약 공고 {len(rows)}건 중 좌표 {len(out)}건(동 중심 근사 {sum(1 for x in out if x[5] == 2)}건, 못 찾음 {miss}건"
+          + (f", 위치 찾기 멈춰 이번에 뺀 새 공고 {skip}건" if skip else "") + f") → {f}")
 
 
 if __name__ == "__main__":

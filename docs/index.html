@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>영끌노노 내집 찾기</title>
-<!-- 보안 정책: 이 사이트·Leaflet·브이월드 스크립트만 실행, 글자 속 스크립트(onerror 등)는 실행 안 됨 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://api.vworld.kr; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https://api.vworld.kr https://*.vworld.kr https://unpkg.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.vworld.kr; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
+<!-- 보안 정책: 이 사이트·Leaflet 1.9.4 파일·브이월드 자료(JSONP: req/data·req/search)만 실행, 글자 속 스크립트(onerror 등)는 실행 안 됨.
+     unpkg는 Leaflet 1.9.4 경로만 허용(같은 CDN의 다른 패키지는 막음). 다른 사이트 안에 넣기(frame) 막기는 meta로 안 되어 src/framebust.ts가 함 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js https://api.vworld.kr/req/data https://api.vworld.kr/req/search; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https://api.vworld.kr https://*.vworld.kr https://unpkg.com/leaflet@1.9.4/dist/images/; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.vworld.kr; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
+<!-- 다른 사이트의 frame 안에서 열리면 화면을 보이지 않게 둠(src/framebust.ts가 맨 위 창일 때만 이 줄을 지움) -->
+<style id="fbust">html{display:none!important}</style>
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -17,11 +20,11 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'><path d='M3 21 L22 4 L41 21' fill='none' stroke='%233b3355' stroke-width='7.5' stroke-linecap='round' stroke-linejoin='round'/><path d='M7 19 L22 7.5 L37 19 V35 a5 5 0 0 1 -5 5 H12 a5 5 0 0 1 -5 -5 Z' fill='%23ffd6de' stroke='%233b3355' stroke-width='1.8' stroke-linejoin='round'/><path d='M3 21 L22 4 L41 21' fill='none' stroke='%23ff7b93' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/><circle cx='16' cy='26' r='2.3' fill='%233b3355'/><circle cx='28' cy='26' r='2.3' fill='%233b3355'/><circle cx='16.8' cy='25.2' r='.8' fill='%23fff'/><circle cx='28.8' cy='25.2' r='.8' fill='%23fff'/><ellipse cx='12' cy='31' rx='2.6' ry='1.6' fill='%23ff7b93' opacity='.6'/><ellipse cx='32' cy='31' rx='2.6' ry='1.6' fill='%23ff7b93' opacity='.6'/><path d='M19.5 30.5 Q22 33.5 24.5 30.5' fill='none' stroke='%233b3355' stroke-width='1.8' stroke-linecap='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css" integrity="sha384-2nNKoOPayicGa+aRguOQuiZP+RqQ4G3jalfDeOgftkKD7zBM2gJXTwcFqCZltdv0" crossorigin="anonymous">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" crossorigin src="./assets/index-C2TaHhSo.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DE1Hmt0t.css">
+  <script type="module" crossorigin src="./assets/index-DF4-KobG.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D-Yo4iOE.css">
 </head>
 <body>
 <div class="stage">
@@ -54,15 +57,16 @@
     <li><b>관심단지</b>: 단지 화면의 별 버튼으로 저장(이 기기에만)</li>
   </ul>
   <p>개발호재는 공식 계획만, 가격 전망은 쓰지 않아요. 매물은 공식 공개 API가 없어 단지 화면에서 검색으로 연결해요.</p>
+  <p>방문 수 세기·개선 제안·AI 질문에는 남용을 막으려고 브라우저에서 날마다 바뀌는 무작위 번호를 함께 보내요. 서버는 이 번호를 해시로만 하루 동안 써요.</p>
   <details class="more"><summary>자료 한계·출처</summary><div class="src">
-  단지 위치: 오픈스트리트맵 단지명과 맞춘 곳은 실제 위치, 못 맞춘 곳은 동(또는 구) 중심 근처에 점선으로 표시(© OpenStreetMap contributors, ODbL).<br>
+  단지 위치: 오픈스트리트맵 단지 이름과 맞춘 곳, 실거래 지번을 브이월드 주소→좌표로 찾은 곳은 실제 위치예요. 지번 대표점·동 중심으로만 찾은 곳과 여러 단지가 한 점에 겹친 곳은 그 둘레에 점선으로 표시(위치 근사)하고, 위치를 모르는 단지(신축 등)는 지도에 찍지 않고 검색·목록에만 보여요(© OpenStreetMap contributors, ODbL).<br>
   철도 노선: 오픈스트리트맵 실제 선로(운행·공사·계획). 공식 단계·일정은 확인 후 채워요. 택지지구 단계·규모·경계는 국토교통부 택지정보 공식 자료, 경계 자료가 없는 지구만 점선 원(근사).<br>
-  규제지역(투기과열지구·조정대상지역): 서울 25개 구 전역과 경기 15곳(과천·광명·의왕·하남·구리, 성남 분당·수정·중원, 수원 영통·장안·팔달, 안양 동안, 용인 수지·기흥, 화성 동탄). 국토교통부 발표(2025.10.15 지정, 2026.6.30 추가, 2026.12.18 유지) 기준.<br>
-  실거래가·지역 지표는 국토부·KOSIS 공식 자료이고 매달 자동으로 갱신돼요. 매물을 지도에 못 올리는 이유: 비공식 수집이 필요해 운영 원칙상 하지 않아요.
+  <span id="regsrc">규제지역(투기과열지구·조정대상지역): 서울 25개 구 전역과 경기 15곳(과천·광명·의왕·하남·구리, 성남 분당·수정·중원, 수원 영통·장안·팔달, 안양 동안, 용인 수지·기흥, 화성 동탄). 국토교통부 발표(2025.10.15 지정, 2026.6.30 추가, 2026.12.18 유지) 기준.</span><br>
+  실거래가(국토교통부)는 매달, 청약 공고(청약홈)는 매주 자동으로 갱신돼요. 구·시 지역 지표(통계청 KOSIS)는 한 번 모아 둔 값이라 자동으로 바뀌지 않아요. 모은 날짜와 항목별 기준 연도는 각 지표 아래에 적어 두었어요. 매물을 지도에 못 올리는 이유: 비공식 수집이 필요해 운영 원칙상 하지 않아요.
   </div></details>
 </div>
 </div>
 
-<div id="react-root"></div>
+<div id="react-root"></div>
 </body>
 </html>

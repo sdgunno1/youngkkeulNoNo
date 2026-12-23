@@ -1,4 +1,6 @@
 // 시작점: 지도 본체(map/)를 불러오고 React 화면을 붙인다.
+// 맨 먼저: frame 안에서 열렸는지 확인(맨 위 창이면 화면 숨김을 풂)
+import "./framebust";
 import { createRoot } from "react-dom/client";
 import "./styles/tokens.css";
 import "./legacy/app.css";

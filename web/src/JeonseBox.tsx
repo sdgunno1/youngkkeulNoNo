@@ -3,9 +3,11 @@
 // 계산은 map/jeonse.ts, 근거는 research/upgrade/sources-G4.md
 // 화면: 전세가율 막대(80% 안내선) 한 줄이 핵심, 계산기·체크리스트는 접어 둠
 import { useState } from "react";
-import { jeonseRatio, hugCheck, pubToPrice, STEPS, MIN_N, HUG_WARN } from "./map/jeonse";
+import { jeonseRatio, hugCheck, hugRule, pubToPrice, STEPS, MIN_N, HUG_WARN } from "./map/jeonse";
+import { at, P, todayKST } from "./map/policy";
 import { eok } from "./map/util";
 import { Dot, More } from "./viz";
+import { Basis } from "./Basis";
 
 export interface JeoIn { s: number[]; j: number[]; from: string; to: string; metro: boolean; area: number | null }
 
@@ -17,12 +19,15 @@ export function JeonseBox({ c }: { c: JeoIn }) {
   const [mode, setMode] = useState<"pub" | "price">("pub");
   const [pv, setPv] = useState("");
   const [sen, setSen] = useState("0");
+  const [rent, setRent] = useState("");
   const r = jeonseRatio(c.s, c.j);
   const pct = r.ratio != null ? Math.round(r.ratio * 100) : null;
-  const d = num(dep) * 1e4, pIn = num(pv) * 1e4, s = num(sen) * 1e4;
+  const d = num(dep) * 1e4, pIn = num(pv) * 1e4, s = num(sen) * 1e4, mr = num(rent);
   const price = mode === "pub" ? pubToPrice(pIn) : pIn;
-  const h = d > 0 && price > 0 ? hugCheck({ deposit: d, price, senior: s, metro: c.metro }) : null;
-  const warn = Math.round(HUG_WARN * 100);
+  const h = d > 0 && price > 0 ? hugCheck({ deposit: d, price, senior: s, metro: c.metro, rent: mr }) : null;
+  const warn = Math.round(HUG_WARN * 100), H = hugRule(), mul = Math.round(H.pubMul * 100), day = todayKST();
+  // 전월세전환율: 오늘 신규 신청 기준 + 다음에 바뀌는 값(있으면)
+  const cv = at("hugConv", day)!, nx = P.hugConv.find((x) => x.eff > day);
   return (
     <details className="cost jeo">
       <summary>전세 위험 신호{c.area != null && <> · 전세가율 <b>{pct != null ? `${pct}%` : "-"}</b></>}</summary>
@@ -63,10 +68,11 @@ export function JeonseBox({ c }: { c: JeoIn }) {
             <input type="number" step={0.1} min={0} value={pv} onChange={(e) => setPv(e.target.value)} />
           </label>
           <label>선순위채권(억 원) <small>등기부 을구 근저당</small><input type="number" step={0.1} min={0} value={sen} onChange={(e) => setSen(e.target.value)} /></label>
+          <label>월세(만 원) <small>없으면 비움</small><input type="number" step={5} min={0} value={rent} onChange={(e) => setRent(e.target.value)} /></label>
         </div>
         <div className="cap">
           {mode === "pub"
-            ? <>공시가격은 <a href="https://www.realtyprice.kr" target="_blank" rel="noopener">부동산공시가격 알리미</a>에서 찾아 넣어요(× 140%로 환산, KB시세 등이 우선)</>
+            ? <>공시가격은 <a href="https://www.realtyprice.kr" target="_blank" rel="noopener noreferrer">부동산공시가격 알리미</a>에서 찾아 넣어요(× {mul}%로 환산, KB시세 등이 우선)</>
             : <>HUG가 쓰는 KB시세·부동산테크 시세를 넣어요</>}
         </div>
         {h && (
@@ -74,13 +80,14 @@ export function JeonseBox({ c }: { c: JeoIn }) {
             <div className="hl" style={{ marginTop: 8 }}><span className="hlt">보증한도 {h.limit > 0 ? m2e(h.limit) : "0"}</span>
               {h.ok ? <Dot s="ok" t="금액 조건 맞음" /> : <Dot s="bad" t="안 맞는 조건 있음" />}</div>
             <table className="tr cost-t"><tbody>
-              <tr><td>주택가격 {mode === "pub" && <small>공시가격 × 140%</small>}</td><td>{m2e(price)}</td></tr>
+              <tr><td>주택가격 {mode === "pub" && <small>공시가격 × {mul}%</small>}</td><td>{m2e(price)}</td></tr>
+              {mr > 0 && <tr><td>월세 환산 보증금 <small>보증금 + 월세 × 12 ÷ {h.rate}%</small></td><td>{m2e(h.conv)}</td></tr>}
               {h.conds.map((x, k) => <tr key={k}><td>{x.t}</td><td>{x.ok ? <Dot s="ok" t="맞음" /> : <Dot s="bad" t="아님" />}</td></tr>)}
             </tbody></table>
             <div className="cap">권리침해·전입·확정일자·임대인 보증금지 여부·신청 시기 등은 HUG 심사에서 확인</div>
           </>
         )}
-        <div className="src">근거: <a href="https://www.khug.or.kr/hug/web/ig/dr/igdr000001.jsp" target="_blank" rel="noopener">HUG 전세보증금반환보증 상품개요</a>(2026-12-21 확인) · 월세가 있으면 HUG 환산 보증금이라 결과가 달라요</div>
+        <div className="src">근거: <a href={cv.src.url} target="_blank" rel="noopener noreferrer">{cv.src.title}</a>({cv.checked} 확인) · 월세가 있으면 보증금 한도(수도권 {H.capMetro / 1e4}억·그 외 {H.capElse / 1e4}억)는 전월세전환율 {cv.value}%(오늘 신규 신청 기준{nx ? `, ${nx.eff}부터 ${nx.value}%` : ""})로 환산한 보증금으로 봐요</div>
       </More>
       <More t="계약 단계별 확인 7가지">
         {STEPS.map((g) => (
@@ -88,13 +95,14 @@ export function JeonseBox({ c }: { c: JeoIn }) {
             <small className="jg">{g.g}</small>
             <ul>
               {g.items.map((x) => (
-                <li key={x.t}><b>{x.t}</b> — {x.d} <a className="jsrc" href={x.url} target="_blank" rel="noopener">{x.src}</a></li>
+                <li key={x.t}><b>{x.t}</b> — {x.d} <a className="jsrc" href={x.url} target="_blank" rel="noopener noreferrer">{x.src}</a></li>
               ))}
             </ul>
           </div>
         ))}
       </More>
       <div className="cap">참고용 · 위험을 판정하지 않아요. 계약 전 등기부등본과 HUG·주민센터에서 꼭 확인하세요</div>
+      <Basis k={["hug", "hugConv", "hugWarn"]} />
     </details>
   );
 }

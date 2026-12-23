@@ -122,7 +122,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
     try { localStorage.setItem(HINT, "1"); } catch { /* 없어도 동작 */ }
     ai({ t: "ai", k: "chips", q: t }).then((r) => {
       setAiBusy(false);
-      if (!r.ok) { setAiNote({ k: "warn", t: r.why === "limit" ? "오늘 말로 쓰기 사용량이 다 찼어요. 아래에서 조건을 골라 주세요" : "지금은 말로 쓰기를 쓸 수 없어요. 아래에서 조건을 골라 주세요" }); return; }
+      if (!r.ok) { setAiNote({ k: "warn", t: r.why === "limit" ? "오늘 말로 쓰기 사용량이 다 찼어요. 아래에서 조건을 골라 주세요" : r.why === "busy" ? "지금 말로 쓰기 요청이 많아요. 잠시 뒤 다시 보내거나 아래에서 조건을 골라 주세요" : "지금은 말로 쓰기를 쓸 수 없어요. 아래에서 조건을 골라 주세요" }); return; }
       const p = parseChips(r.out, P);
       if (!p || (!p.chips.length && !p.pri)) { setAiNote({ k: "warn", t: "조건으로 바꾸지 못했어요. 아래에서 직접 골라 주세요" }); return; }
       // 내 예산 칩은 사용자가 켜 둔 설정이라 AI 결과에 없어도 남김
@@ -245,7 +245,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
                     <span>{keyFacts(h).join(" · ")}{ft && <em className={h.fit}>{ft}{n ? ` · 현금 ${eok(Math.max(0, n.cash))}` : ""}</em>}</span>
                     <span className="rka">
                       <button className="qb" onClick={() => goMap(h.r)}>지도</button>
-                      <a className="qb" href={`https://search.naver.com/search.naver?query=${h.r.q}`} target="_blank" rel="noopener">매물</a>
+                      <a className="qb" href={`https://search.naver.com/search.naver?query=${h.r.q}`} target="_blank" rel="noopener noreferrer">매물</a>
                     </span>
                   </div>
                   <More>

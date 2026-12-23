@@ -104,7 +104,7 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
         <h5 style={{ margin: "8px 4px 2px" }}>생활시설 <small style={{ fontWeight: 400, color: "#9ca3af" }}>크게 확대 시</small></h5>
         {["cv", "mt", "cf", "ph", "hp"].map((c) => (
           <Opt key={c} on={S.poi.has(c)} tip="소상공인시장진흥공단 상가(상권)정보" onClick={() => call("tPoi", c)}>
-            <i className={`optsw ${c}`} />{c === "hp" ? "병원·소아과" : yn.PC[c][1]}
+            <span><i className={`optsw ${c}`} />{c === "hp" ? "병원·소아과" : yn.PC[c][1]}</span>
           </Opt>
         ))}
       </>

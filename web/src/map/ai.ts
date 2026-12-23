@@ -2,6 +2,7 @@
 // 여기서 칩 종류·값 범위를 엄격히 검사해 틀린 것은 버린다. 장소 이름은 앱 자체 목록(구·시, 역, 큰 사업장)과
 // 정확히(띄어쓰기·끝말 정리 후) 같을 때만 받고, 못 찾거나 여러 곳이면 '찾지 못한 조건'으로 둔다(추측하지 않음)
 import { CHIPS, PRI_KEYS, type Chip, type Pri, type Size } from "./rank";
+import { SIDO_OF } from "./sido";
 
 /** 앱 자료의 장소 목록. lv: [번호, 시·도, 이름, 표시 이름] · st: [역 이름, 위도, 경도] · jb: [사업장 이름, 위도, 경도] */
 export interface Places { lv: [number, string, string, string][]; st: [string, number, number][]; jb: [string, number, number][] }
@@ -12,17 +13,21 @@ export const QMAX = 200;
 export const BAN = ["오를", "오른다", "오르", "상승", "투자가치", "투자 가치", "추천합니다", "추천해", "추천드", "사세요", "사야", "확실", "보장", "유망", "전망", "매수", "매도"];
 
 const norm = (s: string) => s.replace(/\s+/g, "").replace(/\(주\)|주식회사|㈜/g, "").toLowerCase();
-const SIDO: Record<string, string> = { 서울: "서울", 서울시: "서울", 서울특별시: "서울", 부산: "부산", 부산시: "부산", 부산광역시: "부산", 대구: "대구", 대구시: "대구", 대구광역시: "대구", 인천: "인천", 인천시: "인천", 인천광역시: "인천",
-  광주: "전남광주", 광주시: "전남광주", 광주광역시: "전남광주", 전남: "전남광주", 대전: "대전", 대전시: "대전", 대전광역시: "대전", 울산: "울산", 울산시: "울산", 울산광역시: "울산", 세종: "세종", 세종시: "세종",
-  경기: "경기", 경기도: "경기", 강원: "강원", 강원도: "강원", 충북: "충북", 충남: "충남", 전북: "전북", 경북: "경북", 경남: "경남", 제주: "제주", 제주도: "제주" };
+// 시·도 이름(정식·옛·짧은·'○○시' → 지금 짧은 이름)은 sido.ts의 SIDO_OF(자료 빌드 pipeline/sido.py와 같은 표)
+/** 그냥 '광주'는 옛 광주광역시(지금 전남광주통합특별시의 동·서·남·북·광산구). 경기 광주시는 '경기 광주'·'광주시'로 써야 함 */
+const GWANGJU = new Set(["광주", "광주광역시"]);
 
 /** 구·시 이름 → 지도 구역 번호들. 시·도가 다른 같은 이름(예 서울·부산 강서구)이면 null(되묻기 대신 못 찾음) */
 export function findRegion(name: string, P: Places, amb?: string[]): { v: string; li: number[] } | null {
   let s = name.trim(), sd = "";
   const sp = s.split(/\s+/);
-  if (sp.length > 1 && SIDO[sp[0]]) { sd = SIDO[sp[0]]; s = sp.slice(1).join(" "); }
+  if (sp.length > 1 && SIDO_OF[sp[0]]) { sd = SIDO_OF[sp[0]]; s = sp.slice(1).join(" "); }
   const q = norm(s);
   if (!q) return null;
+  if ((!sd || sd === "전남광주") && GWANGJU.has(q)) {
+    const g = P.lv.filter(([, ls, n]) => ls === "전남광주" && /구$/.test(n));
+    if (g.length) return { v: "광주(5개 구)", li: g.map((x) => x[0]) };
+  }
   const cut = (x: string) => x.replace(/(시|구|군)$/, "");
   const hit = (lv: Places["lv"][number]) => {
     const [, ls, n, f] = lv, city = f.includes(" ") ? f.split(" ")[0] : "";
@@ -205,9 +210,16 @@ export function localChips(t: string, P: Places, skip: string[] = []): Chip[] {
   // 지역: 낱말마다 끝말(은·는·이·가·에·에서·쪽·근처 등)을 떼고 구·시 이름과 정확히 같을 때만(최대 3곳)
   const sk = new Set(skip.map((x) => x.replace(/역$/, "")));
   const seen = new Set<string>();
-  for (const w0 of s.split(/[\s,.·/!?~]+/)) {
-    const w = w0.replace(/(에서|으로|이나|이고|이랑|은|는|이|가|에|로|쪽|근처|인근|부근|이야|야|도)$/, "");
+  const ws = s.split(/[\s,.·/!?~]+/).map((w0) => w0.replace(/(에서|으로|이나|이고|이랑|은|는|이|가|에|로|쪽|근처|인근|부근|이야|야|도)$/, ""));
+  for (let i = 0; i < ws.length; i++) {
+    const w = ws[i];
     if (w.length < 2 || w.length > 8 || sk.has(w) || seen.has(w) || /역$/.test(w)) continue;
+    // 시·도 + 다음 낱말(예 '경기 광주', '부산 강서구')은 함께 찾음. '경기도'처럼 끝말 정리에 '도'가 떨어진 것도 원래 낱말로 확인
+    const w1 = ws[i + 1];
+    if ((SIDO_OF[w] || SIDO_OF[w + "도"]) && w1 && w1.length >= 2 && !/역$/.test(w1)) {
+      const r2 = findRegion((SIDO_OF[w] ? w : w + "도") + " " + w1, P);
+      if (r2) { seen.add(w); seen.add(w1); i++; if (out.filter((c) => c.t === "region").length < 3) out.push({ t: "region", v: r2.v, li: r2.li }); continue; }
+    }
     seen.add(w);
     const r = findRegion(w, P);
     if (r && out.filter((c) => c.t === "region").length < 3) out.push({ t: "region", v: r.v, li: r.li });

@@ -1,6 +1,6 @@
 // rank.ts·ai.ts 자가 점검(정해진 입력 → 정해진 결과). 실행: (web/) npx esbuild src/map/rank.check.ts --bundle --platform=node --log-level=warning | node
 import { mergeChips, mergePri, type Chip, rank, filter, parts, score, lin, notes, plainSum, facts, PRI0, REGION_NA, type RRow, type Opt, type Pri } from "./rank";
-import { ASKBAN, priGiven, parseChips, checkSum, findRegion, findPlace, nums, type Places } from "./ai";
+import { ASKBAN, priGiven, parseChips, checkSum, findRegion, findPlace, localChips, nums, type Places } from "./ai";
 let bad = 0;
 const eq = (name: string, got: unknown, want: unknown, tol = 1e-9) => {
   const ok = typeof want === "number" && typeof got === "number" ? Math.abs(got - want) <= tol : JSON.stringify(got) === JSON.stringify(want);
@@ -88,6 +88,27 @@ eq("시·도 다른 같은 이름 → 못 찾음", findRegion("강서구", P), n
 eq("시·도를 붙이면 찾음", findRegion("부산 강서구", P), { v: "강서구", li: [1] });
 eq("시 → 구 여러 곳", findRegion("수원시", P), { v: "수원시", li: [2, 3] });
 eq("없는 곳", findRegion("판타지구", P), null);
+// 광주: 그냥 '광주'는 옛 광주광역시(전남광주 5개 구), 경기 광주시는 '경기 광주'·'광주시'일 때만. 정식 시·도 이름도 받음
+const PG: Places = {
+  lv: [[10, "경기", "광주시", "광주시"], [11, "전남광주", "동구", "동구"], [12, "전남광주", "서구", "서구"], [13, "전남광주", "남구", "남구"], [14, "전남광주", "북구", "북구"],
+    [15, "전남광주", "광산구", "광산구"], [16, "전남광주", "목포시", "목포시"], [17, "경남", "의창구", "창원시 의창구"], [18, "경남", "성산구", "창원시 성산구"], [19, "충북", "흥덕구", "청주시 흥덕구"]],
+  st: [], jb: [],
+};
+const GJ5 = { v: "광주(5개 구)", li: [11, 12, 13, 14, 15] };
+eq("광주 → 광주 5개 구", findRegion("광주", PG), GJ5);
+eq("광주광역시 → 광주 5개 구", findRegion("광주광역시", PG), GJ5);
+eq("전남 광주 → 광주 5개 구", findRegion("전남 광주", PG), GJ5);
+eq("경기 광주 → 경기 광주시", findRegion("경기 광주", PG), { v: "광주시", li: [10] });
+eq("경기도 광주시 → 경기 광주시", findRegion("경기도 광주시", PG), { v: "광주시", li: [10] });
+eq("광주시 → 경기 광주시", findRegion("광주시", PG), { v: "광주시", li: [10] });
+eq("광주 북구 → 전남광주 북구", findRegion("광주 북구", PG), { v: "북구", li: [14] });
+eq("전라남도 목포시", findRegion("전라남도 목포시", PG), { v: "목포시", li: [16] });
+eq("경상남도 창원시", findRegion("경상남도 창원시", PG), { v: "창원시", li: [17, 18] });
+eq("충청북도 청주", findRegion("충청북도 청주", PG), { v: "청주시 흥덕구", li: [19] });
+eq("말 속 '경기 광주'", localChips("경기 광주 30분 거리 신축", PG).filter((c) => c.t === "region"), [{ t: "region", v: "광주시", li: [10] }]);
+eq("말 속 '경기도 광주'", localChips("경기도 광주에서 출퇴근", PG).filter((c) => c.t === "region"), [{ t: "region", v: "광주시", li: [10] }]);
+eq("말 속 '광주'", localChips("광주에서 역세권", PG).filter((c) => c.t === "region"), [{ t: "region", ...GJ5 }]);
+eq("말 속 '광주 북구'", localChips("광주 북구 신축", PG).filter((c) => c.t === "region"), [{ t: "region", v: "북구", li: [14] }]);
 eq("역 이름", findPlace("판교역", P), { n: "판교역", lat: 37.39, lng: 127.11 });
 eq("사업장 한 곳", findPlace("네이버", P), { n: "네이버", lat: 37.35, lng: 127.1 });
 eq("사업장 여러 곳 → 못 찾음", findPlace("삼성전자", P), null);

@@ -2,19 +2,23 @@
 // 최대 집값·정책대출 계산은 map/budget.ts(budView)가 하고, 여기서는 배치만 맡는다
 import { useEffect, useRef, useState } from "react";
 import { call, useYN } from "./bridge";
-import { budget, budView, payView, saveView, type Budget, type BudView } from "./map/budget";
+import { budget, budView, payView, saveView, LTYPES, type Budget, type BudView } from "./map/budget";
+import { pc, val } from "./map/policy";
 import { eok } from "./map/util";
 import { Dot, HBar, Legend, More, SegBar, type Part } from "./viz";
+import { Basis } from "./Basis";
 import type { State } from "./map/state";
-export interface WorkRow { n: string; sub?: string; lat: number; lng: number }
+export interface WorkRow { n: string; sub?: string; lat: number; lng: number; /** 고를 수 없는 이유(수도권 밖이고 1.5km 안에 역 없음) */ off?: string }
 
 const ek = (v: number) => eok(Math.max(0, v));
+/** 가구원 수 고르기 끝(9인 이상은 청약 소득 기준이 1인마다 늘어 숫자로 고름) */
+const HM_MAX = 12;
 
 /** 최대 집값: 지역별 (모은 돈 + 대출) 막대, 어느 한도에 걸리는지 막대 2개 */
 function MaxBox({ v }: { v: BudView }) {
   const B: [string, Budget][] = [["수도권 비규제", budget(false)], ["규제지역", budget(true)], ["지방", budget(false, true)]];
   const top = Math.max(...B.map(([, b]) => b.max), 0.01);
-  const b0 = B[0][1], byInc = b0.cash + b0.loanCap, byLtv = b0.cash / (1 - b0.ltv), lt = Math.max(byInc, byLtv, 0.01);
+  const b0 = B[0][1], cap = Math.min(b0.byCap, 1e3), lt = Math.max(b0.byInc, b0.byLtv, cap, 0.01);
   return (
     <div className="maxbox lean" id="mbox">
       <div className="hl"><span className="hlt">살 수 있는 최대 집값</span><span className="hlv">수도권 비규제<b>{v.max0}</b></span></div>
@@ -29,11 +33,12 @@ function MaxBox({ v }: { v: BudView }) {
       })}
       <Legend parts={[{ k: "c", t: "모은 돈", v: 1, c: "v3" }, { k: "l", t: "대출", v: 1, c: "v1" }]} />
       <div className="hl" style={{ marginTop: 14 }}><span className="hlt">어느 한도에 걸리나</span><span className="hlv">작은 쪽이 최대</span></div>
-      <HBar t="연봉(DSR)으로" v={byInc} max={lt} lab={eok(byInc)} c={v.incMin ? "v1" : "vn"} tag={v.incMin ? "한도" : undefined} />
-      <HBar t={`LTV ${v.ltvPct}%로`} v={byLtv} max={lt} lab={eok(byLtv)} c={v.ltvMin ? "v1" : "vn"} tag={v.ltvMin ? "한도" : undefined} />
-      <div className="cap">{v.ltvMin ? "모은 돈이 한도 · 모은 돈을 늘려야 올라가요" : "연봉이 한도 · 연봉이 오르면 올라가요"}</div>
+      <HBar t="연봉(DSR)으로" v={b0.byInc} max={lt} lab={eok(b0.byInc)} c={v.incMin ? "v1" : "vn"} tag={v.incMin ? "한도" : undefined} />
+      <HBar t={`LTV ${v.ltvPct}%로`} v={b0.byLtv} max={lt} lab={eok(b0.byLtv)} c={v.ltvMin ? "v1" : "vn"} tag={v.ltvMin ? "한도" : undefined} />
+      <HBar t="수도권 대출 한도로" v={cap} max={lt} lab={eok(cap)} c={v.capMin ? "v1" : "vn"} tag={v.capMin ? "한도" : undefined} />
+      <div className="cap">{v.ltvMin ? "모은 돈이 한도 · 모은 돈을 늘려야 올라가요" : v.capMin ? "수도권·규제지역 대출 한도가 한도 · 집값이 오르면 한도가 줄어요" : "연봉이 한도 · 연봉이 오르면 올라가요"}</div>
       <More t="근거">
-        <div className="src">DSR 40%(스트레스 금리 7%, 30년) 대출 {v.dsr}{v.dsrOver ? " → 수도권 대출 상한 6억 적용(지방은 상한 없음)" : ""} · LTV 비규제 {v.ltvPct}% / 규제 {v.first ? 70 : 40}%{v.first ? " / 지방 생애최초 80%" : ""} · 금융위 2025.6.27·10.15 대책 기준. 부대비용은 빼지 않은 값이에요(단지 화면에서 따로 계산).</div>
+        <div className="src">DSR {v.dsrPct}: 가정 금리 + 스트레스 금리로 {v.term}년 상환 가정 — 수도권·규제 {v.rM}(+{+v.addM.toFixed(2)}%p) · 지방 {v.rL}(+{+v.addL.toFixed(2)}%p), {v.ltype} · DSR로 대출 {v.dsr} · 수도권·규제 대출 한도: {v.capTxt}(지방 비규제는 한도 없음) · {v.ltvTxt} · 금융위 2025.6.27·10.15 대책, 2026.12.10 스트레스 DSR 기준. 부대비용은 빼지 않은 값이에요(단지 화면에서 따로 계산).{v.stressNote ? ` 확인 필요: ${v.stressNote}.` : ""}</div>
       </More>
     </div>
   );
@@ -49,16 +54,16 @@ function PolBox({ v }: { v: BudView }) {
       <HBar t="은행 대출 기준" v={bank} max={top} lab={eok(bank)} c="vn" />
       {on.map((p) => (
         <HBar key={p.n} t={p.n} v={p.mxN ?? 0} max={top} lab={p.mx!} c="v1" tag={p.up ? "더 큼" : undefined}
-          sub={<>대출 {p.ln} · 금리 {p.r0}~{p.r1}% · <a href={p.u} target="_blank" rel="noopener">조건 원문</a></>} />
+          sub={<>대출 {p.ln} · 금리 {p.r0}~{p.r1}%{p.mxL != null ? ` · 지방 비규제(LTV ${pc(p.ltvL!)}) ${eok(p.mxL)}` : ""} · <a href={p.u} target="_blank" rel="noopener noreferrer">조건 원문</a></>} />
       ))}
       {off.map((p) => <div key={p.n} className="cap">{p.n}: 대상 아님({p.why})</div>)}
       <More t="조건">
         <div className="src">
-          {on.map((p) => <div key={p.n}>{p.n}: 주택가격 {p.cap}억 이하 · 한도 {p.lim}억 · LTV 70%(지방 생애최초 80%) · DTI 60%{p.capHit ? " · 주택가격 상한이 한도" : ""}</div>)}
-          공통: 무주택, 순자산 5.11억 원 이하, 전용 85㎡ 이하 등. 2025.6.27. 이후 계약분 한도(주택도시기금, 2026-12-20 확인). 소득·만기별 세부 금리와 보금자리론은 넣지 않았어요.
+          {on.map((p) => <div key={p.n}>{p.n}: 주택가격 {p.cap}억 이하 · 한도 {p.lim}억 · LTV 수도권·규제 {pc(p.ltv!)}{p.ltvL !== p.ltv ? ` · 그 밖 ${pc(p.ltvL!)}` : ""} · DTI {v.dti}{p.capHit ? " · 주택가격 상한이 한도" : ""}{p.note ? <><br />{p.note}</> : null}</div>)}
+          공통: 무주택, {v.netTxt}, 전용 {v.polArea}㎡ 이하 등. 2025.6.27. 이후 계약분 한도(주택도시기금). 소득·만기별 세부 금리와 보금자리론은 넣지 않았어요.
         </div>
       </More>
-      <div className="cap">실제 가능 여부는 은행 심사로 정해져요</div>
+      <div className="cap">실제 가능 여부는 은행 심사로 정해져요 · 막대는 수도권·규제지역 LTV 기준</div>
     </div></div>
   );
 }
@@ -80,7 +85,6 @@ function PayBox({ set }: { set: (k: NumKey, n: number) => void }) {
       <div className="hl"><span className="hlt">매달 갚을 수 있는 돈으로</span>{p.on && <span className="hlv">최대<b>{p.m0}</b></span>}</div>
       <div className="form">
         <Num id="mpay" label="매달 갚을 돈(만 원)" v={S.mpay} step={10} on={(n) => set("mpay", n)} />
-        <Num id="rate" label="대출 금리(%)" v={S.rate} step={0.1} on={(n) => set("rate", n || 4)} />
         <Num id="yrs" label="대출 기간(년)" v={S.yrs} step={5} on={(n) => set("yrs", n || 30)} />
         <Num id="etc" label="이사·기타 비용(만 원)" v={S.etc} step={50} on={(n) => set("etc", n)} />
       </div>
@@ -92,7 +96,7 @@ function PayBox({ set }: { set: (k: NumKey, n: number) => void }) {
             <div><small>규제지역</small><b>{p.m1}</b></div>
             <div><small>지방</small><b>{p.m2}</b></div>
           </div>
-          <div className="cap">세금·중개보수 낸 뒤 기준(85㎡ 이하) · 지도 색칠도 이 값 · 한도: {p.by === "LTV" ? "모은 돈(LTV)" : p.by}</div>
+          <div className="cap">세금·중개보수 낸 뒤 기준({val("rural").area}㎡ 이하) · 지도 색칠도 이 값 · 한도: {p.by === "LTV" ? "모은 돈(LTV)" : p.by}</div>
         </>
       ) : <div className="cap">적으면 월 상환·부대비용까지 맞춘 최대 집값을 보여 줘요(0이면 안 씀)</div>}
     </div>
@@ -117,14 +121,14 @@ function SaveBox({ set }: { set: (k: NumKey, n: number) => void }) {
             <s className={v.enough ? "ok" : "v1"} style={{ width: `${fill}%` }} title={`모은 돈 ${eok(S.cash)}`} />
           </div>
           <div className="glab"><span>모은 돈 <b>{eok(S.cash)}</b></span><span>필요 현금 <b>{v.cash}</b></span></div>
-          <div className="cap">필요 현금 = 집값 + 부대비용 {v.costs} − 대출 {v.loan} · 지금 시세, 수도권 비규제·85㎡ 이하 기준</div>
+          <div className="cap">필요 현금 = 집값 + 부대비용 {v.costs} − 대출 {v.loan} · 지금 시세, 수도권 비규제·{val("rural").area}㎡ 이하 기준</div>
         </>
       ) : <div className="cap">목표 집값을 적으면 필요 현금과 걸리는 기간을 보여 줘요</div>}
     </div>
   );
 }
 
-/** 직장 검색: 검색은 지도 코드(workFind, 브이월드)가 하고 결과 목록만 여기서 그림 */
+/** 직장 검색: 검색은 지도 코드(workFind, 브이월드·전국)가 하고 결과 목록만 여기서 그림. 고를 수 없는 곳은 이유와 함께 흐리게(빼지 않음) */
 function WorkSearch() {
   const [rows, setRows] = useState<WorkRow[] | "wait" | null>(null);
   const t = useRef(0);
@@ -144,14 +148,18 @@ function WorkSearch() {
       <div id="workres">
         {rows === "wait" ? <div className="sm">찾는 중…</div>
           : rows == null ? null
-          : rows.length ? rows.map((r, i) => <div key={i} onClick={() => call("setWork", r)}><b>{r.n}</b><small>{r.sub || ""}</small></div>)
+          : rows.length ? <>
+            {rows.filter((r) => !r.off).map((r, i) => <div key={i} onClick={() => call("setWork", r)}><b>{r.n}</b><small>{r.sub || ""}</small></div>)}
+            {rows.some((r) => r.off) && <div className="wnote" role="note">{rows.find((r) => r.off)!.off}</div>}
+            {rows.filter((r) => r.off).map((r, i) => <div key={"x" + i} className="off" aria-disabled="true"><b>{r.n}</b><small>{r.sub || ""}</small></div>)}
+          </>
           : <div className="sm">찾지 못했어요</div>}
       </div>
     </>
   );
 }
 
-type Key = "bon" | "inc" | "cash" | "first" | "hm" | "dual" | "nw" | "bb" | "k2";
+type Key = "bon" | "inc" | "cash" | "first" | "hm" | "dual" | "nw" | "bb" | "k2" | "ltype";
 type NumKey = "mpay" | "rate" | "yrs" | "etc" | "save" | "goal";
 
 export function BudgetSheet() {
@@ -188,14 +196,21 @@ export function BudgetSheet() {
         <label>모은 돈(억 원)<input type="number" id="cash" value={txt.cash} step={0.1}
           onChange={(e) => { setTxt({ ...txt, cash: e.target.value }); set("cash", +e.target.value || 0); }} /></label>
         {sw("first", "생애최초 구입")}
+        <More t={`대출 가정 (금리 ${S.rate}% · ${v.ltype})`}>
+        <Num id="rate" label="가정 금리(%) · 앱 가정" v={S.rate} step={0.1} on={(n) => setN("rate", n || 4)} />
+        <label>금리 유형<select id="ltype" value={S.ltype} onChange={(e) => set("ltype", e.target.value as State["ltype"])}>
+          {LTYPES.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+        </select></label>
+        <div className="cap">DSR은 가정 금리에 스트레스 금리(유형별 비율)를 더해 계산해요 · 월 상환에도 같은 금리를 써요</div>
+        </More>
         <More t="가구 조건 (정책대출·청약 소득)">
-        <label>가구원 수<select id="hm" value={String(S.hm)} onChange={(e) => set("hm", +e.target.value)}>
-          {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={String(n)}>{n}{n === 6 ? "명 이상" : "명"}</option>)}
+        <label>가구원 수<select id="hm" value={String(Math.min(HM_MAX, S.hm))} onChange={(e) => set("hm", +e.target.value)}>
+          {Array.from({ length: HM_MAX }, (_, i) => i + 1).map((n) => <option key={n} value={String(n)}>{n}{n === HM_MAX ? "명 이상" : "명"}</option>)}
         </select></label>
         {sw("dual", "맞벌이")}
-        {sw("nw", "신혼(혼인 7년 이내)")}
-        {sw("bb", "2년 안에 출산·입양")}
-        {sw("k2", "자녀 2명 이상")}
+        {sw("nw", `신혼(혼인 ${val("pol").nw.yrs}년 이내)`)}
+        {sw("bb", `${val("pol").bb.yrs}년 안에 출산·입양`)}
+        {sw("k2", `자녀 ${val("pol").ddd.kids}명 이상`)}
         </More>
         <div className="wk">
           <div className="wkh">직장 위치{S.work && <span><b>{S.work.n}</b><button onClick={() => call("setWork", null)}>지우기</button></span>}</div>
@@ -206,6 +221,7 @@ export function BudgetSheet() {
         <PayBox set={setN} />
         <SaveBox set={setN} />
         <PolBox v={v} />
+        <Basis k={["dsr", "stress", "stressType", "loanCap", "term", "ltv", "pol", "uw"]} />
         <button className="btn g findb rkgo" onClick={() => call("rankSheet", "bud")}>이 예산으로 갈 수 있는 단지 <small>참고용</small></button>
       </div>
     </>

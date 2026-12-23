@@ -1,7 +1,7 @@
 {
   "name": "영끌노노 내집 찾기",
   "short_name": "영끌노노",
-  "description": "수도권 아파트 실거래가 지도와 내 예산 계산",
+  "description": "전국 아파트 실거래가 지도와 내 예산 계산",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

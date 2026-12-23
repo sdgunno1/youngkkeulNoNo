@@ -7,7 +7,7 @@
 - docs/data/school.json      학교 위치, docs/data/hakgu.json 초등학교 통학구역
 실거래 기간: input/molit에 있는 가장 최근 달까지 12개월
 """
-import math, csv, json, math, os, re
+import math, csv, json, os, re
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
@@ -58,13 +58,8 @@ CEN = {
  "41610":(37.429,127.255),"41630":(37.785,127.046),"41650":(37.895,127.200),"41670":(37.298,127.637),
  "41800":(38.096,127.075),"41820":(37.831,127.510),"41830":(37.492,127.488),
 }
-SIDO = {"서울특별시": "서울", "인천광역시": "인천", "경기도": "경기", "부산광역시": "부산", "대구광역시": "대구", "광주광역시": "광주",
-        "대전광역시": "대전", "울산광역시": "울산", "전남광주통합특별시": "전남광주", "세종특별자치시": "세종", "강원특별자치도": "강원", "충청북도": "충북",
-        "충청남도": "충남", "전북특별자치도": "전북", "전라남도": "전남", "경상북도": "경북", "경상남도": "경남", "제주특별자치도": "제주"}
-SIDO_OF = {**{k: v for k, v in SIDO.items()}, **{v: v for v in SIDO.values()}, "강원도": "강원", "전라북도": "전북", "제주도": "제주",
-           "서울시": "서울", "부산시": "부산", "대구시": "대구", "인천시": "인천", "광주시": "전남광주",
-           "광주광역시": "전남광주", "광주": "전남광주", "전라남도": "전남광주", "전남": "전남광주", "대전시": "대전", "울산시": "울산", "세종시": "세종"}
-SUDO = {"서울", "인천", "경기"}
+# 시·도 이름·코드 표는 pipeline/sido.py 한곳(화면 web/src/map/sido.ts와 같은 표)
+from sido import SIDO, SIDO_OF, SUDO, METRO_CODES
 # 인천 2026 개편 구 → KOSIS 지표가 있는 옛 구
 INCHEON_OLD = {"제물포구": "중구", "영종구": "중구", "서해구": "서구", "검단구": "서구"}
 # 규제지역(투기과열지구·조정대상지역) — 정책브리핑 공식 발표 기준
@@ -87,6 +82,19 @@ for r in D:
     r["blog"] = {"t": b[0], "u": b[1]} if b else None
     r.pop("price", None)
     r["detail"].pop("가격", None)
+# 지역 지표 출처: 지표 파일의 '출처' 줄에서 모은 날짜와 항목별 기준 연도를 읽어 화면에 보여 줌(지표 파일은 한 번 모은 정적 자료)
+IND_SRC = {"asOf": "", "yr": []}
+_m = re.search(r"<b>출처</b>(.*?)</div>", src, re.S)
+if _m:
+    _t = re.sub(r"\s+", " ", _m.group(1))
+    _d = re.search(r"(\d{4}-\d{2}-\d{2}) 수집", _t)
+    IND_SRC["asOf"] = _d.group(1) if _d else ""
+    for _lab, _key in (("급여·일자리 자족도", "DT_133001N"), ("고용률·통근", "INH_1ES3A"), ("학원", "DT_1YL21191"), ("학급당 학생", "DT_1YL15001"),
+                       ("녹지", "DT_1YL202105E"), ("문화시설", "DT_1YL20931"), ("인구·노후주택", "DT_1YL20651E")):
+        _y = re.search(re.escape(_key) + r"[^,()]*?, (\d{4})(\d{2})?\)", _t)
+        if _y:   # 지역별고용조사는 반기 자료(202601 = 2026년 상반기)
+            IND_SRC["yr"].append([_lab, _y.group(1) + ({"01": " 상반기", "02": " 하반기"}.get(_y.group(2), "") if _y.group(2) else "")])
+print("지역 지표 출처:", IND_SRC)
 
 # 구·시 목록(하위 구가 있는 상위 시는 제외)
 rows = []
@@ -463,7 +471,13 @@ if zp.with_suffix(".shp").exists():
         if rings:
             ZPOLY.setdefault(code, []).extend(rings)
 print("지구경계:", len(ZPOLY))
-# ── 택지지구(국토교통부·LX 택지정보 지구정보, 2026-10 고시 기준) ──
+# 화면에 적을 택지 자료 기준일: 지구정보에 실린 가장 최근 고시 달, 지구경계 파일(DBF 머리말)의 작성일
+TOWN_SRC = {"gosi": "", "geom": ""}
+if zp.with_suffix(".dbf").exists():
+    _h = zp.with_suffix(".dbf").read_bytes()[:4]
+    if 1 <= _h[2] <= 12 and 1 <= _h[3] <= 31:
+        TOWN_SRC["geom"] = f"{(1900 + _h[1]) if _h[1] > 99 else (2000 + _h[1])}-{_h[2]:02d}-{_h[3]:02d}"
+# ── 택지지구(국토교통부·LX 택지정보 지구정보) ──
 TOWN = []
 tp = IN / "town" / "BLS5_DSTRC_INFO.csv"
 def fmt(d):
@@ -471,6 +485,9 @@ def fmt(d):
 if tp.exists():
     with open(tp, encoding="cp949", errors="replace") as f:
         rows = list(csv.DictReader(f))
+    _gd = [(x.get(k) or "").strip() for x in rows for k in ("지구지정일자", "지구지정변경일자", "개발계획승인일자", "개발계획변경일자", "실시계획승인일자", "실시계획변경일자")
+           if re.fullmatch(r"\d{8}", (x.get(k) or "").strip())]
+    TOWN_SRC["gosi"] = f"{max(_gd)[:4]}-{max(_gd)[4:6]}" if _gd else ""
     for x in rows:
         code = x["위치코드"]
         if x["준공일자"].strip():
@@ -483,7 +500,7 @@ if tp.exists():
             for (li, bs), gs in DONG.items():
                 # 같은 시·군(앞 4자리) 동만. 광역시(구 개편으로 코드가 바뀐 곳)만 같은 시·도 안 다른 구도 허용
                 # (예전엔 도 안 아무 시의 같은 이름 동도 받아 '이천 갈산지구'가 안양 갈산동에 찍혔음)
-                if bs == base and LEAF[li]["c"][:2] == code[:2] and (LEAF[li]["c"][:4] == code[:4] or (not cs and code[:2] in ("11", "26", "27", "28", "29", "30", "31", "36"))):
+                if bs == base and LEAF[li]["c"][:2] == code[:2] and (LEAF[li]["c"][:4] == code[:4] or (not cs and code[:2] in METRO_CODES)):
                     cs += [centroid(g) for g in gs]
         if not cs:
             lf = [l for l in LEAF if l["c"] == code[:5]] or [l for l in LEAF if l["c"][:4] == code[:4]]
@@ -550,38 +567,60 @@ if tp2.exists():
     tj = json.loads(tp2.read_text(encoding="utf-8"))
     LABEL = {"경의·중앙": "경의중앙선", "경춘": "경춘선", "수인·분당": "수인분당선", "공항철도": "공항철도", "경강": "경강선",
              "서해": "서해선", "U": "의정부경전철", "인천1": "인천1호선", "I2": "인천2호선", "GTX-A": "GTX-A", "신분당": "신분당선",
-             "W": "우이신설선", "용인": "용인경전철", "김포 골드라인": "김포골드라인", "Silim": "신림선"}
+             "W": "우이신설선", "용인": "용인경전철", "김포 골드라인": "김포골드라인", "Silim": "신림선",
+             "BGL": "부산김해경전철", "동해": "동해선"}
+    # OSM은 번호가 같은 노선을 도시와 상관없이 한 묶음으로 준다(예: '1' = 서울·부산·대구·광주·대전 1호선).
+    # 묶음 안 선로를 위치로 도시권에 나눠, 도시권마다 따로 이름·색을 붙인다.
+    # 색: 운영기관 공식 노선색(위키백과 'Adjacent stations' 모듈 값, 2026-12 확인). 표에 없으면 OSM 색
+    LCOL = {("수도권", "1"): "#0052A4", ("수도권", "2"): "#00A84D", ("수도권", "3"): "#EF7C1C", ("수도권", "4"): "#00A4E3",
+            ("부산", "1"): "#F06A00", ("부산", "2"): "#81BF48", ("부산", "3"): "#BB8C00", ("부산", "4"): "#217DCB",
+            ("대구", "1"): "#D93F5C", ("대구", "2"): "#00AA80", ("대구", "3"): "#FFB100",
+            ("광주", "1"): "#009088", ("대전", "1"): "#007448"}
+    # 운행 노선에서 뺄 것. 광주 2호선: 아직 개통 전(운행 노선 아님)인데 OSM에 선로만 먼저 올라와 있음(선로 5토막, 1차 수정 때 확인).
+    #  공식 근거(2026-12-24 확인): 광주광역시 도시철도건설본부 '사업계획' 향후 추진계획 "1단계 구간 개통: 2028년 12월"
+    #  (https://www.gwangju.go.kr/build/contentsView.do?pageId=build124), 광주교통공사 '도시철도 2호선 노선도' 1단계 개통시기 2028년
+    #  (https://www.grtc.co.kr/subway/contents/station2Map). 1단계(시청~광주역 17.005km) 개통하면 이 줄에서 빼고 build.py를 다시 돌린다
+    LSKIP = {("광주", "2")}
+    def metro_of(w):          # 선로 한 토막의 도시권: 가운데 점이 광역시 중심 45km 안이면 그 도시, 아니면 수도권
+        m = w[len(w) // 2]
+        c = min(METRO, key=lambda c: km(m[0], m[1], *METRO[c]))
+        return c if km(m[0], m[1], *METRO[c]) <= 45 or m[0] < 36.5 else "수도권"
     for l in tj["lines"]:
         if re.search(r"셔틀|차량기지|월미|^AM$", l["n"]):
             continue
-        nm = f'{l["n"]}호선' if l["n"].isdigit() else LABEL.get(l["n"], l["n"])
-        p0 = l["ways"][0][0] if l["ways"] and l["ways"][0] else None
-        if p0 and p0[0] < 36.85:              # 수도권 밖 도시철도: 도시 이름을 앞에
-            city = min(METRO, key=lambda c: km(p0[0], p0[1], *METRO[c]))
-            if not nm.startswith(city):
-                nm = f"{city} {nm}"
-        ways = []
+        groups = defaultdict(list)
         for w in l["ways"]:
-            keep = [w[0]]
-            for p in w[1:]:
-                if abs(p[0] - keep[-1][0]) + abs(p[1] - keep[-1][1]) > 0.0005:
-                    keep.append(p)
-            if keep[-1] != w[-1]:
-                keep.append(w[-1])
-            ways.append(keep)
-        TRANSIT["lines"].append({"n": nm, "c": l["color"] or "#888", "w": ways})
+            if w:
+                groups[metro_of(w) if l["n"].isdigit() else ""].append(w)
+        for city in sorted(groups, key=lambda c: (c != "수도권", list(METRO).index(c) if c in METRO else -1)):
+            if (city, l["n"]) in LSKIP:
+                continue
+            if l["n"].isdigit():
+                nm = f'{l["n"]}호선' if city == "수도권" else f'{city} {l["n"]}호선'
+                col = LCOL.get((city, l["n"])) or l["color"] or "#888"
+            else:
+                nm = LABEL.get(l["n"], l["n"]); col = l["color"] or "#888"
+            ways = []
+            for w in groups[city]:
+                keep = [w[0]]
+                for p in w[1:]:
+                    if abs(p[0] - keep[-1][0]) + abs(p[1] - keep[-1][1]) > 0.0005:
+                        keep.append(p)
+                if keep[-1] != w[-1]:
+                    keep.append(w[-1])
+                ways.append(keep)
+            TRANSIT["lines"].append({"n": nm, "c": col, "w": ways})
     TRANSIT["stations"] = [[s["n"], s["lat"], s["lng"]] for s in tj["stations"]]
     # 같은 이름 역(예: 신분당선 판교·장항선 판교): 수도권 역은 이름 그대로, 나머지는 '이름(시·도)'. 수도권에 둘 이상이면 모두 '(시·도)'
     _cnt = Counter(x[0] for x in TRANSIT["stations"])
-    _SUDO = ("서울", "경기", "인천")
     def _sido(la, lo):
         return min(LEAF, key=lambda l: (l["lat"] - la) ** 2 + (l["lng"] - lo) ** 2)["s"]
     for nm in [k for k, v in _cnt.items() if v > 1]:
         grp = [x for x in TRANSIT["stations"] if x[0] == nm]
         sd = [_sido(x[1], x[2]) for x in grp]
-        nsudo = sum(1 for v in sd if v in _SUDO)
+        nsudo = sum(1 for v in sd if v in SUDO)
         for x, v in zip(grp, sd):
-            if not (v in _SUDO and nsudo == 1):
+            if not (v in SUDO and nsudo == 1):
                 x[0] = f"{nm}({v})"
     print("같은 이름 역 구분:", sum(1 for v in _cnt.values() if v > 1), "개 이름")
 print("운행 노선:", len(TRANSIT["lines"]), "역:", len(TRANSIT["stations"]))
@@ -655,7 +694,7 @@ print("예정역:", len(RSTN), "· 5차 철도망 노선:", len(PLAN5), "· 개�
 
 # ── 출력(docs/) ──
 import shutil, statistics
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 J = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":"))
 def band(x):
     return "59" if 55 <= x < 65 else "84" if 80 <= x < 90 else "L" if x >= 100 else "etc"
@@ -800,7 +839,8 @@ TRANSIT["sl"] = SL
 TRANSIT["g"] = sorted(EDGES)
 print("지하철 그래프: 역", sum(1 for x in SL if x), "연결", len(EDGES))
 META = {"t0": T0.isoformat(), "start": START_YM, "end": END_YM, "hist": HIST_YM, "months": MONTHS, "migYm": MIG_YM, "supAsOf": SUP.get("asOf", ""), "acadAsOf": ACAD_AS, "jobYm": JOB_YM, "schDt": SCH_DT, "regAsOf": REG_AS_OF,
-        "built": datetime.now(timezone.utc).strftime("%Y-%m-%d"), "nApt": len(APT), "nTrade": nt, "careerYr": globals().get("META_CAREER", "")}
+        "built": datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d"), "nApt": len(APT), "nTrade": nt, "careerYr": globals().get("META_CAREER", ""),
+        "ind": IND_SRC, "town": TOWN_SRC}
 (OUT / "data" / "core.json").write_text(J({"meta": META, "LEAF": LEAF, "D": D, "JOBS": JOBS, "TRANSIT": TRANSIT, "RAIL": RAIL, "RSTN": RSTN, "PLAN5": PLAN5, "TOWN": TOWN, "ACAD": ACAD, "SIDOS": SIDOS}), encoding="utf-8")
 (OUT / "data" / "search.json").write_text(J(SEARCH), encoding="utf-8")
 (OUT / "data" / "school.json").write_text(J(SCHOOLS), encoding="utf-8")

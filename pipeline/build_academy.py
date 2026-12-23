@@ -6,6 +6,7 @@
 import csv, json, math
 from collections import Counter, defaultdict
 from pathlib import Path
+from sido import NOW
 
 ROOT = Path(__file__).resolve().parent.parent
 EPS, MINPTS, MINC = 70.0, 4, 8
@@ -103,9 +104,7 @@ for key, f in (("rg", "g"), ("rs", "s")):
     for v in grp.values():
         for r, o in enumerate(sorted(v, key=lambda o: -o["n"]), 1):
             o[key] = r
-SD = {"서울특별시": "서울", "경기도": "경기", "인천광역시": "인천", "부산광역시": "부산", "대구광역시": "대구", "대전광역시": "대전", "울산광역시": "울산",
-      "세종특별자치시": "세종", "강원특별자치도": "강원", "충청북도": "충북", "충청남도": "충남", "전북특별자치도": "전북", "경상북도": "경북", "경상남도": "경남",
-      "제주특별자치도": "제주", "전남광주통합특별시": "전남광주"}
-res = [[o["la"], o["lo"], o["n"], o["d"], o["g"], o["rg"], SD.get(o["s"], o["s"][:2]), o["rs"], o["h"]] for o in sorted(out, key=lambda o: -o["n"])]
+# 시·도 짧은 이름: 지금 정식 이름 표(pipeline/sido.py NOW). 표에 없는 이름은 앞 두 글자(예전 동작 그대로)
+res = [[o["la"], o["lo"], o["n"], o["d"], o["g"], o["rg"], NOW.get(o["s"], o["s"][:2]), o["rs"], o["h"]] for o in sorted(out, key=lambda o: -o["n"])]
 (ROOT / "docs" / "data" / "acad.json").write_text(json.dumps(res, ensure_ascii=False, separators=(",", ":")), "utf-8")
 print(f"학원 {len(P)}곳 → 학원가 {len(res)}곳 (상위: {[(r[3], r[2]) for r in res[:8]]})")

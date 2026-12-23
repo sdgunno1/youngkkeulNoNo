@@ -8,6 +8,7 @@ import { CostBox, CostLine, type CostIn } from "./CostBox";
 import { MemoBox } from "./Memo";
 import { JeonseBox, type JeoIn } from "./JeonseBox";
 import { Dot, Icon } from "./viz";
+import { useScrollHint } from "./scrollHint";
 
 /** 내 예산 대비: 대표가 막대 + 내 최대 집값 표시선 */
 function BudGauge({ b, big }: { b: NonNullable<Apt["bud"]>; big: string }) {
@@ -47,7 +48,8 @@ export interface Apt {
   sizes: string[]; fa: string; big: string; lastSub: string; lastT?: string; med: string; cnt: number; chart: string;
   peak: { v: string; s: string } | null; jr: string; jSub: string;
   K: { hh: number; dong: number; ym: string; fl: number; park: number; kind: string } | null;
-  work: { n: string; cm: number | null } | null; chips: Chip[];
+  /** 출퇴근: cm 분(못 구하면 null), why 못 구한 까닭(단지 근처 역 없음·직장 근처 역 없음·지하철로 안 이어짐) */
+  work: { n: string; cm: number | null; why?: string } | null; chips: Chip[];
   bud: { fc: string; max: string; gap: string; strict: boolean; pr: number; mx: number } | null; cost: CostIn | null; jeo: JeoIn; q: string;
   trades: { d: string; r: boolean; x: boolean; a: number; fl: number; p: string }[];
   jeonse: { d: string; a: number; p: string }[];
@@ -61,11 +63,18 @@ const Fact = ({ t, b, s }: { t: string; b: string; s: string }) => (
 export function AptSheet({ a }: { a: Apt }) {
   const K = a.K;
   const [more, setMore] = useState(false);
-  const costRef = useRef<HTMLDivElement>(null);
+  const costRef = useRef<HTMLDivElement>(null), tabsRef = useRef<HTMLDivElement>(null);
+  useScrollHint(tabsRef);   // 면적 탭이 넘치면 '더 있음' 표시
   // 다른 단지로 바뀌면 다시 접음(같은 단지에서 면적 탭만 바꾸면 그대로)
   const [cur, setCur] = useState(a.i);
   if (cur !== a.i) { setCur(a.i); setMore(false); }
-  const costMore = () => { setMore(true); setTimeout(() => costRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 30); };
+  // 필요한 돈 칸으로 내림. 시트 머리(.sh)가 위에 붙어 있어(sticky) 그 높이만큼 덜 내려 칸 제목이 머리 밑에 가리지 않게
+  const costMore = () => { setMore(true); setTimeout(() => {
+    const el = costRef.current, sb = document.getElementById("sbody");
+    if (!el || !sb) return;
+    const hd = sb.querySelector<HTMLElement>(":scope > .sh")?.offsetHeight ?? 0;
+    sb.scrollTo({ top: sb.scrollTop + el.getBoundingClientRect().top - sb.getBoundingClientRect().top - hd, behavior: "smooth" });
+  }, 30); };
   useEffect(() => {
     // 시트가 닫히면(#sheet 클래스가 비면) 접음
     const sh = document.getElementById("sheet");
@@ -94,7 +103,7 @@ export function AptSheet({ a }: { a: Apt }) {
       <div className="sec" style={{ borderTop: 0 }}>
         {a.news && <NewsBox v={a.news} />}
         <div className="tcap">타입별 가격 <small>전용면적</small></div>
-        <div className="tabs">
+        <div className="tabs" ref={tabsRef}>
           {a.sizes.map((k) => (
             <button key={k} className={k === a.fa ? "on" : ""} onClick={() => call("openAptI", a.i, k)}>{k}㎡</button>
           ))}
@@ -110,7 +119,7 @@ export function AptSheet({ a }: { a: Apt }) {
           <Fact t="전세가율" b={a.jr} s={a.jSub} />
           {K ? <Fact t="단지 규모" b={`${K.hh.toLocaleString()}세대`} s={`${K.dong}개동 · 최고 ${K.fl}층${K.park ? ` · 주차 ${(K.park / K.hh).toFixed(1)}대/세대` : ""}`} />
              : <Fact t="단지 규모" b="-" s="공동주택관리정보에 없음" />}
-          {a.work && <Fact t={`출퇴근(${a.work.n})`} b={a.work.cm != null ? `약 ${a.work.cm}분` : "-"} s={a.work.cm != null ? "지하철 기준 추정" : "근처에 역이 없어요"} />}
+          {a.work && <Fact t={`출퇴근(${a.work.n})`} b={a.work.cm != null ? `약 ${a.work.cm}분` : "-"} s={a.work.cm != null ? "지하철 기준 추정" : a.work.why || "근처에 역이 없어요"} />}
         </div>
         <div className="icrow">
           {a.chips.map((c, k) => (
@@ -127,7 +136,7 @@ export function AptSheet({ a }: { a: Apt }) {
         {a.cost && <CostBox key={`${a.i}-${a.fa}`} c={a.cost} />}
         <JeonseBox key={`j${a.i}-${a.fa}`} c={a.jeo} />
         <MemoBox k={a.key} name={a.name} f={a.f} umd={a.umd} />
-        <a className="btn g" href={`https://search.naver.com/search.naver?query=${a.q}`} target="_blank" rel="noopener">매물 보기 (네이버 검색)</a>
+        <a className="btn g" href={`https://search.naver.com/search.naver?query=${a.q}`} target="_blank" rel="noopener noreferrer">매물 보기 (네이버 검색)</a>
       </div>
       <div className="sec">
         <details>

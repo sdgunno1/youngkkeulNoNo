@@ -12,8 +12,9 @@ on:
         options: [apl, all]
         default: apl
 
+# 기본은 읽기만. 쓰기(푸시)는 아래 update 작업에만 준다
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: update
@@ -22,19 +23,24 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # 마지막 '바뀐 자료 올리기' 단계가 main에 푸시
     env:
       HAS_KOSIS: ${{ secrets.KOSIS_API_KEY != '' }}
+      # 전체 갱신이면 'true': 매주 월요일 청약만 받는 일정(위 cron 두 번째 줄)과 수동 실행 mode=apl이 아닐 때.
+      # 아래 단계들의 if는 이 값만 본다(cron 글자를 바꾸면 위 schedule과 이 줄 두 곳만 고치면 됨)
+      FULL: ${{ github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl' }}
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (= v4.4.0)
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (= v5.6.0)
         with:
           python-version: "3.12"
 
       - run: pip install -r pipeline/requirements.txt
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4 (= v4.4.0)
         with:
           node-version: "20"
           cache: npm
@@ -46,31 +52,31 @@ jobs:
       - name: 실거래가 받기 (지난달까지 12개월, 최근 3개월 다시 받기)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
+        if: env.FULL == 'true'
         run: python pipeline/fetch_trades.py trade
 
       - name: 전월세 실거래 받기 (지난달까지 12개월)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
+        if: env.FULL == 'true'
         run: python pipeline/fetch_trades.py rent
 
       - name: 단지 정보 받기 (세대수·주차, 한 번에 4,000건까지 이어 받기)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
+        if: env.FULL == 'true'
         run: python pipeline/fetch_kapt.py 4000
 
       - name: 인구 순이동 받기 (KOSIS, 키가 등록된 경우만)
         env:
           KOSIS_API_KEY: ${{ secrets.KOSIS_API_KEY }}
-        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl' && env.HAS_KOSIS == 'true'
+        if: env.FULL == 'true' && env.HAS_KOSIS == 'true'
         run: python pipeline/fetch_kosis.py
 
       - name: 학원·교습소 수 받기 (나이스, 동별 집계)
         env:
           NEIS_API_KEY: ${{ secrets.NEIS_API_KEY }}
-        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
+        if: env.FULL == 'true'
         run: |
           python pipeline/fetch_neis.py
           python pipeline/fetch_neis_school.py
@@ -78,19 +84,21 @@ jobs:
       - name: 국민연금 사업장·학교 자료 받기 (새 회차만)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
+        if: env.FULL == 'true'
         run: python pipeline/fetch_odcloud.py nps school
 
       - name: 큰 사업장 위치 찾기 (브이월드 장소 검색, 새 회사만)
         env:
+          VWORLD_SERVER_KEY: ${{ secrets.VWORLD_SERVER_KEY }}   # 서버용 키(없으면 빈 값 → 아래 VWORLD_KEY 사용)
           VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
-        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
+        if: env.FULL == 'true'
         run: python pipeline/geocode_jobs.py
 
       - name: 아파트 단지 위치 찾기 (브이월드 지번 주소, 새 단지만)
         env:
+          VWORLD_SERVER_KEY: ${{ secrets.VWORLD_SERVER_KEY }}
           VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
-        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
+        if: env.FULL == 'true'
         continue-on-error: true   # 한도·접속 오류로 멈춰도 다음 달에 이어서(캐시) — 자료 갱신은 계속
         timeout-minutes: 90
         run: python pipeline/geocode_apts.py 3000
@@ -98,7 +106,7 @@ jobs:
       - name: 학원·생활시설 위치 받기 (소상공인시장진흥공단 상가정보)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        if: github.event.schedule != '0 19 * * 0' && inputs.mode != 'apl'
+        if: env.FULL == 'true'
         run: |
           python pipeline/fetch_store_academy.py
           python pipeline/fetch_store_poi.py
@@ -106,12 +114,13 @@ jobs:
       - name: 청약홈 분양정보 받기 (최근 180일 공고, 수도권)
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          VWORLD_SERVER_KEY: ${{ secrets.VWORLD_SERVER_KEY }}
           VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
         run: python pipeline/fetch_applyhome.py
 
       - name: 사이트 만들기
         env:
-          VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
+          VWORLD_KEY: ${{ secrets.VWORLD_KEY }}   # 화면(지도)용 키는 그대로 — 번들에 들어가므로 브이월드 콘솔에서 사이트 주소로 제한
         run: python pipeline/build.py
 
       - name: 바뀐 자료 올리기

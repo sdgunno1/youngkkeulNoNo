@@ -3,6 +3,7 @@
 import { call } from "./bridge";
 import { FBON, fbPost } from "./feedback";
 import { budMax } from "./map/budget";
+import { clientId } from "./map/visit";
 import { rank, type Chip, type Pri, type Ranked, type RRow, type Size } from "./map/rank";
 import type { State } from "./map/state";
 
@@ -11,11 +12,12 @@ export type Res = RunRes | { err: string } | null;
 /** 채팅에서 '자세히 조정'으로 넘기는 조건·우선순위 */
 export interface RankPre { chips: Chip[]; pri: Pri }
 
-/** 앱스 스크립트 AI 길(20초 넘으면 실패로) */
+/** 앱스 스크립트 AI 길(20초 넘으면 실패로). 모든 AI 요청에 남용 막기용 무작위 번호 c(map/visit.ts clientId)를 붙임 —
+ *  스크립트는 IP를 못 봐서 이 번호로 브라우저별 하루 상한을 셈 */
 export function ai(body: Record<string, unknown>): Promise<{ ok: boolean; out?: unknown; why?: string }> {
   if (!FBON) return Promise.resolve({ ok: false, why: "off" });
   const t = new Promise<{ ok: boolean; why: string }>((r) => setTimeout(() => r({ ok: false, why: "err" }), 20000));
-  return Promise.race([fbPost(body).then((r) => (r && r.ok ? { ok: true, out: r.out } : { ok: false, why: (r && r.why) || "err" })).catch(() => ({ ok: false, why: "err" })), t]);
+  return Promise.race([fbPost({ ...body, c: clientId() }).then((r) => (r && r.ok ? { ok: true, out: r.out } : { ok: false, why: (r && r.why) || "err" })).catch(() => ({ ok: false, why: "err" })), t]);
 }
 
 /** 범위: 지역 칩의 구·시 번호, 출퇴근 칩의 장소. key가 바뀌면 단지 값을 다시 만듦 */

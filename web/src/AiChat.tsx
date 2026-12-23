@@ -1,6 +1,6 @@
 // AI로 찾기(참고용): 오른쪽 아래 둥근 버튼 → 대화 창. 말한 조건을 AI가 조건 칩으로 바꾸고(앱스 스크립트, 한 메시지에 한 번),
 // 거르기·점수·지도 표시는 '내 조건으로 찾기'와 같은 코드(rankCore.ts · map/rank.ts)로 한다. 봇 글은 계산값으로 정해진 문장만 쓴다(요약 AI 호출 없음)
-// - 대화는 이 화면(React 상태)에만 있고 새로 고치면 지워짐. 밖으로 보내는 것은 AI 길에 보내는 한 줄(q)뿐
+// - 대화는 이 화면(React 상태)에만 있고 새로 고치면 지워짐. 밖으로 보내는 것은 AI 길에 보내는 한 줄(q)과 남용 막기용 무작위 번호(c, 한국 날짜마다 바뀜)뿐
 // - 집값 예측·매수 추천을 묻는 말은 AI를 부르지 않고 앱이 하지 않는 일이라고 답함(하루 사용량 아낌)
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -120,7 +120,7 @@ export function AiChat() {
       const wn0 = parseWork(qa), loc = localChips(qa, P, wn0 ? [wn0] : []);
       const r = !r0.ok && loc.length ? { ok: true, out: { chips: [] }, why: r0.why } : r0;
       if (!r.ok) {
-        const why = r.why === "limit" ? "오늘 AI 사용량이 다 찼어요" : r.why === "off" ? "지금은 AI를 쓸 수 없어요" : "AI 답을 받지 못했어요";
+        const why = r.why === "limit" ? "오늘 AI 사용량이 다 찼어요" : r.why === "busy" ? "지금 AI 요청이 많아요. 잠시 뒤 다시 보내 주세요" : r.why === "off" ? "지금은 AI를 쓸 수 없어요" : "AI 답을 받지 못했어요";
         if (budC.length) { await find(mergeChips(cur.chips, budC), cur.pri, { got: budC, dropped: 0, info: [...info, `${why}. 나머지 조건은 '조건 직접 고르기'에서 더해 주세요`] }); return; }
         bot({ k: "txt", pick: true, t: r.why === "err" || !r.why ? "AI 답을 받지 못했어요. 다시 보내거나 조건을 직접 골라 주세요" : `${why}. 조건을 직접 골라 찾을 수 있어요` });
         return;
@@ -220,7 +220,7 @@ export function AiChat() {
                       <span>{keyFacts(h).join(" · ")}{ft && <em className={h.fit}>{ft}</em>}</span>
                       <span className="rka">
                         <button className="qb" onClick={() => toMap(h.r)} aria-label={`${h.r.name} 지도에서 보기`}>지도</button>
-                        <a className="qb" href={`https://search.naver.com/search.naver?query=${h.r.q}`} target="_blank" rel="noopener" aria-label={`${h.r.name} 매물 보기`}>매물</a>
+                        <a className="qb" href={`https://search.naver.com/search.naver?query=${h.r.q}`} target="_blank" rel="noopener noreferrer" aria-label={`${h.r.name} 매물 보기`}>매물</a>
                       </span>
                     </div>
                   </div>
@@ -286,7 +286,7 @@ export function AiChat() {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
             </button>
           </form>
-          <div className="aic-f">대화는 저장하지 않아요 · 매물·시세 전망이나 매수 권유가 아니에요</div>
+          <div className="aic-f">쓴 글은 답을 만들려고 외부 AI 서비스(구글 앱스 스크립트 → 클라우드플레어 AI)로 보내요 · 이 사이트는 대화를 저장하지 않아요 · 매물·시세 전망이나 매수 권유가 아니에요</div>
         </div>
       )}
     </>,

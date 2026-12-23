@@ -3,12 +3,15 @@
 // 화면: 핵심 숫자 2개(필요 현금·월 상환) + 막대 2줄(무엇에 드나 / 어떻게 마련하나), 나머지는 '자세히'로 접음
 import { useState } from "react";
 import { useYN } from "./bridge";
-import { lim } from "./map/budget";
+import { budget, lim, LTYPES } from "./map/budget";
 import { need, monthsToSave, ymTxt } from "./map/costs";
+import { at, val, pc as pcs } from "./map/policy";
 import { eok } from "./map/util";
 import { Dot, Legend, More, SegBar, type Part } from "./viz";
+import { Basis } from "./Basis";
 
-export interface CostIn { p: number; reg: boolean; jb: boolean; area: number | null }
+/** p 대표가(만 원), reg 규제지역, jb 지방, area 고른 전용면적(전체면 null), pd 인구감소지역(생애최초 감면 300만 원) */
+export interface CostIn { p: number; reg: boolean; jb: boolean; area: number | null; pd?: boolean }
 
 /** 만 원 → "1,169만" (1억 이상은 "1.2억") */
 const man = (v: number) => (Math.abs(v) >= 1e4 ? eok(v / 1e4) : `${Math.round(v).toLocaleString()}만`);
@@ -23,16 +26,17 @@ const Row = ({ t, v, s, minus }: { t: string; v: string; s?: string; minus?: boo
 export function CostBox({ c }: { c: CostIn }) {
   const S = useYN()?.S;
   const [pTxt, setP] = useState(String(+(c.p / 1e4).toFixed(2)));
-  const [o85, setO85] = useState(c.area != null && c.area > 85);
+  const [o85, setO85] = useState(c.area != null && c.area > val("rural").area);
   const [rate, setRate] = useState(String(S?.rate ?? 4));
   const [yrs, setYrs] = useState(String(S?.yrs ?? 30));
   const [etc, setEtc] = useState(String(S?.etc ?? 0));
   if (!S) return null;
   const price = Math.max(0, +pTxt || 0) * 1e4, r = Math.max(0, +rate || 0), y = Math.max(1, +yrs || 30);
-  const l = lim(c.reg, c.jb, r, y);
-  const n = need({ price, first: S.first, over85: o85, etc: Math.max(0, +etc || 0) }, l, S.cash, r, y);
+  const l = lim(c.reg, c.jb, r, y), b = budget(c.reg, c.jb, r);
+  const n = need({ price, first: S.first, over85: o85, etc: Math.max(0, +etc || 0), pd: c.pd }, l, S.cash, r, y);
   const k = n.c, m = monthsToSave(n.short, S.save);
-  const byTxt = n.by === "LTV" ? `LTV ${Math.round(l.ltv * 100)}%` : n.by === "소득(DSR)" ? "소득(DSR) 한도" : `월 ${S.mpay}만 상환 한도`;
+  const byTxt = n.by === "LTV" ? `LTV ${Math.round(l.ltv * 100)}%` : n.by === "소득(DSR)" ? "소득(DSR) 한도" : n.by === "대출 상한" ? "수도권·규제 대출 한도" : `월 ${S.mpay}만 상환 한도`;
+  const F = at("first"), Ru = val("rural"), lt = (LTYPES.find(([x]) => x === S.ltype) ?? LTYPES[0])[1];
   const extra = k.total / 1e4, total = n.price + extra, cash = Math.max(0, n.cash);
   const used = Math.min(S.cash, cash), short = Math.max(0, n.short);
   const what: Part[] = [
@@ -62,8 +66,8 @@ export function CostBox({ c }: { c: CostIn }) {
       <More t="조건 바꾸기">
         <div className="form cform">
           <label>집값(억 원)<input type="number" step={0.1} value={pTxt} onChange={(e) => setP(e.target.value)} /></label>
-          <label>전용 85㎡ 초과<input type="checkbox" className="sw" checked={o85} onChange={(e) => setO85(e.target.checked)} /></label>
-          <label>대출 금리(%)<input type="number" step={0.1} value={rate} onChange={(e) => setRate(e.target.value)} /></label>
+          <label>전용 {val("rural").area}㎡ 초과<input type="checkbox" className="sw" checked={o85} onChange={(e) => setO85(e.target.checked)} /></label>
+          <label>대출 금리(%) <small>앱 가정</small><input type="number" step={0.1} value={rate} onChange={(e) => setRate(e.target.value)} /></label>
           <label>대출 기간(년, 원리금균등)<input type="number" step={5} value={yrs} onChange={(e) => setYrs(e.target.value)} /></label>
           <label>이사·기타(만 원)<input type="number" step={50} value={etc} onChange={(e) => setEtc(e.target.value)} /></label>
         </div>
@@ -72,9 +76,9 @@ export function CostBox({ c }: { c: CostIn }) {
         <table className="tr cost-t"><tbody>
           <Row t="집값" v={eok(n.price)} />
           <Row t="취득세" s={pct(k.rate)} v={man(k.acq)} />
-          {k.firstCut > 0 && <Row t="생애최초 감면" v={`−${man(k.firstCut)}`} minus />}
+          {k.firstCut > 0 && <Row t="생애최초 감면" s={c.pd ? "인구감소지역" : undefined} v={`−${man(k.firstCut)}`} minus />}
           <Row t="지방교육세" v={man(k.edu)} />
-          <Row t="농어촌특별세" s={o85 ? "" : "85㎡ 이하 비과세"} v={man(k.rural)} />
+          <Row t="농어촌특별세" s={o85 ? "" : `${Ru.area}㎡ 이하 비과세`} v={man(k.rural)} />
           <Row t="중개보수" s={`상한 ${pct(k.brokerRate)}${k.brokerCap ? ` · 한도 ${k.brokerCap}만` : ""}`} v={man(k.broker)} />
           {k.etc > 0 && <Row t="이사·기타" v={man(k.etc)} />}
           <Row t="등기비" s="채권·법무사 보수 등" v="별도" />
@@ -88,11 +92,11 @@ export function CostBox({ c }: { c: CostIn }) {
       </More>
       <More t="근거">
         <div className="src">
-          무주택 → 1주택 매수 가정(다주택 중과 없음){S.first ? ", 생애최초 감면(12억 이하·본인 거주, 3년 안 매각 시 추징)" : ""}. 지방교육세 표준세율, 중개보수는 법정 상한(협의 가능, 부가세 별도 여부는 중개사무소 확인).
-          대출은 내 예산과 같은 기준(DSR 40%·스트레스 7%·30년, LTV){S.mpay > 0 ? `과 월 ${S.mpay}만 원 상환 한도` : ""} 중 작은 값, 정책대출 제외.
-          <br />지방세법 제11조·제151조, 농어촌특별세법 제4·5조, 지방세특례제한법 제36조의3, 공인중개사법 시행규칙 별표1(국가법령정보센터, 2026-12-20 확인)
+          무주택 → 1주택 매수 가정(다주택 중과 없음){S.first ? (F ? `, 생애최초 감면(${F.value.max / 1e4}억 이하·본인 거주, ${F.value.amt}만 원 공제·인구감소지역 ${F.value.amtPd}만 원${c.pd ? " — 이 단지 지역 해당" : ""}, 3년 안 매각·임대 시 추징, ${F.until}까지 취득분)` : ", 생애최초 감면은 기한이 지나 넣지 않음") : ""}. 지방교육세 표준세율{F?.verify && S.first ? `(${F.verify})` : ""}, 중개보수는 법정 상한(협의 가능, 부가세 별도 여부는 중개사무소 확인).
+          대출은 내 예산과 같은 기준(DSR {pcs(val("dsr"))}, 가정 금리 {r}% + 스트레스 {+b.add.toFixed(2)}%p({b.metro ? "수도권·규제" : "지방"}·{lt}) = {+b.rate.toFixed(2)}%·{val("term")}년, LTV{b.caps ? ", 집값 구간별 대출 한도" : ""}){S.mpay > 0 ? `과 월 ${S.mpay}만 원 상환 한도` : ""} 중 작은 값, 정책대출 제외.
         </div>
       </More>
+      <Basis k={["acq", "edu", "rural", "first", "pd", "broker", "dsr", "stress", "stressType", "loanCap", "ltv"]} />
     </div>
   );
 }
@@ -102,7 +106,7 @@ export function CostLine({ c, onMore }: { c: CostIn; onMore: () => void }) {
   const S = useYN()?.S;
   if (!S) return null;
   const r = S.rate ?? 4, y = S.yrs || 30;
-  const n = need({ price: c.p, first: S.first, over85: c.area != null && c.area > 85, etc: S.etc || 0 }, lim(c.reg, c.jb, r, y), S.cash, r, y);
+  const n = need({ price: c.p, first: S.first, over85: c.area != null && c.area > val("rural").area, etc: S.etc || 0, pd: c.pd }, lim(c.reg, c.jb, r, y), S.cash, r, y);
   return (
     <button className="costl" onClick={onMore} aria-label="필요한 돈 자세히 보기">
       <span className="hlt">필요한 돈</span>

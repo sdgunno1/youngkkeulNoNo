@@ -4,7 +4,9 @@
   동·읍·면 경계 중심(근사)에 두었는데, 넓은 읍·면은 중심이 산속에 떨어진다.
 - 그래서 이름으로 정확히 못 맞춘 단지만 '시도 시군구 읍면동 지번'으로 좌표를 찾는다.
 - 결과가 그 구·시 범위(bbox) 밖이면 버린다. 지번이 '지구BL'처럼 숫자가 아니면 부르지 않는다.
-- 이미 찾은(또는 못 찾은) 지번은 다시 부르지 않는다. 1초에 1번, 오류·한도면 멈춤(키는 출력하지 않음).
+- 이미 찾은(또는 못 찾은) 지번은 다시 부르지 않는다. 1초에 1번.
+- 키: VWORLD_SERVER_KEY(서버용, 있으면) → 없으면 VWORLD_KEY. 키가 없거나 브이월드 오류·한도·접속 실패면
+  찾은 데까지 저장하고 경고 한 줄(주소·키 없음)만 남긴 뒤 정상 종료(0)한다 → 자동 갱신의 다른 단계는 이전 자료로 계속.
 - 사용: python pipeline/geocode_apts.py [최대 호출 수] [--retry]
   --retry: 전에 못 찾은(0) 지번만 다시 찾는다. 시 아래 구를 뺀 주소(예: 화성시 효행구 → 화성시, 구 개편 전 주소),
   본번만(281-2 → 281) 순서로 한 번씩 더 불러 본다. 본번만으로 찾은 점은 같은 필지 묶음의 대표점이라 '근사(2)'로 둔다.
@@ -15,7 +17,26 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 IN = ROOT / "input"
-KEY = os.environ.get("VWORLD_KEY") or sys.exit("VWORLD_KEY 환경변수 없음")
+# 서버용 키(VWORLD_SERVER_KEY)가 있으면 그것, 없거나 비었으면 화면용과 같은 VWORLD_KEY(서버용 키를 넣기 전까지는 예전과 같음)
+KEY = (os.environ.get("VWORLD_SERVER_KEY") or "").strip() or (os.environ.get("VWORLD_KEY") or "").strip()
+
+
+def warn(msg):
+    """경고 한 줄: 주소(URL)·키는 지우고, GitHub Actions에서는 ::warning:: 표시"""
+    msg = re.sub(r"https?://\S+", "(주소 생략)", str(msg))
+    for k in {KEY, urllib.parse.quote(KEY, safe=""), urllib.parse.quote_plus(KEY)} - {""}:
+        msg = msg.replace(k, "***")
+    msg = re.sub(r"[\x00-\x1f\x7f]", " ", msg)[:300]
+    print("::warning::" + msg.replace("%", "%25") if os.environ.get("GITHUB_ACTIONS") else "경고: " + msg, flush=True)
+
+
+class VWorldStop(Exception):
+    """브이월드 오류·한도·접속 실패: 찾은 데까지 저장하고 멈춤(단계는 실패로 끝내지 않음)"""
+
+
+if not KEY:
+    warn("브이월드 키(VWORLD_SERVER_KEY·VWORLD_KEY)가 없어 단지 위치 찾기를 건너뜀 — 이전 자료 그대로")
+    sys.exit(0)
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 RETRY = "--retry" in sys.argv
 MAX = int(ARGS[0]) if ARGS else 10 ** 9
@@ -63,11 +84,12 @@ def getcoord(adr):
             err = type(e).__name__
             time.sleep(5)
     else:
-        save(); raise SystemExit(f"브이월드 접속 실패({err}) — 멈춤")
+        raise VWorldStop(f"브이월드 접속 실패({err})")
     time.sleep(1)
     r = d.get("response", {})
     if r.get("status") == "ERROR":
-        save(); raise SystemExit(f"브이월드 오류: {r.get('error', {}).get('text', '')[:100]} — 멈춤")
+        e = r.get("error") or {}
+        raise VWorldStop(f"브이월드 오류 {str(e.get('code', ''))[:40]}: {str(e.get('text', ''))[:100]}")
     if r.get("status") != "OK":
         return None
     pt = r["result"]["point"]
@@ -90,23 +112,28 @@ if RETRY:
     bad = [k for k, v in GEO.items() if not v]
     print(f"다시 찾을 지번 {len(bad)}개", flush=True)
     n = ok = 0
-    for k in bad:
-        if n >= MAX:
-            break
-        code, umd, jb = k.split("|")
-        nm = NAME[code]; t = nm.split()
-        cands = []
-        if len(t) >= 3 and t[-1].endswith("구") and t[-2].endswith("시"):
-            cands.append((f"{' '.join(t[:-1])} {umd} {jb}", 1))
-        if "-" in jb:
-            cands.append((f"{nm} {umd} {jb.split('-')[0]}", 2))
-            if len(cands) == 2:
-                cands.append((f"{' '.join(t[:-1])} {umd} {jb.split('-')[0]}", 2))
-        for adr, q in cands:
-            r = getcoord(adr); n += 1
-            if r and inside(code, *r):
-                GEO[k] = [r[0], r[1]] if q == 1 else [r[0], r[1], 2]; ok += 1
+    try:
+        for k in bad:
+            if n >= MAX:
                 break
+            code, umd, jb = k.split("|")
+            nm = NAME[code]; t = nm.split()
+            cands = []
+            if len(t) >= 3 and t[-1].endswith("구") and t[-2].endswith("시"):
+                cands.append((f"{' '.join(t[:-1])} {umd} {jb}", 1))
+            if "-" in jb:
+                cands.append((f"{nm} {umd} {jb.split('-')[0]}", 2))
+                if len(cands) == 2:
+                    cands.append((f"{' '.join(t[:-1])} {umd} {jb.split('-')[0]}", 2))
+            for adr, q in cands:
+                r = getcoord(adr); n += 1
+                if r and inside(code, *r):
+                    GEO[k] = [r[0], r[1]] if q == 1 else [r[0], r[1], 2]; ok += 1
+                    break
+    except VWorldStop as e:
+        save()
+        warn(f"단지 위치 다시 찾기를 멈춤: {e} — 찾은 {ok}개까지 저장, 나머지는 다음에")
+        sys.exit(0)
     save()
     raise SystemExit(f"다시 찾기 끝: 호출 {n} · 찾음 {ok}")
 
@@ -123,14 +150,19 @@ for (code, umd, name, _seq), c in JB.items():
 todo = list(dict.fromkeys(todo))
 print(f"정확 위치 아닌 단지 {len(JB)}곳 · 새로 찾을 지번 {len(todo)}개 · 이미 저장 {len(GEO)}개", flush=True)
 n = ok = 0
-for code, umd, jb, k in todo:
-    if n >= MAX:
-        break
-    r = getcoord(f"{NAME[code]} {umd} {jb}")
-    n += 1
-    GEO[k] = [r[0], r[1]] if r and inside(code, *r) else 0
-    ok += 1 if GEO[k] else 0
-    if n % 100 == 0:
-        save(); print(f"{n}/{len(todo)} 찾음 {ok}", flush=True)
+try:
+    for code, umd, jb, k in todo:
+        if n >= MAX:
+            break
+        r = getcoord(f"{NAME[code]} {umd} {jb}")   # 오류면 VWorldStop(이 지번은 '못 찾음'으로 적지 않음 → 다음에 다시)
+        n += 1
+        GEO[k] = [r[0], r[1]] if r and inside(code, *r) else 0
+        ok += 1 if GEO[k] else 0
+        if n % 100 == 0:
+            save(); print(f"{n}/{len(todo)} 찾음 {ok}", flush=True)
+except VWorldStop as e:
+    save()
+    warn(f"단지 위치 찾기를 멈춤: {e} — 이번에 {n}번 불러 {ok}곳 찾은 데까지 저장, 나머지는 다음 실행 때(자료 갱신은 계속)")
+    sys.exit(0)
 save()
 print(f"끝: 호출 {n} · 찾음 {ok} · 저장 {len(GEO)}", flush=True)

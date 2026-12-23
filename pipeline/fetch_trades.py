@@ -54,7 +54,7 @@ def call(code, ym, page):
     time.sleep(1.1)
     rc = re.search(r"<resultCode>(\d+)</resultCode>", t)
     if not rc or rc.group(1) != "000":
-        sys.exit(f"API 오류 {code} {ym}: {t[:300].replace(KEY, '***')} — 멈춤")
+        sys.exit(f"API 오류 {code} {ym}: {t.replace(KEY, '***').replace(urllib.parse.quote(KEY, safe=''), '***')[:300]} — 멈춤")   # 키를 먼저 가린 뒤 자름(잘린 키 조각이 남지 않게)
     total = int(re.search(r"<totalCount>(\d+)", t).group(1))
     items = [{f: (re.search(f"<{f}>([^<]*)</{f}>", it) or [None, ""])[1].strip() for f in FIELDS}
              for it in re.findall(r"<item>(.*?)</item>", t, re.S)]

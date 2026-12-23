@@ -1,5 +1,6 @@
 // 화면 상태(S)와 상수. React 부품도 window.YN.S로 같은 객체를 본다
 import type { Pair } from "../bridge";
+import type { LType } from "./policy";
 
 export interface Work { n: string; lat: number; lng: number }
 export interface State {
@@ -11,6 +12,7 @@ export interface State {
   bon: boolean; inc: number; cash: number; first: boolean; hm: number; dual: boolean; nw: boolean; bb: boolean; k2: boolean;
   /** 매달 갚을 수 있는 돈(만 원, 0 = 안 씀) · 대출 금리(%) · 기간(년) · 이사·기타 비용(만 원) · 매달 저축액(만 원) · 목표 집값(억, 0 = 없음) */
   mpay: number; rate: number; yrs: number; etc: number; save: number; goal: number;
+  /** 대출 금리 유형(스트레스 DSR 유형별 적용비율, policy.ts stressType) */ ltype: LType;
   fav: Set<string>;
 }
 const ls = <T,>(k: string, d: T): T => JSON.parse(localStorage.getItem(k) || "null") ?? d;
@@ -19,12 +21,12 @@ export const S: State = {
   poi: new Set(JSON.parse(localStorage.ynPoi || "[]")), zone: localStorage.ynZone === "1", aca: false, hh: 0, cm: 0, apl: true, pmin: 0, pmax: 40, nmin: 0,
   near: {}, pol: {}, hide: {}, job: false, sub: true, size: "84", age: "0", fit: false, lead: false, layer: "price", dev: false, sel: null,
   work: ls<Work | null>("ynWork", null),
-  ...Object.assign({ bon: false, inc: 6000, cash: 1.5, first: false, hm: 3, dual: false, nw: false, bb: false, k2: false, mpay: 0, rate: 4, yrs: 30, etc: 0, save: 0, goal: 0 }, ls("ynBud", {})),
+  ...Object.assign({ bon: false, inc: 6000, cash: 1.5, first: false, hm: 3, dual: false, nw: false, bb: false, k2: false, mpay: 0, rate: 4, yrs: 30, etc: 0, save: 0, goal: 0, ltype: "var" as LType }, ls("ynBud", {})),
   fav: new Set(JSON.parse(localStorage.getItem("ynFav2") || "[]")),
 };
 /** 위쪽 칩(React Chips)에 보일 글자 */
 /** localStorage "ynBud"에 저장할 칸(예전 저장본에 없는 칸은 위 기본값) */
-export const BUD_KEYS = ["bon", "inc", "cash", "first", "hm", "dual", "nw", "bb", "k2", "mpay", "rate", "yrs", "etc", "save", "goal"] as const;
+export const BUD_KEYS = ["bon", "inc", "cash", "first", "hm", "dual", "nw", "bb", "k2", "mpay", "rate", "yrs", "etc", "save", "goal", "ltype"] as const;
 export const CHIP = { bud: "내 예산 -", on2: false, apl: "청약", news: 0 };
 export const SIZES: Pair[] = [["84", "84㎡형"], ["59", "59㎡형"], ["L", "대형"], ["all", "전체 면적"]];
 export const AGES: Pair[] = [["0", "전체"], ["5", "5년 이내"], ["10", "10년 이내"], ["20", "20년 이내"], ["99", "20년 넘음"]];
