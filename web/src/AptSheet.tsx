@@ -1,8 +1,10 @@
 // 단지 상세(시트 안): 면적 탭, 최근 실거래가, 그래프, 요약 카드, 주변 칩, 내 예산, 거래 내역
 // 숫자 계산은 기존 코드(openApt)가 하고, 여기서는 배치와 버튼 동작만 맡는다
+// 첫 화면은 핵심만(가격·그래프·요약 카드·주변 칩·필요한 돈 한 줄), 나머지는 '더 보기' 한 번에 펼침(시트가 열려 있는 동안 기억)
+import { useEffect, useRef, useState } from "react";
 import { call } from "./bridge";
 import { Indicators, type Ind } from "./LeafSheets";
-import { CostBox, type CostIn } from "./CostBox";
+import { CostBox, CostLine, type CostIn } from "./CostBox";
 import { MemoBox } from "./Memo";
 import { JeonseBox, type JeoIn } from "./JeonseBox";
 import { Dot, Icon } from "./viz";
@@ -58,6 +60,20 @@ const Fact = ({ t, b, s }: { t: string; b: string; s: string }) => (
 
 export function AptSheet({ a }: { a: Apt }) {
   const K = a.K;
+  const [more, setMore] = useState(false);
+  const costRef = useRef<HTMLDivElement>(null);
+  // 다른 단지로 바뀌면 다시 접음(같은 단지에서 면적 탭만 바꾸면 그대로)
+  const [cur, setCur] = useState(a.i);
+  if (cur !== a.i) { setCur(a.i); setMore(false); }
+  const costMore = () => { setMore(true); setTimeout(() => costRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 30); };
+  useEffect(() => {
+    // 시트가 닫히면(#sheet 클래스가 비면) 접음
+    const sh = document.getElementById("sheet");
+    if (!sh) return;
+    const mo = new MutationObserver(() => { if (!sh.className) setMore(false); });
+    mo.observe(sh, { attributes: true, attributeFilter: ["class"] });
+    return () => mo.disconnect();
+  }, []);
   const go = (c: Chip) => (c.go.school ? call("goSchool", c.go.school) : call("goPlace", c.go.la, c.go.lo, c.go.n, c.ic));
   return (
     <>
@@ -77,6 +93,7 @@ export function AptSheet({ a }: { a: Apt }) {
       </div>
       <div className="sec" style={{ borderTop: 0 }}>
         {a.news && <NewsBox v={a.news} />}
+        <div className="tcap">타입별 가격 <small>전용면적</small></div>
         <div className="tabs">
           {a.sizes.map((k) => (
             <button key={k} className={k === a.fa ? "on" : ""} onClick={() => call("openAptI", a.i, k)}>{k}㎡</button>
@@ -100,8 +117,12 @@ export function AptSheet({ a }: { a: Apt }) {
             <span key={k} className="ic" title={c.tip} onClick={() => go(c)}><em className="kd">{c.ic}</em>{c.t}</span>
           ))}
         </div>
+        {a.cost && <CostLine c={a.cost} onMore={costMore} />}
+        <button className="morebtn" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "접기 ▴" : "더 보기 ▾"}
+          {!more && <small>필요한 돈 자세히 · 전세 위험 · 임장 메모 · 매물 · 실거래 내역</small>}</button>
       </div>
-      <div className="sec">
+      {more && (<>
+      <div className="sec" ref={costRef}>
         {a.bud && <BudGauge b={a.bud} big={a.big} />}
         {a.cost && <CostBox key={`${a.i}-${a.fa}`} c={a.cost} />}
         <JeonseBox key={`j${a.i}-${a.fa}`} c={a.jeo} />
@@ -147,7 +168,9 @@ export function AptSheet({ a }: { a: Apt }) {
           <div className="src">국토교통부 아파트 매매·전월세 실거래가(전세 = 월세 0원) · 공동주택관리정보 · 통계청 KOSIS · 국민연금 사업장 · 택지정보 · © OpenStreetMap contributors (ODbL)
             <br />거리는 직선 · 출퇴근은 역까지 걷기(시속 4.5km) + 지하철 역간 거리 추정(배차 대기 제외, 환승 5분) · 가격 전망 없음</div>
         </details>
+        <button className="morebtn" aria-expanded onClick={() => setMore(false)}>접기 ▴</button>
       </div>
+      </>)}
     </>
   );
 }

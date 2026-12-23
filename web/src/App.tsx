@@ -1,4 +1,4 @@
-// React 쪽 화면: 검색칸·칩·오른쪽 메뉴·하단 탭·시트(지도 본체는 map/app.ts)
+// React 쪽 화면: 검색칸·칩·오른쪽 지도 버튼과 펼침 판·하단 탭·시트·처음 안내(지도 본체는 map/app.ts)
 import { useEffect } from "react";
 import { RightMenu } from "./RightMenu";
 import { TabBar } from "./TabBar";
@@ -7,6 +7,7 @@ import { Chips } from "./Chips";
 import { SearchBox } from "./SearchBox";
 import { AiChat } from "./AiChat";
 import { NavBtns } from "./NavBtns";
+import { Onboard } from "./Onboard";
 import { listenSchoolPop } from "./SchoolPop";
 import { call } from "./bridge";
 
@@ -29,6 +30,7 @@ export function App() {
       <TabBar />
       <Sheet />
       <NavBtns />
+      <Onboard />
       <AiChat />
     </>
   );

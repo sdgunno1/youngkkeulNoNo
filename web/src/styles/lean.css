@@ -200,3 +200,62 @@ details.cost>summary,details.memo>summary,.sec>details>summary{color:var(--t1);f
 .aic-in{align-items:flex-end}.aic-in .asend{margin-bottom:1px}
 .aic-in .acnt{top:auto;bottom:15px;transform:none}
 .am.ref{opacity:.75}
+/* ── 첫 화면 정리(2026-12-23) ──
+   지도 버튼은 오른쪽 한 줄(레이어·내 위치, React RightMenu가 #sheet 뒤에 붙임). 필터 판은 검색칸 오른쪽 버튼이 연다 */
+.fab{left:auto!important;right:10px}
+.fab button{position:relative}
+.fab button.open{background:var(--pop)!important;color:#fff;border-color:var(--pop)!important}
+.fab button.act::after,.sbox .sfind.act::after{content:"";position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--pop);border:2px solid #fff}
+.sbox .sfind.act::after{top:2px;right:2px;width:8px;height:8px}
+.sbox .sfind.open{background:var(--vtrack)}
+.pop{right:64px}
+.pop.lay{width:236px;padding:8px 10px 10px}
+.lhd{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 6px}.lhd b{font-size:14.5px;color:var(--t1)}
+.lhd button{border:0;background:none;color:var(--t2);font-size:15px;cursor:pointer;width:30px;height:30px;border-radius:50%}
+.seg.ltab{display:flex;gap:4px;margin:0 0 6px}.seg.ltab button{flex:1;padding:6px 0;position:relative;font-size:12.5px}
+.seg.ltab button.act::after{content:"";position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:var(--pop);border:2px solid #fff}
+.lcap{font-size:12px;font-weight:700;color:var(--t1);margin:8px 4px 4px}.lcap small{font-weight:400;color:var(--g3)}
+.opt .osub{display:block;font-size:10.5px;color:var(--g3);font-weight:400}
+.opt.on .osub{color:inherit;opacity:.8}
+.findp.rkp1{display:block;width:100%;margin:8px 0 2px;padding:9px 10px;border-radius:10px;border:1px solid var(--rk);background:var(--rk-l);color:var(--rk);font-weight:700;font-size:13.5px;cursor:pointer;font-family:inherit;text-align:left}
+.findp.rkp1 small{display:block;font-weight:400;color:var(--t2);font-size:11px;margin-top:1px}
+/* 직장 칩 */
+.chip.wk.set{background:#eef4ff}
+/* 지도 안내 알약: 4초 뒤 사라짐(글이 바뀌면 다시) */
+.hint{transition:opacity .4s}.hint.off{opacity:0;pointer-events:none}
+.hint:empty{display:none}
+@media (min-width:821px){
+ .fab{top:76px;right:16px}
+ #sheet.peek~.fab,#sheet.full~.fab{right:436px}
+ .pop{right:74px}
+ #sheet.peek~.pop,#sheet.full~.pop{right:494px}
+}
+@media (max-width:820px){#sheet.full~.fab,#sheet.full~.pop{display:none}}
+/* 뒤로·앞으로(휴대폰): 시트가 반만 열리면 시트 위로 올리고, 다 열리면 숨김(시트 내용을 가리지 않게. 휴대폰 뒤로 가기는 그대로 됨) */
+@media (max-width:820px){
+ #sheet.peek~.navb{bottom:calc(44% + 64px)}
+ #sheet.full~.navb{display:none}
+ #sheet.peek #sbody,#sheet.full #sbody{padding-bottom:16px}
+}
+/* 단지 화면: 타입 탭 제목, 필요한 돈 한 줄, 더 보기 */
+.tcap{font-size:11.5px;color:var(--t2);margin:2px 0 4px}.tcap small{color:var(--g3);margin-left:4px}
+.costl{display:flex;align-items:center;gap:8px;width:100%;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-md);background:#fff;cursor:pointer;font-family:inherit;text-align:left;flex-wrap:wrap}
+.costl .hlt{font-size:13.5px}.costl .cl-m{font-size:13px;color:var(--t1);font-weight:600}
+.costl i{margin-left:auto;font-style:normal;color:var(--g3);font-size:18px;line-height:1}
+.morebtn{display:block;width:100%;margin-top:10px;padding:10px;border:1px solid var(--g2);border-radius:10px;background:var(--g1);color:var(--t1);font-weight:700;font-size:13.5px;cursor:pointer;font-family:inherit}
+.morebtn small{display:block;font-weight:400;color:var(--g3);font-size:11px;margin-top:2px}
+/* 처음 안내(한 번만): 왼쪽 아래 작은 상자, 시트가 열리면 숨김 */
+.onb{position:absolute;left:10px;right:80px;bottom:68px;z-index:760;background:#fff;border:1px solid var(--g2);border-radius:14px;box-shadow:0 4px 16px #0f172a2e;padding:10px 12px 8px;max-width:360px}
+.onb-h{display:flex;align-items:center;justify-content:space-between}.onb-h b{font-size:13.5px;color:var(--t1)}
+.onb-x{border:0;background:none;color:var(--g3);font-size:14px;cursor:pointer;width:28px;height:28px;margin:-4px -6px -4px 0}
+.onb ol{list-style:none;display:flex;align-items:center;gap:2px;margin:8px 0 4px;padding:0}
+.onb li{display:flex;align-items:center;gap:2px;flex:1;min-width:0}
+.onb li button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px;border:1px solid var(--g2);border-radius:10px;background:#fff;font-size:12px;font-weight:600;color:var(--t1);cursor:pointer;font-family:inherit;white-space:nowrap}
+.onb li button i{font-style:normal;width:20px;height:20px;border-radius:50%;background:var(--rk);color:#fff;font-size:11px;display:grid;place-items:center}
+.onb li button.done{border-color:var(--s-ok)}.onb li button.done i{background:var(--s-ok)}
+.onb li:last-child button{border-color:var(--rk);background:var(--rk-l)}
+.onb-ar{color:var(--g3);font-size:15px;flex:none}
+.onb-later{border:0;background:none;color:var(--g3);font-size:11.5px;text-decoration:underline;cursor:pointer;padding:2px 0;font-family:inherit}
+#sheet.peek~.onb,#sheet.full~.onb{display:none}
+@media (min-width:821px){.onb{left:16px;right:auto;bottom:24px;width:340px}}
+@media (min-width:821px){.top .chips{margin-right:440px}}

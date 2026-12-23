@@ -1,7 +1,9 @@
 // 단지·동·구 검색칸과 결과 목록(.sbox 안). 찾기는 기존 코드(searchFind)가 하고 목록만 여기서 그린다
+// 오른쪽 버튼 = 필터 판(지도 거르기 + 맨 위 '내 조건으로 찾기'). 거르기가 켜져 있으면 점 표시
 import { createPortal } from "react-dom";
 import { useRef, useState } from "react";
-import { call } from "./bridge";
+import { call, useYN, usePop } from "./bridge";
+import { active } from "./RightMenu";
 import { Icon } from "./viz";
 
 interface Found { ls: { i: number; t: string }[]; as: { gi: number; li: number; nm: string; sub: string }[] }
@@ -9,6 +11,7 @@ interface Found { ls: { i: number; t: string }[]; as: { gi: number; li: number; 
 export function SearchBox() {
   const [res, setRes] = useState<Found | "wait" | null>(null);
   const inp = useRef<HTMLInputElement>(null);
+  const yn = useYN(), open = usePop() === "filter", on = !!yn && active(yn.S).filter;
   const host = document.querySelector(".sbox");
   const run = () => {
     const s = inp.current!.value.trim();
@@ -22,7 +25,7 @@ export function SearchBox() {
   return createPortal(
     <>
       <input id="q" ref={inp} placeholder="단지·동·구 검색" autoComplete="off" onChange={run} />
-      <button className="sfind" onClick={() => { hide(); call("rankSheet", "top"); }} aria-label="내 조건으로 찾기" title="내 조건으로 찾기"><Icon n="sliders" s={18} /></button>
+      <button className={`sfind${open ? " open" : ""}${on ? " act" : ""}`} onClick={() => { hide(); call(open ? "closePop" : "openPop", "filter"); }} aria-label="필터·내 조건으로 찾기" aria-expanded={open} title="필터·내 조건으로 찾기"><Icon n="sliders" s={18} /></button>
       <div id="sres" style={{ display: res ? "block" : "none" }}>
         {res === "wait" ? <div>불러오는 중…</div>
           : res && (res.ls.length + res.as.length ? (

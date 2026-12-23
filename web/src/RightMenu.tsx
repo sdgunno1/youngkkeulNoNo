@@ -1,10 +1,19 @@
-// 오른쪽 메뉴(필터·주변·정책·숨김)와 펼침 판
-// 화면 배치 CSS(#sheet.full~.rbar 등)가 형제 관계를 쓰므로 #app 안에 portal로 붙인다
+// 지도 오른쪽 버튼(레이어·내 위치)과 펼침 판
+// - 필터 판: 검색칸 오른쪽 버튼(SearchBox)이 연다(pop "filter")
+// - 레이어 판: 오른쪽 '레이어' 버튼이 연다. 안에서 지도(색깔 기준)·주변·정책·숨김을 나눠 봄(pop "map"·"near"·"policy"·"hide")
+// 화면 배치 CSS(#sheet.full~.fab 등)가 형제 관계를 쓰므로 #app 안에 portal로 붙인다
 import { createPortal } from "react-dom";
 import { useState, type ReactNode } from "react";
 import { call, useYN, usePop, type Pair, type YN } from "./bridge";
+import { Icon } from "./viz";
 
-const TABS: Pair[] = [["filter", "필터"], ["near", "주변"], ["policy", "정책"], ["hide", "숨김"]];
+/** 레이어 판 안의 나눔 */
+const LTABS: Pair[] = [["map", "지도"], ["near", "주변"], ["policy", "정책"], ["hide", "숨김"]];
+const LAYS: [string, string, string][] = [
+  ["price", "시세", "실거래 중위가"], ["grade", "급지", "84㎡형 중위가 순 5단계"], ["job", "일자리", "일자리 자족도"], ["edu", "학군", "천 명당 학원"],
+  ["green", "녹지", "녹지 비율"], ["life", "생활시설", "10만 명당 문화시설"], ["inc", "주민소득", "주민 평균 급여"],
+];
+export const isLay = (k: string | null) => !!k && LTABS.some(([v]) => v === k);
 
 function Seg({ items, cur, on }: { items: Pair[]; cur: string; on: (v: string) => void }) {
   return (
@@ -19,8 +28,9 @@ function Opt({ on, tip, children, onClick }: { on: boolean; tip?: string; childr
   return <div className={`opt ${on ? "on" : ""}`} title={tip ?? ""} onClick={onClick}>{children}</div>;
 }
 
-function active(S: any): Record<string, boolean> {
+export function active(S: any): Record<string, boolean> {
   return {
+    map: S.layer !== "price",
     filter: S.lead || S.size !== "84" || S.age !== "0" || S.nmin > 0 || S.hh > 0 || S.cm > 0 || S.fit || S.pmin > 0 || S.pmax < 40,
     near: S.poi.size > 0 || S.zone || S.aca || S.apl || S.sub || S.job || S.near.e || S.near.m || S.near.h,
     policy: S.pol.reg || S.dev,
@@ -57,6 +67,7 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
   if (k === "filter")
     return (
       <>
+        <button className="findp rkp1" onClick={() => call("rankSheet", "top")}>내 조건으로 찾기 <small>예산·출퇴근·학군으로 순위</small></button>
         <h5>동네 1위 <em>같은 동 ㎡당 실거래가 1위</em></h5><Seg items={[["0", "전체"], ["1", "동네 1위만"]]} cur={S.lead ? "1" : "0"} on={(v) => call("fLead", v)} />
         <h5>면적</h5><Seg items={yn.SIZES} cur={S.size} on={(v) => call("fSize", v)} />
         <PriceRange yn={yn} />
@@ -67,6 +78,16 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
         {S.bon && (<><h5>내 예산</h5><Seg items={[["0", "전체"], ["1", "예산 안만"]]} cur={S.fit ? "1" : "0"} on={(v) => call("fFit", v)} /></>)}
         <button className="findp" onClick={() => call("findSheet")}>조건 겹쳐 찾기(목록으로)</button>
         <div className="pfoot"><button onClick={() => call("fReset")}>초기화</button><button onClick={() => call("closePop")}>닫기</button></div>
+      </>
+    );
+  if (k === "map")
+    return (
+      <>
+        <div className="lcap">구·시 색깔 기준 <small>(확대 전)</small></div>
+        {LAYS.map(([v, t, sub]) => (
+          <Opt key={v} on={S.layer === v} tip={sub} onClick={() => call("setLayer", v)}><span>{t}<small className="osub">{sub}</small></span></Opt>
+        ))}
+        <div className="lcap">매물 <small>공식 공개 API가 없어 단지 화면에서 검색으로 연결</small></div>
       </>
     );
   if (k === "near")
@@ -114,16 +135,26 @@ export function RightMenu() {
   const host = document.getElementById("app");
   if (!host) return null;
   const act = yn ? active(yn.S) : {};
+  const lay = isLay(open), layAct = LTABS.some(([k]) => act[k]);
   return createPortal(
     <>
-      <div className="rbar" id="rbar">
-        {TABS.map(([k, t]) => (
-          <button key={k} data-p={k} className={[open === k && "open", act[k] && "act"].filter(Boolean).join(" ")}
-            onClick={() => (open === k ? call("closePop") : call("openPop", k))}>{t}</button>
-        ))}
+      <div className="fab" id="fab">
+        <button id="bLayer" className={[lay && "open", layAct && "act"].filter(Boolean).join(" ")} aria-expanded={lay}
+          onClick={() => (lay ? call("closePop") : call("openPop", "map"))}><b><Icon n="layer" s={19} /></b>레이어</button>
+        <button id="bMe" onClick={() => call("goMe", false)}><b><Icon n="pin" s={19} /></b>내 위치</button>
       </div>
-      <div className={open ? `pop show${open === "filter" ? "" : " menu"}` : "pop"} id="pop">
-        {open && yn && <Panel k={open} yn={yn} />}
+      <div className={open ? `pop show${open === "filter" ? "" : " menu lay"}` : "pop"} id="pop">
+        {open && yn && (open === "filter" ? <Panel k="filter" yn={yn} /> : (
+          <>
+            <div className="lhd"><b>레이어</b><button onClick={() => call("closePop")} aria-label="닫기">✕</button></div>
+            <div className="seg ltab">
+              {LTABS.map(([v, t]) => (
+                <button key={v} className={[v === open && "on", act[v] && "act"].filter(Boolean).join(" ")} onClick={() => call("openPop", v)}>{t}</button>
+              ))}
+            </div>
+            <Panel k={open} yn={yn} />
+          </>
+        ))}
       </div>
     </>,
     host,
