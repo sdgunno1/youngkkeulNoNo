@@ -5,7 +5,7 @@ import { register, API } from "../bridge";
 import { $, $$, getJ, eok, eokM, band, med, esc, km, dist, next } from "./util";
 import { S, CHIP, SIZES, AGES, PC, PG, SCH_DT, railState, prTxt, BUD_KEYS } from "./state";
 import { budget, budMax, incPct, renderBud } from "./budget";
-import { spIncome, spJudge, noticeOf, leafOf } from "./apl";
+import { spIncome, pcShow, noticeOf, leafOf } from "./apl";
 import { uwOf, isPD, val as polVal } from "./policy";
 import { visitPing } from "./visit";
 import { snap as nSnap, diff as nDiff, dpTxt, readAll as nRead } from "./news";
@@ -361,11 +361,12 @@ function aplSheet(only){if(!APL||!APL.rows){aplLoad().then(d=>{if(d)aplSheet(onl
 function aplGo(i){const r=APL.rows[i];map.setView([r[3],r[4]],14);openApl(i);}
 // 공고 판정 정보(규제 여부·면적·옛 광주/전남): 공고 주소의 시·군·구를 지도 자료(LEAF, 규제 표시 reg)에서 찾고 규칙은 policy.ts(apl.ts noticeOf). 지도 자료를 받은 뒤에만 기억
 function aplN(r){if(r._n)return r._n;const n=noticeOf({addr:r[2],name:r[1],pub:r[7]==="국민",ann:r[9]||"",ty:(r[16]&&r[16].ty)||[]},leafOf(r[2],LEAF));if(LEAF.length)r._n=n;return n;}
-function spBox(r){const m=r[16];if(!m||!m.sp)return null;const [gen,sp,,,,,,ins]=m.sp,pub=r[7]==="국민",pc=incPct(),D=!!S.dual;
-  // 소득 기준표·판정은 apl.ts spIncome/spJudge(주택공급에 관한 규칙 2026.11.24. 시행, 공공주택 특별법 시행규칙 별표 6·6의5·6의6 2026.11.13. 시행, 2026-12-21 확인)
-  const {rows,law}=spIncome(pub,r[1]||"",m.sp,D);
-  return {gen,sp,amt:m.amt.length?` · 분양가(최고가 기준) ${eokM(m.amt[0])}${m.amt[1]!==m.amt[0]?"~"+eokM(m.amt[1]):""}`:"",pc,hm:S.hm||3,uw:uwOf(S.hm||3),dual:D,pub,ins:ins||0,law,rent:/임대/.test(r[6]||""),
-    rows:rows.filter(t=>t[1]>0).map(t=>[t[0],t[1],spJudge(pub,t,pc)])};}
+function spBox(r){const m=r[16];if(!m||!m.sp)return null;const [gen,sp,,,,,,ins]=m.sp,pub=r[7]==="국민",pcx=incPct(),D=!!S.dual;
+  // 소득 기준표는 apl.ts spIncome(주택공급에 관한 규칙 2026.11.24. 시행, 공공주택 특별법 시행규칙 별표 6·6의5·6의6 2026.11.13. 시행, 2026-12-21 확인)
+  // 판정(소득 구간 + 자격)은 화면(MapSheets Supply)이 apl.ts spTable로: '내 청약 가점' > 내 예산 가구 조건(저장한 적이 있을 때만) > 모름('소득만 보면')
+  const {rows,law}=spIncome(pub,r[1]||"",m.sp,D),R=rows.filter(t=>t.c>0);
+  return {gen,sp,amt:m.amt.length?` · 분양가(최고가 기준) ${eokM(m.amt[0])}${m.amt[1]!==m.amt[0]?"~"+eokM(m.amt[1]):""}`:"",pc:pcShow(pcx,R),pcx,hm:S.hm||3,uw:uwOf(S.hm||3),dual:D,pub,ins:ins||0,law,rent:/임대/.test(r[6]||""),
+    rows:R,fam:localStorage.getItem("ynBud")!=null?{nw:!!S.nw,first:!!S.first,bb:!!S.bb,k2:!!S.k2}:null};}
 function openApl(i){const r=APL.rows[i],[k,t]=aplSt(r),d=s=>s?s.replace(/-/g,".").slice(2):"-";
   showR("apl",{name:r[1],k,t,kind:r[6],kind2:r[7]||"",hh:r[8],cap:!!r[15],addr:r[2],ann:d(r[9]),rcpt:`${d(r[10])} ~ ${d(r[11])}`,win:d(r[12]),
     move:r[13]?r[13].slice(0,4)+"."+r[13].slice(4):"-",sp:spBox(r),approx:r[5]>1,url:r[14],asOf:APL.asOf,pub:r[7]==="국민",spRaw:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[],n:aplN(r)},"full");}

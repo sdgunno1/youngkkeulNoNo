@@ -229,14 +229,21 @@ export function specials(m: AplMe, n: Notice | null = null, d?: string): Sp[] {
   const add = (k: SpKey, nm: string, law: string, st: St, why: string) => L.push({ k, n: nm, st, why, law });
   const w2 = (a: St, b: St) => worst([a, b]), j = (...a: string[]) => a.filter(Boolean).join(" · ");
 
-  // 신혼부부(제41조): 혼인 7년 이내, 무주택세대구성원, 제48조
-  if (!m.married) add("nw", "신혼부부", "제41조", "no", `혼인 중이어야 해요(혼인신고 ${SR.nwYrs}년 이내)`);
-  else if (m.myr > SR.nwYrs) add("nw", "신혼부부", "제41조", "no", `혼인신고 ${SR.nwYrs}년이 지났어요`);
+  // 신혼부부(제41조): 혼인 7년 이내, 무주택세대구성원, 제48조. 1순위 = 혼인 중 낳은 자녀(임신·입양 포함) 또는 민법 제855조②로 혼인 중 출생자가 되는 혼인 전 자녀(제41조①2)
+  //   공공분양(청약홈 신혼부부(공공주택) 표): 혼인 7년 이내 또는 만 6세 이하 자녀, 예비신혼부부(입주 전까지 혼인 증명), 만 6세 이하 자녀 한부모가족도 대상.
+  //   공고가 공공주택사업자 것인지(민간 국민주택은 제41조④ 혼인 7년 이내만) 앱이 몰라 '확인 필요'까지만. 7년이 지나도 자녀가 있으면 확인 필요(자녀 나이는 모름)
+  const nwIn = m.married && m.myr <= SR.nwYrs, kid = m.minors > 0 || m.baby, nwPubMay = !m.married || kid;
+  const nwX = !m.married ? `혼인 중이어야 해요(혼인신고 ${SR.nwYrs}년 이내)` : `혼인신고 ${SR.nwYrs}년이 지났어요`;
+  const nwP = !m.married ? "공공분양은 예비신혼부부(입주 전까지 혼인 증명)·만 6세 이하 자녀 한부모가족도 대상이에요" : `공공분양은 혼인 ${SR.nwYrs}년이 지나도 만 6세 이하 자녀가 있으면 대상이에요`;
+  if (!nwIn && !(n?.pub && nwPubMay)) add("nw", "신혼부부", "제41조", "no", !n && nwPubMay ? j(nwX, nwP) : nwX);
   else if (!home) add("nw", "신혼부부", "제41조", "no", noHome);
   else if (s48 === "no") add("nw", "신혼부부", "제41조", "no", s48Why);
-  else add("nw", "신혼부부", "제41조", s48, j(`혼인 ${SR.nwYrs}년 이내·무주택 · 혼인 중 낳은 자녀(임신·입양 포함)가 있으면 1순위, 없으면 2순위`, s48Why, INC));
+  else if (!nwIn) add("nw", "신혼부부", "제41조", "chk", j(nwP + " — 공고문 확인", s48Why, INC));
+  else add("nw", "신혼부부", "제41조", s48, j(`혼인 ${SR.nwYrs}년 이내·무주택 · 혼인 중 낳은 자녀(임신·입양 포함)나 혼인 전 둘 사이에 낳은 자녀가 있으면 1순위, 없으면 2순위`, s48Why, INC));
 
   // 생애최초(제43조): 세대 전원 주택 소유 이력 없음, 1순위 무주택세대구성원, 소득세 5년, 혼인·자녀(미혼 1인은 추첨 물량만), 국민주택은 저축 600만 원
+  //   미혼·자녀 없음: 규칙 제43조①②③④는 나머지(추첨) 물량만·단독세대 60㎡ 이하(국가법령정보센터 2026-12-24 확인).
+  //   공공분양(공공주택사업자)은 혼인 중이거나 자녀가 있어야 함(LH 안내, 블로그 대조 2026-12-24) → 국민주택 공고는 '공고문 확인'
   const fs = val("firstSave", dd), save: [St, string] = !n || !n.pub ? ["ok", ""] : m.dep == null ? ["chk", `저축액 ${fs}만 원 이상인지 확인`] : m.dep >= fs ? ["ok", ""] : ["no", `국민주택은 저축액 ${fs}만 원 이상`];
   if (m.own !== "none") add("lf", "생애최초", "제43조", "no", "세대원 모두 집을 가진 적이 없어야 해요");
   else if (!m.tax5) add("lf", "생애최초", "제43조", "no", "근로·사업 소득세를 5년 이상 낸 사람만");
@@ -244,8 +251,11 @@ export function specials(m: AplMe, n: Notice | null = null, d?: string): Sp[] {
   else if (save[0] === "no") add("lf", "생애최초", "제43조", "no", save[1]);
   else {
     const fam = m.married || m.minors + m.adults > 0 || m.baby;
+    const single = !n ? "미혼·자녀 없음은 추첨 물량만, 1인 세대는 60㎡ 이하만 · 공공분양은 혼인 중이거나 자녀가 있어야 해요(공고문 확인)"
+      : n.pub ? "공공분양은 혼인 중이거나 자녀가 있어야 해요(민간이 짓는 국민주택은 미혼도 추첨 물량, 1인 세대 60㎡ 이하) — 공고문 확인"
+      : "미혼·자녀 없음은 추첨 물량만, 1인 세대는 60㎡ 이하만";
     add("lf", "생애최초", "제43조", worst([r1, save[0], fam ? "ok" : "chk"]),
-      j(fam ? "혼인 또는 자녀 있음" : "미혼·자녀 없음은 추첨 물량만, 1인 세대는 60㎡ 이하만", r1Why, save[1] || (!n ? `국민주택은 저축액 ${fs}만 원 이상` : ""), INC));
+      j(fam ? "혼인 또는 자녀 있음" : single, r1Why, save[1] || (!n ? `국민주택은 저축액 ${fs}만 원 이상` : ""), INC));
   }
 
   // 신생아(제35조의3): 2세 미만 자녀(임신·입양 포함), 1순위 무주택세대구성원
@@ -318,29 +328,80 @@ export function match(m: AplMe, d: AplData, o: MatchOpt = {}): Match {
 //   제3호가목: 2023.3.28. 이후 출생 자녀 1명 +10%p, 2명 이상 등 +20%p.  자산 기준(제13조③)도 따로 있음
 //   별표 6의5(지분적립형)·6의6(이익공유형·토지임대부): 신혼부부 130(140) 가점순 · 나머지 추첨(자격 130/200). 청년 본인 소득 140 — 확인 필요(policy.ts verify)
 //   민간 사업주체가 짓는 국민주택은 주택공급에 관한 규칙(신혼 140/160, 생애최초·신생아 130)이 적용됨 → 화면에 안내만
-/** [유형, 세대수, 우선 %, 일반 %(없으면 null), 신청 상한 %(넘으면 탈락·민영은 부동산가액 경로), 기준 안일 때 문구] */
-export type SpInc = [string, number, number | null, number | null, number | null, string?];
+// 맞벌이 한 사람 상한(민영 신혼부부만): 청약홈 특별공급 안내 — 우선공급은 부부 중 1인 소득이 100% 넘으면 안 됨(넘으면 일반공급), 일반공급은 140% 넘으면 안 됨
+//   (신생아 및 신혼부부 주택 특별공급 운용지침 제9조⑤, 2026-12-24 블로그 대조). 값은 외벌이 우선·일반 %와 같아 spIncPriv에서 읽음(새 숫자 없음).
+//   앱은 부부 합산 소득만 알아서 한 사람 상한이 걸릴 수 있는 구간(합산 100% 초과~120%, 140% 초과~160%)에만 조건을 붙인다. 공공·생애최초·신생아는 근거 기록이 없어 적용 안 함
+/** 특별공급 소득 기준표 한 줄. a 우선 %, b 일반 %(없으면 null), cap 신청 상한 %(넘으면 탈락·민영은 부동산가액 경로), ok 기준 안일 때 글, one 맞벌이 한 사람 상한 [우선, 일반] */
+export interface SpInc { k: SpKey; n: string; c: number; a: number | null; b: number | null; cap: number | null; ok?: string; one?: [number, number] }
+type IncR = [[number, number], [number, number] | null, [number, number]];
 const dot = (s: string) => s.replace(/-/g, ".") + ".";
 /** 특별공급 소득 기준표. sp = 청약홈 주택형별 세대수 합(SPF 순서), name = 공고명, dual = 본인·배우자 모두 소득 */
 export function spIncome(pub: boolean, name: string, sp: number[], dual: boolean, d?: string): { rows: SpInc[]; law: string } {
   const i = dual ? 1 : 0, [, , nw, lf, bb, mc, op, , yg] = sp;
-  const row = (t: string, c: number, r?: [[number, number], [number, number] | null, [number, number]], ok?: string): SpInc =>
-    r ? (ok ? [t, c, r[0][i], r[1] ? r[1][i] : null, r[2][i], ok] : [t, c, r[0][i], r[1] ? r[1][i] : null, r[2][i]]) : [t, c, null, null, null];
+  const row = (k: SpKey, n: string, c: number, r?: IncR, ok?: string, one?: [number, number]): SpInc => {
+    const o: SpInc = r ? { k, n, c, a: r[0][i], b: r[1] ? r[1][i] : null, cap: r[2][i] } : { k, n, c, a: null, b: null, cap: null };
+    if (ok) o.ok = ok;
+    if (one) o.one = one;
+    return o;
+  };
   if (!pub) {
-    const e = at("spIncPriv", d)!, T = e.value;
-    return { law: `주택공급에 관한 규칙 제35조의3·제41조·제43조 · ${dot(e.eff)} 시행`, rows: [row("신혼부부", nw, T.nw), row("생애최초", lf, T.lf), row("신생아", bb, T.bb), row("다자녀", mc), row("노부모", op)] };
+    const e = at("spIncPriv", d)!, T = e.value, one: [number, number] | undefined = dual && T.nw[1] ? [T.nw[0][0], T.nw[1][0]] : undefined;
+    return { law: `주택공급에 관한 규칙 제35조의3·제41조·제43조 · ${dot(e.eff)} 시행`, rows: [row("nw", "신혼부부", nw, T.nw, undefined, one), row("lf", "생애최초", lf, T.lf), row("bb", "신생아", bb, T.bb), row("mc", "다자녀", mc), row("op", "노부모", op)] };
   }
   const v = /지분적립형/.test(name) ? "6의5" : /토지임대부|이익공유형/.test(name) ? "6의6" : "6", e = at("spIncPub", d)!, T = e.value;
   return {
     law: `공공주택 특별법 시행규칙 별표 ${v} · ${dot(e.eff)} 시행`,
-    rows: [row("신혼부부", nw, v === "6" ? T.nw : T.nw2), row("생애최초", lf, T.lf), row("신생아", bb, T.bb), row("다자녀", mc, T.mc), row("노부모", op, T.op), row("청년(본인 소득)", yg, T.yg, "기준 안")],
+    rows: [row("nw", "신혼부부", nw, v === "6" ? T.nw : T.nw2), row("lf", "생애최초", lf, T.lf), row("bb", "신생아", bb, T.bb), row("mc", "다자녀", mc, T.mc), row("op", "노부모", op, T.op), row("yg", "청년(본인 소득)", yg, T.yg, "기준 안")],
   };
 }
-/** 내 소득 %로 한 줄 판정 */
-export function spJudge(pub: boolean, [, , a, b, cap, ok]: SpInc, pc: number): string {
-  if (a == null) return "소득기준 없음";
-  if (pc <= a) return ok || "우선";
-  if (b != null && pc <= b) return "일반";
-  if (cap != null && pc <= cap) return "남은 물량 추첨";
-  return pub ? "초과" : "초과 · 부동산 기준 이하면 추첨";
+export type Tone = "ok" | "warn" | "bad" | "na";
+/** 표 한 칸: t 점 옆 글(짧게), s 아래 작은 글(조건·이유, 없으면 ""), d 점 색 */
+export interface SpCell { t: string; s: string; d: Tone }
+/** 내 소득 %(반올림 전 값)로 소득 구간 판정 */
+export function spJudge(pub: boolean, r: SpInc, pc: number): SpCell {
+  const { a, b, cap, ok, one } = r;
+  if (a == null) return { t: "소득기준 없음", s: "", d: "na" };
+  if (pc <= a) return { t: ok || "우선", s: one && pc > one[0] ? `부부 각자 ${one[0]}% 이하일 때(아니면 일반)` : "", d: "ok" };
+  if (b != null && pc <= b) return { t: "일반", s: one && pc > one[1] ? `부부 각자 ${one[1]}% 이하일 때` : "", d: "ok" };
+  if (cap != null && pc <= cap) return { t: "남은 물량 추첨", s: "", d: "warn" };
+  return { t: "초과", s: pub ? "" : "부동산 기준 이하면 추첨", d: "bad" };
+}
+/** 화면에 보일 내 소득 %: 정수로 반올림. 반올림해서 기준 %(정수)와 같아 보이지만 실제로는 넘는 경우만 소수 한 자리(판정과 숫자가 어긋나 보이지 않게) */
+export function pcShow(x: number, rows: SpInc[]): number {
+  const r = Math.round(x);
+  if (!(x > r)) return r;
+  const T = rows.flatMap((w) => [w.a, w.b, w.cap, ...(w.one ?? [])]);
+  return T.includes(r) ? Math.max(Math.round(x * 10) / 10, r + 0.1) : r;
+}
+
+// ── 공고 화면 특별공급 표: 소득 구간 + 내가 아는 자격 ──
+/** 내 예산 '가구 조건'(내 예산을 저장한 적이 있을 때만 넘김): 신혼(혼인 7년 이내)·생애최초 구입·2년 안 출산·입양·자녀 2명 이상 */
+export interface BudFam { nw: boolean; first: boolean; bb: boolean; k2: boolean }
+/** 자격 상태 + 표에 쓸 짧은 이유. null = 모름(소득만 봄) */
+export type Elig = { st: St; why: string } | null;
+const OK: Elig = { st: "ok", why: "" };
+/** 표 한 줄의 자격: '내 청약 가점'을 적었으면 그 판정(specials, 공고 기준), 아니면 내 예산 가구 조건, 둘 다 없으면 모름.
+ *  내 예산 스위치가 꺼져 있으면 해당 없음(공공분양 신혼은 예비신혼부부 등이 있어 확인 필요). 노부모·청년은 스위치가 없어 모름 */
+export function spElig(k: SpKey, pub: boolean, L: Sp[] | null, f: BudFam | null): Elig {
+  if (L) {
+    const s = L.find((x) => x.k === k);
+    return s ? { st: s.st, why: s.st === "no" ? s.why : s.st === "chk" ? "조건 확인 필요 · 아래 '내 기준으로 보면'" : "" } : null;
+  }
+  if (!f) return null;
+  if (k === "nw") return f.nw ? OK : pub ? { st: "chk", why: "내 예산 '신혼' 꺼짐 · 예비신혼부부·만 6세 이하 자녀 가구면 공고 확인" } : { st: "no", why: "내 예산 '신혼' 꺼짐" };
+  if (k === "lf") return f.first ? OK : { st: "no", why: "내 예산 '생애최초 구입' 꺼짐" };
+  if (k === "bb") return f.bb ? OK : { st: "no", why: "내 예산 '출산·입양' 꺼짐 · 임신 중이면 공고 확인" };
+  if (k === "mc") return f.k2 ? OK : { st: "no", why: "내 예산 '자녀 2명 이상' 꺼짐" };
+  return null;
+}
+export interface SpRow extends SpCell { k: SpKey; n: string; c: number }
+/** 공고 화면 특별공급 표: 해당 없음이면 그렇게, 자격을 모르면 '소득만 보면', 확인 필요면 이유를 아래 작은 글로(점은 노랑). pc = 반올림 전 내 소득 % */
+export function spTable(pub: boolean, rows: SpInc[], pc: number, L: Sp[] | null, f: BudFam | null): SpRow[] {
+  return rows.map((r) => {
+    const el = spElig(r.k, pub, L, f), j = spJudge(pub, r, pc), x = { k: r.k, n: r.n, c: r.c };
+    if (el?.st === "no") return { ...x, t: "해당 없음", s: el.why, d: "na" };
+    if (!el) return { ...x, ...j, t: r.a == null ? j.t : `소득만 보면 ${j.t}` };
+    if (el.st === "ok") return { ...x, ...j };
+    return { ...x, ...j, s: [j.s, el.why].filter(Boolean).join(" · "), d: j.d === "ok" ? "warn" : j.d };
+  });
 }

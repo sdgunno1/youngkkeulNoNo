@@ -60,7 +60,7 @@ export default function FlowPanel() {
   const close = <button className="fl-x" onClick={() => flowExit()} aria-label="급지 흐름 닫기">✕</button>;
   if (!idx || k < 0)
     return createPortal(
-      <div className="flowp" role="region" aria-label="급지 흐름">
+      <div className="flowp fl-pn" role="region" aria-label="급지 흐름">
         <div className="fl-r1"><span className="fl-wait">{errs.includes("index") ? MSG.index : "급지 흐름을 불러오는 중…"}</span>{close}</div>
       </div>, host);
 
@@ -69,7 +69,7 @@ export default function FlowPanel() {
   const winNote = P.kind === "C3" ? `해마다 그 해와 앞뒤 해의 거래를 묶어 계산합니다${edge < mid ? `(맨 처음·맨 끝 해는 ${edge}년치)` : ""}.` : "";
   const onPlay = () => { if (play) { setPlay(false); return; } if (k >= n - 1) setK(0); setPlay(true); };
   return createPortal(
-    <div className={`flowp${open ? " open" : ""}`} role="region" aria-label="급지 흐름">
+    <div className={`flowp fl-pn${open ? " open" : ""}`} role="region" aria-label="급지 흐름">
       <div className="fl-r1">
         <button className="fl-play" onClick={onPlay} aria-label={play ? "멈춤" : "재생"}>
           <Svg d={play ? "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" : "M8 5.5v13l10.5-6.5z"} />
@@ -79,6 +79,7 @@ export default function FlowPanel() {
           onChange={(e) => { setPlay(false); setK(+e.target.value); }} />
         {close}
       </div>
+      <div className="fl-body">{/* 첫 줄 아래(범례·설명·안내)만 판 안에서 스크롤(flow.css) */}
       <div className="fl-r2">
         <button className="fl-lg" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? "설명 접기" : "급지 설명 보기"}>
           {rings
@@ -113,5 +114,6 @@ export default function FlowPanel() {
       )}
       {errs.map((e) => <p key={e} className="fl-err">{MSG[e]}</p>)}
       <p className="fl-note">{disclaimer(period)}</p>
+      </div>
     </div>, host);
 }

@@ -6,7 +6,7 @@ import { Head } from "./ui";
 import { Dot, More } from "./viz";
 import { AplMine, MyAplBox, useAplMe, APL_KEYS } from "./AplMe";
 import { Basis } from "./Basis";
-import { match, ZONE_TXT, type Notice } from "./map/apl";
+import { match, specials, spTable, ZONE_TXT, type Notice, type SpInc, type BudFam } from "./map/apl";
 import { sidoOf } from "./map/sido";
 import { budMax } from "./map/budget";
 import { val } from "./map/policy";
@@ -119,22 +119,25 @@ export function AplListSheet({ d }: { d: AplList }) {
   );
 }
 
-export interface SpBox { gen: number; sp: number; amt: string; pc: number; hm: number; uw: number; dual: boolean; pub: boolean; rows: [string, number, string][]; ins: number; law: string; rent: boolean }
+/** pc 화면 %(apl.ts pcShow), pcx 반올림 전 %(판정용), rows 세대가 있는 유형의 소득 기준, fam 내 예산 가구 조건(저장한 적 없으면 null) */
+export interface SpBox { gen: number; sp: number; amt: string; pc: number; pcx: number; hm: number; uw: number; dual: boolean; pub: boolean; rows: SpInc[]; fam: BudFam | null; ins: number; law: string; rent: boolean }
 export interface Apl {
   name: string; k: string; t: string; kind: string; kind2: string; hh: number; cap: boolean; addr: string;
   ann: string; rcpt: string; win: string; move: string; sp: SpBox | null; approx: boolean; url: string; asOf: string;
   pub: boolean; spRaw: number[] | null; amt: number[]; n: Notice;
 }
-/** 소득 판정 글자 → 상태 점 색(글자와 함께 보임) */
-const jst = (v: string): "ok" | "warn" | "bad" | "na" => (/^(우선|기준 안|일반)/.test(v) ? "ok" : /추첨/.test(v) && !/^초과/.test(v) ? "warn" : /^초과/.test(v) ? "bad" : "na");
-function Supply({ s, sido }: { s: SpBox; sido: string }) {
+/** 특별공급 표: 소득 구간 + 내가 아는 자격(apl.ts spTable). 해당 없음·조건은 점 아래 작은 글 */
+function Supply({ s, sido, n }: { s: SpBox; sido: string; n: Notice }) {
+  const [m] = useAplMe();
+  const rows = spTable(s.pub, s.rows, s.pcx, m.age > 0 ? specials(m, n) : null, s.fam);
+  const T = val("spIncPriv").nw;
   return (
     <div style={{ marginTop: 12 }}>
       <div className="hl"><span className="hlt">공급 세대수</span><span className="hlv">일반 <b>{s.gen}</b> · 특공 <b>{s.sp}</b></span></div>
       {s.amt && <div className="cap">{s.amt.replace(/^ · /, "")}</div>}
-      <table className="tr"><tbody>
+      <table className="tr spt"><tbody>
         <tr><th>특별공급</th><th>세대</th><th>내 소득 {s.pc}% ({s.hm}인{s.dual ? "·맞벌이" : ""})</th></tr>
-        {s.rows.map(([n, c, v]) => <tr key={n}><td>{n}</td><td>{c}세대</td><td><Dot s={jst(v)} t={v} /></td></tr>)}
+        {rows.map((r) => <tr key={r.k}><td>{r.n}</td><td>{r.c}세대</td><td><Dot s={r.d} t={r.t} />{r.s && <small className="spw">{r.s}</small>}</td></tr>)}
         {s.ins ? <tr><td>기관추천</td><td>{s.ins}세대</td><td>추천기관 선정</td></tr> : null}
       </tbody></table>
       {s.ins ? (
@@ -149,7 +152,7 @@ function Supply({ s, sido }: { s: SpBox; sido: string }) {
       ) : null}
       <div className="cap">소득 기준은 공고문으로 꼭 확인하세요</div>
       <More t="소득 % 계산·근거">
-      <div className="src">내 소득 % = 내 예산의 가구 연봉 ÷ 12 ÷ {val("uw").year}년도 도시근로자 {s.hm}인 가구 월평균소득(청약홈 게시 기준, {s.uw.toLocaleString()}원). {s.pub ? "공공분양" : "민영주택"} 기준({s.law})으로 판정했어요. 맞벌이 = 본인·배우자 모두 소득. {s.pub ? <>2023.3.28. 이후 낳은 자녀가 있으면 기준이 10~20%p 올라가요. 민간이 짓는 국민주택은 기준이 달라요(신혼 140%·맞벌이 160%, 생애최초·신생아 130%).{s.rent ? " 분양전환 임대는 2인 가구 기준 등이 또 달라요." : ""} </> : "기준을 넘어도 부동산가액이 기준 이하면 남은 물량 추첨에 신청할 수 있어요. "}자산·청약통장·무주택 기간 등 다른 조건과 정확한 소득 기준은 모집공고로 확인하세요.</div>
+      <div className="src">내 소득 % = 내 예산의 가구 연봉 ÷ 12 ÷ {val("uw").year}년도 도시근로자 {s.hm}인 가구 월평균소득(청약홈 게시 기준, {s.uw.toLocaleString()}원). {s.pub ? "공공분양" : "민영주택"} 기준({s.law})으로 판정했어요. 맞벌이 = 본인·배우자 모두 소득. {s.pub ? <>2023.3.28. 이후 낳은 자녀가 있으면 기준이 10~20%p 올라가요. 민간이 짓는 국민주택은 기준이 달라요(신혼 140%·맞벌이 160%, 생애최초·신생아 130%).{s.rent ? " 분양전환 임대는 2인 가구 기준 등이 또 달라요." : ""} </> : <>맞벌이 신혼부부는 부부 각자 소득도 우선공급 {T[0][0]}%·일반공급 {T[1]?.[0]}% 이하여야 해요(우선공급에서 넘으면 일반공급). 앱은 부부 합산만 알아 조건으로 적어요. 기준을 넘어도 부동산가액이 기준 이하면 남은 물량 추첨에 신청할 수 있어요. </>}자격은 '내 청약 가점'을 적었으면 그 정보로, 아니면 내 예산 가구 조건(신혼·생애최초 구입·출산·입양·자녀 2명 이상)으로 보고, 모르면 '소득만 보면'으로 적어요. 자산·청약통장·무주택 기간 등 다른 조건과 정확한 소득 기준은 모집공고로 확인하세요.</div>
       </More>
     </div>
   );
@@ -166,7 +169,7 @@ export function AplSheet({ a }: { a: Apl }) {
           <tr><td>당첨자 발표</td><td>{a.win}</td></tr>
           <tr><td>입주 예정</td><td>{a.move}</td></tr>
         </tbody></table>
-        {a.sp && <Supply s={a.sp} sido={sidoOf(a.addr)} />}
+        {a.sp && <Supply s={a.sp} sido={sidoOf(a.addr)} n={a.n} />}
         <AplMine n={a.n} sp={a.spRaw} />
         {a.approx && <div className="cap" style={{ marginTop: 10 }}>주소가 넓게 적혀 있어 지도 위치는 동 중심 근사예요</div>}
         <a className="btn g" style={{ background: "#7048e8" }} href={/^https?:\/\//.test(a.url) ? a.url : undefined} target="_blank" rel="noopener noreferrer">청약홈에서 모집공고 보기</a>

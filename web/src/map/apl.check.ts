@@ -1,6 +1,6 @@
 // apl.ts 자가 점검: 주택공급에 관한 규칙 별표1·특별공급 조항으로 손계산한 값과 비교
 // 실행: (web/) npx esbuild src/map/apl.check.ts --bundle --platform=node --log-level=warning | node
-import { ME0, homelessYears, homelessPts, depPts, acctPts, spAcctPts, score, specials, match, spIncome, spJudge, rank1, noticeOf, leafOf, depNeed, depCond, areaOf, areaTxt, homeArea, dependents, depRuleTxt, depRuleNext, type AplMe, type AplData, type Notice } from "./apl";
+import { ME0, homelessYears, homelessPts, depPts, acctPts, spAcctPts, score, specials, match, spIncome, spJudge, spTable, pcShow, rank1, noticeOf, leafOf, depNeed, depCond, areaOf, areaTxt, homeArea, dependents, depRuleTxt, depRuleNext, type AplMe, type AplData, type Notice, type BudFam } from "./apl";
 import { sidoOf, SIDOS } from "./sido";
 let bad = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -82,6 +82,27 @@ eq("노부모 세대주 아님 → 해당 없음", st({ ...nw, par: 1, par65: tr
 eq("청년 32세 혼인 → 해당 없음", st(nw, "yg"), "no");
 eq("청년 29세 미혼 무주택 → 가능", st(me({ age: 29, acct: 1 }), "yg"), "ok");
 eq("청년 40세 → 해당 없음", st(me({ age: 40, acct: 1 }), "yg"), "no");
+// 신혼부부 1순위: 혼인 중 낳은 자녀 + 혼인 전 둘 사이에 낳은 자녀(규칙 제41조①2나, 민법 제855조②)
+const why = (m: AplMe, k: string, n: Notice | null = null) => specials(m, n).find((s) => s.k === k)!.why;
+eq("신혼 1순위 글에 혼인 전 출생 자녀", why(nw, "nw").includes("혼인 중 낳은 자녀(임신·입양 포함)나 혼인 전 둘 사이에 낳은 자녀가 있으면 1순위"), true);
+// 공공분양 신혼부부: 예비신혼부부·만 6세 이하 자녀(한부모 포함)도 대상(청약홈 공공주택 표) → 공공 공고는 '확인 필요', 민영은 해당 없음
+const single = me({ age: 30, acct: 2, tax5: true });
+eq("공공 공고·미혼 → 신혼 확인 필요", st(single, "nw", N({ pub: true })), "chk");
+eq("공공 공고·미혼 → 예비신혼부부 안내", why(single, "nw", N({ pub: true })).startsWith("공공분양은 예비신혼부부(입주 전까지 혼인 증명)·만 6세 이하 자녀 한부모가족도 대상이에요 — 공고문 확인"), true);
+eq("민영 공고·미혼 → 신혼 해당 없음", st(single, "nw", N()), "no");
+eq("민영 공고·미혼 → 이유", why(single, "nw", N()), "혼인 중이어야 해요(혼인신고 7년 이내)");
+eq("공고 모름·미혼 → 해당 없음 + 공공 안내", [st(single, "nw"), why(single, "nw").includes("공공분양은 예비신혼부부")], ["no", true]);
+eq("공공 공고·혼인 9년·자녀 있음 → 확인 필요", st({ ...nw, myr: 9, minors: 1 }, "nw", N({ pub: true })), "chk");
+eq("공공 공고·혼인 9년·자녀 없음 → 해당 없음", st({ ...nw, myr: 9 }, "nw", N({ pub: true })), "no");
+eq("민영 공고·혼인 9년·자녀 있음 → 해당 없음", st({ ...nw, myr: 9, minors: 1 }, "nw", N()), "no");
+eq("공공 공고·미혼·유주택 → 해당 없음", st({ ...single, own: "now" }, "nw", N({ pub: true })), "no");
+eq("공공 공고·미혼·납입 5회 → 해당 없음(제48조 6회)", st({ ...single, pays: 5 }, "nw", N({ pub: true })), "no");
+eq("공공 공고·혼인 3년 → 그대로 가능", st({ ...nw, pays: 24 }, "nw", N({ pub: true })), "ok");
+// 생애최초 미혼·자녀 없음: 민영(제43조③)은 추첨 물량만, 공공분양은 혼인·자녀 필요(공고문 확인)
+eq("민영 공고·생애최초 미혼 글", why({ ...single, dep: 300 }, "lf", N()).startsWith("미혼·자녀 없음은 추첨 물량만, 1인 세대는 60㎡ 이하만"), true);
+eq("공공 공고·생애최초 미혼 글", why({ ...single, dep: 600, pays: 24 }, "lf", N({ pub: true })).startsWith("공공분양은 혼인 중이거나 자녀가 있어야 해요(민간이 짓는 국민주택은 미혼도 추첨 물량, 1인 세대 60㎡ 이하) — 공고문 확인"), true);
+eq("공고 모름·생애최초 미혼 글(두 경우)", why(single, "lf").startsWith("미혼·자녀 없음은 추첨 물량만, 1인 세대는 60㎡ 이하만 · 공공분양은 혼인 중이거나 자녀가 있어야 해요(공고문 확인)"), true);
+eq("생애최초 미혼은 공고 종류와 상관없이 확인 필요", [st(single, "lf"), st({ ...single, dep: 300 }, "lf", N()), st({ ...single, dep: 600, pays: 24 }, "lf", N({ pub: true }))], ["chk", "chk", "chk"]);
 // 공고 걸러 보기
 const d: AplData = { pub: false, sp: [100, 50, 10, 8, 6, 5, 2, 9, 0, 0, 0], amt: [50000, 70000], sido: "경기", end: false };
 const nwD = { ...nw, dep: 300 };
@@ -97,6 +118,8 @@ eq("서울 사는 사람·경기 공고 → 수도권이라 맞음", match({ ...
 eq("부산 사는 사람·경기 공고 → 지역 밖", match({ ...nw, sido: "부산" }, d, { area: true }).out, "사는 지역 밖");
 eq("유주택·국민주택 → 일반 1순위 아님", match(me({ age: 40, own: "now", acct: 5 }), { ...d, pub: true }).ok, false);
 eq("유주택·민영 → 일반 1순위(추첨)", match(me({ age: 40, own: "now", acct: 5, dep: 300 }), d).why, ["일반 1순위"]);
+eq("미혼·공공 공고 → 신혼 물량이 '확인 필요'로 들어감", match(me({ age: 30, acct: 2, pays: 24 }), { ...d, pub: true }).why, ["신혼부부 10(확인 필요)", "일반 1순위"]);
+eq("미혼·민영 공고 → 신혼 물량 안 들어감", match(me({ age: 30, acct: 2, dep: 300 }), d).why.some((w) => w.startsWith("신혼부부")), false);
 eq("청년은 국민주택만", match(me({ age: 29, acct: 0.7 }), { ...d, sp: [0, 5, 0, 0, 0, 0, 0, 0, 5, 0, 0], sido: "경남" }).why, []);
 eq("시도 이름", [sidoOf("서울특별시 강남구"), sidoOf("경상남도 진주시"), sidoOf("세종특별자치시 산울동"), sidoOf("전북특별자치도 전주시"), sidoOf("강원특별자치도 춘천시")], ["서울", "경남", "세종", "전북", "강원"]);
 // 광주·전남은 전남광주통합특별시로 하나(build.py SIDO_OF와 같음). 옛 주소·옛 저장값('광주'·'전남')도 같은 곳
@@ -110,7 +133,8 @@ eq("목록의 모든 이름이 sidoOf로 공고 시·도 이름과 맞음", SIDO
 
 // 특별공급 소득 기준(주택공급에 관한 규칙 제35조의3·41·43조, 공공주택 특별법 시행규칙 별표 6·6의5·6의6 원문 손계산)
 const SP1 = [10, 60, 10, 10, 10, 10, 5, 3, 7, 0, 0];
-const jd = (pub: boolean, nm: string, dual: boolean, pc: number) => spIncome(pub, nm, SP1, dual).rows.map((t) => t[0] + ":" + spJudge(pub, t, pc));
+const fm = (c: { t: string; s: string }) => c.t + (c.s ? " · " + c.s : "");
+const jd = (pub: boolean, nm: string, dual: boolean, pc: number) => spIncome(pub, nm, SP1, dual).rows.map((t) => t.n + ":" + fm(spJudge(pub, t, pc)));
 eq("공공 별표6 외벌이 120%", jd(true, "○○지구 공공분양주택", false, 120), ["신혼부부:일반", "생애최초:일반", "신생아:일반", "다자녀:우선", "노부모:우선", "청년(본인 소득):기준 안"]);
 eq("공공 별표6 맞벌이 150%", jd(true, "○○지구 공공분양주택", true, 150), ["신혼부부:남은 물량 추첨", "생애최초:남은 물량 추첨", "신생아:일반", "다자녀:남은 물량 추첨", "노부모:남은 물량 추첨", "청년(본인 소득):초과"]);
 eq("공공 맞벌이 201% 초과", jd(true, "공공분양", true, 201).slice(0, 3), ["신혼부부:초과", "생애최초:초과", "신생아:초과"]);
@@ -118,8 +142,42 @@ eq("공공 외벌이 131%", jd(true, "공공분양", false, 131).slice(0, 3), ["
 eq("지분적립형(별표6의5) 신혼 125% 우선", jd(true, "광교 A17BL 지분적립형 분양주택", false, 125)[0], "신혼부부:우선");
 eq("토지임대부(별표6의6) 법령 표기", spIncome(true, "삼도이동 토지임대부 공공분양주택", SP1, false).law, "공공주택 특별법 시행규칙 별표 6의6 · 2026.11.13. 시행");
 eq("민영 외벌이 135%", jd(false, "○○자이", false, 135), ["신혼부부:일반", "생애최초:일반", "신생아:일반", "다자녀:소득기준 없음", "노부모:소득기준 없음"]);
-eq("민영 맞벌이 110%·165%", [jd(false, "x", true, 110)[0], jd(false, "x", true, 165)[0]], ["신혼부부:우선", "신혼부부:초과 · 부동산 기준 이하면 추첨"]);
+eq("민영 맞벌이 110%(한 사람 상한 조건)·165%", [jd(false, "x", true, 110)[0], jd(false, "x", true, 165)[0]], ["신혼부부:우선 · 부부 각자 100% 이하일 때(아니면 일반)", "신혼부부:초과 · 부동산 기준 이하면 추첨"]);
 eq("민영 생애최초·신생아 130% 우선", jd(false, "x", false, 130).slice(1, 3), ["생애최초:우선", "신생아:우선"]);
+// 맞벌이 한 사람 상한(민영 신혼부부만, 청약홈 특별공급 안내·운용지침 제9조⑤): 합산 100% 이하 그냥 우선, 100 초과~120 '부부 각자 100% 이하일 때',
+//   120 초과~140 그냥 일반, 140 초과~160 '부부 각자 140% 이하일 때', 160 초과 초과
+const nwD2 = (pc: number) => jd(false, "x", true, pc)[0];
+eq("맞벌이 경계 100/100.1/120/120.1", [100, 100.1, 120, 120.1].map(nwD2), ["신혼부부:우선", "신혼부부:우선 · 부부 각자 100% 이하일 때(아니면 일반)", "신혼부부:우선 · 부부 각자 100% 이하일 때(아니면 일반)", "신혼부부:일반"]);
+eq("맞벌이 경계 140/140.1/160/160.1", [140, 140.1, 160, 160.1].map(nwD2), ["신혼부부:일반", "신혼부부:일반 · 부부 각자 140% 이하일 때", "신혼부부:일반 · 부부 각자 140% 이하일 때", "신혼부부:초과 · 부동산 기준 이하면 추첨"]);
+eq("외벌이 그대로 100/100.1/140/140.1", [100, 100.1, 140, 140.1].map((pc) => jd(false, "x", false, pc)[0]), ["신혼부부:우선", "신혼부부:일반", "신혼부부:일반", "신혼부부:초과 · 부동산 기준 이하면 추첨"]);
+eq("맞벌이 생애최초·신생아엔 한 사람 상한 없음(110·150%)", [jd(false, "x", true, 110).slice(1, 3), jd(false, "x", true, 150).slice(1, 3)], [["생애최초:우선", "신생아:우선"], ["생애최초:일반", "신생아:일반"]]);
+eq("공공 맞벌이 신혼엔 한 사람 상한 없음(110·130%)", [jd(true, "공공분양", true, 110)[0], jd(true, "공공분양", true, 130)[0]], ["신혼부부:우선", "신혼부부:일반"]);
+eq("한 사람 상한 값 = 외벌이 우선·일반 %", spIncome(false, "x", SP1, true).rows[0].one, [100, 140]);
+eq("외벌이·공공엔 한 사람 상한 없음", [spIncome(false, "x", SP1, false).rows[0].one, spIncome(true, "공공분양", SP1, true).rows[0].one], [undefined, undefined]);
+// 화면 %: 정수(반올림), 반올림해서 기준 %와 같아 보이지만 넘는 경우만 소수 한 자리
+const RW = spIncome(false, "x", SP1, true).rows;
+eq("화면 % 66.4→66 · 110.6→111 · 99.6→100", [pcShow(66.4, RW), pcShow(110.6, RW), pcShow(99.6, RW)], [66, 111, 100]);
+eq("화면 % 기준 바로 위 100.4→100.4 · 100.02→100.1 · 120.3→120.3", [pcShow(100.4, RW), pcShow(100.02, RW), pcShow(120.3, RW)], [100.4, 100.1, 120.3]);
+eq("화면 % 기준 아닌 정수 위는 정수(101.3→101)", pcShow(101.3, RW), 101);
+// 공고 화면 표: 자격(내 청약 가점 > 내 예산 가구 조건 > 모름) + 소득 구간
+const tb = (pub: boolean, pc: number, L: ReturnType<typeof specials> | null, f: BudFam | null, dual = true) => spTable(pub, spIncome(pub, "x", SP1, dual).rows, pc, L, f).map((r) => r.n + ":" + fm(r));
+const F0: BudFam = { nw: true, first: false, bb: false, k2: false };
+eq("내 예산 가구 조건: 생애최초·신생아·다자녀 꺼짐 → 해당 없음(우선 아님)", tb(false, 66.4, null, F0), ["신혼부부:우선", "생애최초:해당 없음 · 내 예산 '생애최초 구입' 꺼짐", "신생아:해당 없음 · 내 예산 '출산·입양' 꺼짐 · 임신 중이면 공고 확인", "다자녀:해당 없음 · 내 예산 '자녀 2명 이상' 꺼짐", "노부모:소득기준 없음"]);
+eq("꺼진 유형은 '우선'이 아님", spTable(false, spIncome(false, "x", SP1, true).rows, 66.4, null, F0).filter((r) => r.k !== "nw").some((r) => /^우선/.test(r.t)), false);
+eq("자격 모름(내 예산 저장 안 함·가점 안 적음) → 소득만 보면", tb(false, 66.4, null, null), ["신혼부부:소득만 보면 우선", "생애최초:소득만 보면 우선", "신생아:소득만 보면 우선", "다자녀:소득기준 없음", "노부모:소득기준 없음"]);
+eq("가구 조건 모두 켬·맞벌이 110.6% → 신혼 조건부 우선", tb(false, 110.6, null, { nw: true, first: true, bb: true, k2: true })[0], "신혼부부:우선 · 부부 각자 100% 이하일 때(아니면 일반)");
+eq("자격 모름·맞벌이 110.6% → 소득만 보면 + 조건", tb(false, 110.6, null, null)[0], "신혼부부:소득만 보면 우선 · 부부 각자 100% 이하일 때(아니면 일반)");
+const F1: BudFam = { nw: false, first: false, bb: false, k2: false };
+eq("민영 공고·내 예산 신혼 꺼짐 → 해당 없음", tb(false, 66.4, null, F1)[0], "신혼부부:해당 없음 · 내 예산 '신혼' 꺼짐");
+eq("공공 공고·내 예산 신혼 꺼짐 → 확인 필요(예비신혼부부 등)", tb(true, 66.4, null, F1)[0],"신혼부부:우선 · 내 예산 '신혼' 꺼짐 · 예비신혼부부·만 6세 이하 자녀 가구면 공고 확인");
+eq("공공 공고·노부모·청년은 스위치가 없어 소득만 보면", tb(true, 66.4, null, F0).slice(4), ["노부모:소득만 보면 우선", "청년(본인 소득):소득만 보면 기준 안"]);
+const L1 = specials({ ...nw, dep: 300 }, N());
+eq("내 청약 가점 적음(혼인 3년·신생아 없음) → 신생아 해당 없음, 신혼·생애최초는 구간", tb(false, 66.4, L1, F0).slice(0, 3), ["신혼부부:우선", "생애최초:우선", "신생아:해당 없음 · 2세 미만 자녀(임신·입양 포함)가 있어야 해요"]);
+const L2 = specials(nw, N());
+eq("내 청약 가점의 '확인 필요'(예치금 모름) → 구간 + 확인 필요", tb(false, 66.4, L2, null)[0], "신혼부부:우선 · 조건 확인 필요 · 아래 '내 기준으로 보면'");
+eq("점 색: 해당 없음 회색, 우선 초록, 추첨 노랑, 초과 빨강", [spTable(false, RW, 66, null, F0)[1].d, spTable(false, RW, 66, null, null)[0].d, spTable(true, spIncome(true, "x", SP1, true).rows, 150, null, null)[0].d, spTable(false, RW, 170, null, null)[0].d], ["na", "ok", "warn", "bad"]);
+eq("점 색: 확인 필요(공공 신혼 꺼짐·가점 확인 필요)는 노랑, 조건부 우선(맞벌이 한 사람)은 초록", [spTable(true, spIncome(true, "x", SP1, true).rows, 66.4, null, F1)[0].d, spTable(false, RW, 66.4, L2, null)[0].d, spTable(false, RW, 110.6, null, { nw: true, first: true, bb: true, k2: true })[0].d], ["warn", "warn", "ok"]);
+eq("확인 필요라도 소득이 넘으면(공공 210%) 빨강 유지", spTable(true, spIncome(true, "x", SP1, true).rows, 210, null, F1)[0].d, "bad");
 
 // ── 1순위(제27·28조): 공고 시·군·구가 투기과열·청약과열이면 2년(국민 24회)+세대주+5년 안 당첨 없음(민영은 2주택 이상 세대 아님)
 const LF = [{ s: "서울", f: "강남구", reg: 1, m: 1 }, { s: "서울", f: "마포구", reg: 1, m: 1 }, { s: "경기", f: "수원시 권선구", m: 1 }, { s: "경기", f: "화성시 동탄구", reg: 1, m: 1 }, { s: "경기", f: "평택시", m: 1 },

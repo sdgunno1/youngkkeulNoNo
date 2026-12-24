@@ -14,7 +14,8 @@ export const polLoans = (bank: number, d?: string): PolLoan[] =>
   polLoansOf({ inc: S.inc, cash: S.cash, first: S.first, nw: S.nw, k2: S.k2, bb: S.bb, dual: S.dual, hm: S.hm }, bank, d);
 
 // 청약 특별공급 소득기준: 도시근로자 가구원수별 월평균소득(policy.ts uw, 9인 이상은 8인 + 1인당 더함)
-export const incPct = () => Math.round(((S.inc * 1e4) / 12 / uwOf(S.hm || 3)) * 100);
+// 반올림 전 값(기준 % 경계 판정용). 화면 숫자는 apl.ts pcShow가 정수로(경계 위면 소수 한 자리)
+export const incPct = () => ((S.inc * 1e4) / 12 / uwOf(S.hm || 3)) * 100;
 
 // ── 월 상환 역산(진짜 필요한 돈) ──
 /** 대출 한도 묶음: budget()의 LTV·소득(DSR)·집값 구간별 한도 + 사용자가 적은 월 상환액으로 가능한 대출. rate는 DSR 가정 금리에도 쓰임 */

@@ -174,7 +174,7 @@ export class FlowMap {
   paint(c: CanvasRenderingContext2D, rd: any) {
     const map = this.map, b = rd._bounds;
     if (!b || map._animatingZoom) return;
-    const t0 = performance.now(), z = map.getZoom(), s = 2 ** z, o = map.getPixelOrigin(), ox = o.x, oy = o.y, k = this.k, rg = this.rings;
+    const z = map.getZoom(), s = 2 ** z, o = map.getPixelOrigin(), ox = o.x, oy = o.y, k = this.k, rg = this.rings;
     const bx0 = b.min.x, by0 = b.min.y, bx1 = b.max.x, by1 = b.max.y;
     // 1) 칸: 단계마다 경로 하나로 모아 한 번에 칠함(나이테를 켜면 1급지 칸 = 옅은 검정, 나머지 = 흰 막)
     const regs = [...REG.values()], B: number[][] = [[], [], [], [], [], [], []];
@@ -245,7 +245,6 @@ export class FlowMap {
       this.labels(c, regs, s, ox, oy, key);
     }
     c.globalAlpha = 1;
-    (window as any).__perfFlow = performance.now() - t0;  // 성능 측정용(화면에는 안 씀)
   }
   /** 연도 글자: 해마다 화면에 걸친 가장 큰 덩어리의 바깥 고리에서, 이미 놓은 글자와 가장 먼 점(24방향 끝점 후보). 자리는 지도 위치마다 한 번만 계산 */
   private labels(c: CanvasRenderingContext2D, regs: Reg[], s: number, ox: number, oy: number, key: string) {
