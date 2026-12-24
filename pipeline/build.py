@@ -703,6 +703,11 @@ if (OUT / "data").exists():
 for _f in (Path(__file__).resolve().parent / "static").iterdir():   # 앱 설치(manifest·아이콘·서비스워커)
     shutil.copy2(_f, OUT / _f.name)
 (OUT / "data" / "apt").mkdir(parents=True)
+# 급지 흐름(지도 1km 칸 급지): research/grade_flow에서 따로(수동으로) 다시 만들어 input/flow에 넣은 파일을 그대로 복사
+if (IN / "flow").is_dir():
+    shutil.copytree(IN / "flow", OUT / "data" / "flow")
+else:
+    print("경고: input/flow 없음 — 급지 흐름 자료를 건너뜀(지도에서는 '자료를 불러오지 못했어요' 안내가 뜸)")
 byleaf = defaultdict(list)
 SEARCH = []
 from datetime import timedelta

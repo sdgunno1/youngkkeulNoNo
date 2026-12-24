@@ -372,7 +372,10 @@ function openApl(i){const r=APL.rows[i],[k,t]=aplSt(r),d=s=>s?s.replace(/-/g,"."
 // 지도 안내 글(가운데 위 알약): 가격표를 가리지 않게 4초 뒤 숨기고, 글이 바뀔 때만 잠깐 다시 보여 줌
 let _hintT=0;
 function setHint(t){const h=$("#hint");if(!h||h.textContent===t)return;h.textContent=t;h.classList.remove("off");clearTimeout(_hintT);_hintT=setTimeout(()=>h.classList.add("off"),4000);}
+// 급지 흐름(flowMode.ts)이 켜진 동안: 지도 위 앱 표시는 CSS(#app.flow)로 숨기고 다시 그리기를 멈춤. 끄면 지금 화면으로 다시 그림
+let FLOW=false;function flowHold(on){FLOW=!!on;if(FLOW)qStop();else redraw();}
 function redraw(){
+  if(FLOW)return;
   const z=map.getZoom();zHide(false);  // 같은 작업 안에서 다시 그리므로 옛 위치 표식이 보이는 일은 없음
   if(z<AZ){map.addLayer(gD);drawD();syncM(gA,CA,[]);syncDots([]);setHint(`${LAYERS[S.layer][1]} · 확대하면 단지별 시세`);}
   else{map.removeLayer(gD);drawA();setHint("단지 대표가(4층 이상 최근 3건 평균) · 점선 = 위치 근사");}
@@ -764,6 +767,6 @@ getJ("data/core.json").then(c=>{initCore(c);grade();{const m=location.hash.match
 
 // React 부품이 call("이름")으로 부르는 함수
 register({fLead,navBack,navFwd,admSheet,alertBox,aplGo,aplSheet,budChanged,budSheet,closePop,cmpSheet,cycleSize,fAge,fCM,fFit,fHH,fReset,fSize,favSheet,goApt,goLeaf,goMe,
-  goPlace,goSchool,goTab,hideSheet,ideaSheet,openAptI,openApt,openPop,openTown,openRail,openApl,railState,redraw,searchFind,searchRetry,selName,setDev,setGrade,setTab,setWork,viewArea,
+  goPlace,goSchool,goTab,hideSheet,flowHold,ideaSheet,openAptI,openApt,openPop,openTown,openRail,openApl,railState,redraw,searchFind,searchRetry,selName,setDev,setGrade,setTab,setWork,viewArea,
   tAca,tApl,tPoi,tZone,tg,th,tn,toggleFav,tp,workFind,openLeaf,openJob,schPop,loadLeaf,setLayer,setZoneOn,newsSeenAll,newsScan,goKey,findSheet,findRun,findMark,findClear,workSheet});
 

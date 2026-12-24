@@ -80,6 +80,8 @@ const IC: Record<string, ReactNode> = {
   ask: <><path d="M12 4.5c4.7 0 8.5 3 8.5 6.8S16.7 18 12 18c-.9 0-1.8-.1-2.6-.3L5 19.8l1.2-3.5C4.5 15 3.5 13.3 3.5 11.3 3.5 7.5 7.3 4.5 12 4.5Z" /><path d="M8.3 11.3h.01M12 11.3h.01M15.7 11.3h.01" strokeWidth={2.6} /></>,
   search: <><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></>,
   sliders: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
+  /** 급지 흐름: 육각 칸 안의 육각 칸 */
+  hex: <><path d="M12 3.5 19.4 7.75v8.5L12 20.5l-7.4-4.25v-8.5Z" /><path d="M12 8.5l3 1.75v3.5L12 15.5l-3-1.75v-3.5Z" /></>,
 };
 export const Icon = ({ n, s = 20, fill }: { n: keyof typeof IC | string; s?: number; fill?: boolean }) => (
   <svg className="ico" width={s} height={s} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{IC[n]}</svg>

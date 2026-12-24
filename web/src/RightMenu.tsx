@@ -1,4 +1,4 @@
-// 지도 오른쪽 버튼(레이어·내 위치)과 펼침 판
+// 지도 오른쪽 버튼(레이어·내 위치·급지 흐름)과 펼침 판
 // - 필터 판: 검색칸 오른쪽 버튼(SearchBox)이 연다(pop "filter")
 // - 레이어 판: 오른쪽 '레이어' 버튼이 연다. 안에서 지도(색깔 기준)·주변·정책·숨김을 나눠 봄(pop "map"·"near"·"policy"·"hide")
 // 화면 배치 CSS(#sheet.full~.fab 등)가 형제 관계를 쓰므로 #app 안에 portal로 붙인다
@@ -6,6 +6,8 @@ import { createPortal } from "react-dom";
 import { useState, type ReactNode } from "react";
 import { call, useYN, usePop, type Pair, type YN } from "./bridge";
 import { Icon } from "./viz";
+import { useFlowOn } from "./FlowHost";
+import { flowToggle } from "./map/flowMode";
 
 /** 레이어 판 안의 나눔 */
 const LTABS: Pair[] = [["map", "지도"], ["near", "주변"], ["policy", "정책"], ["hide", "숨김"]];
@@ -132,6 +134,7 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
 export function RightMenu() {
   const yn = useYN();
   const open = usePop();
+  const flow = useFlowOn();
   const host = document.getElementById("app");
   if (!host) return null;
   const act = yn ? active(yn.S) : {};
@@ -142,6 +145,7 @@ export function RightMenu() {
         <button id="bLayer" className={[lay && "open", layAct && "act"].filter(Boolean).join(" ")} aria-expanded={lay}
           onClick={() => (lay ? call("closePop") : call("openPop", "map"))}><b><Icon n="layer" s={19} /></b>레이어</button>
         <button id="bMe" onClick={() => call("goMe", false)}><b><Icon n="pin" s={19} /></b>내 위치</button>
+        <button id="bFlow" className={flow ? "open" : ""} aria-pressed={flow} onClick={flowToggle}><b><Icon n="hex" s={19} /></b>급지 흐름</button>
       </div>
       <div className={open ? `pop show${open === "filter" ? "" : " menu lay"}` : "pop"} id="pop">
         {open && yn && (open === "filter" ? <Panel k="filter" yn={yn} /> : (

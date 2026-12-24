@@ -34,6 +34,12 @@ export function AiChat() {
   const yn = useYN();
   const S = yn?.S;
   const [open, setOpen] = useState(false);
+  // 급지 흐름을 켜면 대화창을 닫음(대화 내용은 남음)
+  useEffect(() => {
+    const f = (e: Event) => { if ((e as CustomEvent<boolean>).detail) setOpen(false); };
+    addEventListener("yn:flow", f);
+    return () => removeEventListener("yn:flow", f);
+  }, []);
   const [msgs, setMsgs] = useState<Msg[]>([{ k: "hi" }]);
   const [cur, setCur] = useState<{ chips: Chip[]; pri: Pri }>({ chips: [], pri: PRI0 });
   const [busy, setBusy] = useState(false);

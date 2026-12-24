@@ -330,3 +330,14 @@ table.cmp td:first-child,table.cmp th:first-child{position:sticky;left:0;backgro
 /* 직장 검색: 고를 수 없는 곳(수도권 밖·역 1.5km 밖)은 이유 한 줄 아래 흐리게 */
 #workres .wnote{font-size:12px;line-height:1.45;color:#8a5a00;background:#fff8e1;border-radius:8px;padding:7px 9px;margin:6px 0 2px;border-bottom:0;cursor:default}
 #workres div.off{color:#9aa1ad;cursor:default}#workres div.off:hover{background:none}#workres div.off small{color:#b3b8c2}
+/* 급지 흐름 모드(flowMode.ts가 #app에 flow를 붙임): 앱이 지도 위에 그린 층(단지·가격표·구역·노선 등)은 숨기고(끄면 그대로 다시 보임),
+   배경지도는 회색으로, 단지용 칩·안내 알약·처음 안내는 잠시 숨김. 판·말풍선 모양은 flow.css(모드를 켤 때 받음) */
+#app.flow .leaflet-map-pane>.leaflet-pane:not(.leaflet-tile-pane):not(.leaflet-flow-pane){visibility:hidden}
+#app.flow .leaflet-tile-pane{filter:grayscale(1) contrast(.88) brightness(1.06)}
+#app.flow .chips,#app.flow .hint,#app.flow .onb{display:none}
+.fab #bFlow{letter-spacing:-.5px}
+/* 급지 흐름 판 자리(판을 못 받았을 때 안내도 같은 자리): 휴대폰은 AI 단추 위 아래쪽, 넓은 화면은 왼쪽 위 */
+.flowp{position:absolute;left:8px;right:8px;bottom:146px;z-index:770;box-sizing:border-box;background:#fff;border:1px solid var(--g2);border-radius:14px;box-shadow:0 4px 16px #0f172a2e;padding:4px 10px;font-size:12px;color:var(--t1);max-height:calc(100% - 210px);overflow:auto}
+@media (min-width:821px){.flowp{left:16px;right:auto;bottom:auto;top:calc(var(--toph,64px) + 12px);width:340px;max-height:calc(100% - var(--toph,64px) - 40px)}}
+.fl-fail{display:flex;align-items:center;gap:8px}.fl-fail span{flex:1}
+.fl-fail button{flex:none;width:30px;height:30px;border:0;background:none;color:var(--g3);font-size:15px;cursor:pointer}
