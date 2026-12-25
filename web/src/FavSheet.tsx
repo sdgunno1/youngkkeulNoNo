@@ -1,6 +1,6 @@
 // 관심단지 목록과 단지 비교(시트 안). 값 계산은 기존 코드(favSheet·cmpSheet)가 한다
-import { useState } from "react";
 import { call } from "./bridge";
+import { useNavState } from "./navMem";
 import { NewsBox, type NewsV } from "./AptSheet";
 import { useMemos } from "./Memo";
 
@@ -15,7 +15,8 @@ export interface Cmp {
 const Close = () => <button onClick={() => call("hideSheet")}>✕</button>;
 
 export function FavSheet({ list }: { list: FavItem[] }) {
-  const [pick, setPick] = useState<number[]>([]);
+  // 비교하려고 고른 단지: 단지·비교 화면에 갔다가 뒤로 오면 그대로(navMem.ts)
+  const [pick, setPick] = useNavState<number[]>("pick", []);
   const tog = (i: number, on: boolean) => setPick((p) => (on ? [...p, i] : p.filter((x) => x !== i)));
   const memos = useMemos();
   const nNews = list.filter((a) => a.news && (a.news.n || a.news.cx)).length;
@@ -29,7 +30,7 @@ export function FavSheet({ list }: { list: FavItem[] }) {
               {list.map((a) => (
                 <div key={a.i} className={a.news ? "hasnews" : ""}>
                   <div className="fr">
-                    <label><input type="checkbox" className="cmpk" value={a.i} onChange={(e) => tog(a.i, e.target.checked)} /></label>
+                    <label><input type="checkbox" className="cmpk" value={a.i} checked={pick.includes(a.i)} onChange={(e) => tog(a.i, e.target.checked)} /></label>
                     <span onClick={() => call("goApt", a.i, a.li)} style={{ flex: 1 }}>{a.name} <small style={{ color: "#888" }}>{a.f}</small>
                       {memos[a.key] && <small className="mtag" title="내 임장 메모 있음">메모{memos[a.key].r ? ` ${memos[a.key].r}점` : ""}</small>}
                       {a.news && a.news.n > 0 && <small className="ntag">새 거래 {a.news.n}건</small>}</span>
@@ -79,7 +80,7 @@ export function CmpSheet({ d }: { d: Cmp }) {
     <>
       <div className="sh">
         <h2>단지 비교</h2><div className="meta">{d.size} 기준 · 그래프는 3개월 묶음 중위가</div>
-        <div className="act"><button onClick={() => call("favSheet")}>←</button><Close /></div>
+        <div className="act"><Close /></div>
       </div>
       <div className="sec" style={{ borderTop: 0 }}>
         <div className="lg">{d.names.map((n, j) => <span key={j}><i style={{ background: d.colors[j] }} />{n}</span>)}</div>

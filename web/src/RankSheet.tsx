@@ -6,15 +6,16 @@
 // - AI 부르기·범위·거르기·점수는 rankCore.ts(채팅 AiChat.tsx와 같이 씀)
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, useYN } from "./bridge";
-import { Head } from "./ui";
+import { Head, ResetBtn } from "./ui";
 import { More } from "./viz";
 import { FBON } from "./feedback";
-import { lim } from "./map/budget";
+import { budMax, budSaved, lim } from "./map/budget";
 import { need } from "./map/costs";
 import { eok, eokM, dist } from "./map/util";
 import { CHIPS, PRI0, PRI_KEYS, PRI_NAME, RULES, REGION_NA, chipTxt, keyFacts, type Chip, type ChipT, type Hit, type Pri, type PriKey, type Size } from "./map/rank";
 import { QMAX, findPlace, parseChips, type Places } from "./map/ai";
 import { ai, goMap, rankWith, runScope, scopeOf, type RankPre, type Res } from "./rankCore";
+import { useNavState } from "./navMem";
 
 type AiNote = { k: "ok" | "warn" | "bad"; t: string } | null;
 
@@ -48,6 +49,12 @@ const HINT = "ynAiHint";
 export const priLine = (pri: Pri) => PRI_KEYS.filter((k) => pri[k] > 0).sort((a, b) => pri[b] - pri[a] || PRI_KEYS.indexOf(a) - PRI_KEYS.indexOf(b)).slice(0, 3).map((k) => PRI_NAME[k]).join(" > ") || "모두 안 봄";
 /** 예산 판정 글자(내 예산이 켜져 있을 때만) */
 export const fitTxt = (f: Hit["fit"]) => (f === "in" ? "예산 안" : f === "near" ? "예산 근접" : f === "out" ? "예산 초과" : "");
+/** '예산 안' 칩을 사용자가 뺐는지(이 기기 "ynRankNb"). 뺐으면 내 예산이 있어도 다음에 저절로 넣지 않음 */
+const NB = "ynRankNb";
+const nbGet = () => { try { return localStorage.getItem(NB) === "1"; } catch { return false; } };
+const nbSet = (on: boolean) => { try { if (on) localStorage.setItem(NB, "1"); else localStorage.removeItem(NB); } catch { /* 없어도 동작 */ } };
+/** 칩 글자: '예산 안'은 최대 집값(수도권 비규제)을 붙여 보여 줌 */
+const cTxt = (c: Chip) => (c.t === "bud" && budSaved() ? `예산 안 ${eok(budMax(false))}` : chipTxt(c));
 
 /** 우선순위 막대(1~5칸). 누르거나 끌어서 정하고, 지금 값과 같은 칸을 다시 누르면 '안 봄'(0) */
 function PriBar({ k, v, on }: { k: PriKey; v: number; on: (n: number) => void }) {
@@ -78,24 +85,28 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
   const yn = useYN();
   const S = yn?.S;
   const P = useMemo<Places | null>(() => (yn ? (call("rankPlaces") as Places) : null), [yn]);
-  const [st, setSt] = useState(() => {
+  // 조건·결과·고친 칸은 useNavState: 단지로 갔다가 뒤로 오면 다시 찾지 않고 그때 목록 그대로(navMem.ts)
+  const [st, setSt] = useNavState("st", () => {
     // 채팅에서 넘긴 조건이 있으면 그것으로 시작(저장도 함)
     if (d.pre) { const s = { chips: d.pre.chips.filter((c) => c.t !== "miss"), pri: d.pre.pri }; save(s.chips, s.pri, P); return s; }
     const s = load(P);
-    if (d.from === "bud" && window.YN?.S.bon && !s.chips.some((c) => c.t === "bud")) s.chips = [{ t: "bud" }, ...s.chips];
+    // 내 예산을 저장했으면 '예산 안' 칩을 기본으로 넣음(지도 색칠과 상관없음). 사용자가 뺐으면 내 예산 화면에서 왔을 때만 넣음
+    if (budSaved() && (d.from === "bud" || !nbGet()) && !s.chips.some((c) => c.t === "bud")) s.chips = [{ t: "bud" }, ...s.chips];
     return s;
   });
   const { chips, pri } = st;
-  const [edit, setEdit] = useState<number | null>(null);
-  const [adding, setAdding] = useState<"menu" | "region" | "place" | null>(null);
-  const [res, setRes] = useState<Res>(null);
+  const [edit, setEdit] = useNavState<number | null>("edit", null);
+  const [adding, setAdding] = useNavState<"menu" | "region" | "place" | null>("adding", null);
+  const [res, setRes] = useNavState<Res>("res", null);
+  /** 지금 결과를 찾을 때의 범위(scopeOf key). 되살린 결과가 지금 범위와 같으면 다시 찾지 않음 */
+  const [resKey, setResKey] = useNavState("resKey", "");
   const [busy, setBusy] = useState(false);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useNavState("q", "");
   const [aiBusy, setAiBusy] = useState(false);
-  const [aiNote, setAiNote] = useState<AiNote>(FBON ? null : { k: "warn", t: "지금은 말로 쓰기를 쓸 수 없어요. 아래에서 조건을 골라 주세요" });
+  const [aiNote, setAiNote] = useNavState<AiNote>("aiNote", FBON ? null : { k: "warn", t: "지금은 말로 쓰기를 쓸 수 없어요. 아래에서 조건을 골라 주세요" });
   const [hint] = useState(() => { try { return !localStorage.getItem(HINT); } catch { return true; } });
-  const [plIn, setPlIn] = useState("");
-  const [plErr, setPlErr] = useState("");
+  const [plIn, setPlIn] = useNavState("plIn", "");
+  const [plErr, setPlErr] = useNavState("plErr", "");
   const set = (c: Chip[], p: Pri = pri) => { setSt({ chips: c, pri: p }); save(c, p, P); };
   const setPri = (k: PriKey, n: number) => set(chips, { ...pri, [k]: n });
 
@@ -104,12 +115,15 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
   const rid = useRef(0);
   const run = () => {
     const id = ++rid.current; // 늦게 끝난 예전 찾기 결과는 버림
+    const k = scope;
     setBusy(true);
-    runScope(chips, S).then((r) => { if (id !== rid.current) return; setRes(r); setBusy(false); });
+    runScope(chips, S).then((r) => { if (id !== rid.current) return; setRes(r); setResKey(k); setBusy(false); });
   };
-  useEffect(() => { if (yn) run(); }, [scope, !!yn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 범위가 바뀌면 다시 찾음. 뒤로 가기로 돌아왔고 범위가 그때와 같으면 그때 결과를 그대로 씀
+  useEffect(() => { if (yn && !(res && resKey === scope)) run(); }, [scope, !!yn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ok = res && "rows" in res ? res : null;
+  const bs = budSaved();
   const R = useMemo(() => (ok && S ? rankWith(ok.rows, chips, pri, S) : null),
     [ok, chips, pri, S?.bon, S?.size, cmOn, S?.cash, S?.inc, S?.mpay]); // eslint-disable-line react-hooks/exhaustive-deps
   const ids = R ? R.hits.map((h) => h.r.i).join(",") : "";
@@ -136,11 +150,12 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
 
   const addChip = (t: Exclude<ChipT, "miss">) => {
     if (t === "region" || t === "place") { setAdding(t); setPlErr(""); setPlIn(""); return; }
+    if (t === "bud") nbSet(false);
     const def = CHIPS[t];
     const c: Chip = t === "bud" ? { t } : t === "size" ? { t, v: ((S?.size as Size) && S!.size !== "all" ? S!.size : "84") as Size } : ({ t, v: def.opts![1] } as Chip);
     set([...chips, c]); setEdit(chips.length); setAdding(null);
   };
-  const del = (k: number) => { set(chips.filter((_, j) => j !== k)); setEdit(null); };
+  const del = (k: number) => { if (chips[k]?.t === "bud") nbSet(true); set(chips.filter((_, j) => j !== k)); setEdit(null); };
   const upd = (k: number, c: Chip) => set(chips.map((x, j) => (j === k ? c : x)));
   const can = (t: ChipT) => (t === "region" ? chips.filter((c) => c.t === "region").length < 3 : !chips.some((c) => c.t === t));
 
@@ -155,7 +170,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
   const sizeTxt = R ? SIZE_OPT.find((x) => x[0] === R.size)?.[1] ?? "전체 면적" : "";
   return (
     <>
-      <Head t="내 조건으로 찾기" m="참고용" extra={<button onClick={() => call("budSheet")} aria-label="내 예산">←</button>} />
+      <Head t="내 조건으로 찾기" m="참고용" />
       <div className="sec rk lean2" style={{ borderTop: 0 }}>
         <div className="aiq">
           <input value={q} maxLength={QMAX} placeholder="말로 쓰기 (예: 광명 7억 이하 역 가까운 곳)" disabled={!FBON || aiBusy}
@@ -168,12 +183,13 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
         <div className="rchips">
           {chips.map((c, k) => (
             <span key={k} className={`rch${c.t === "miss" ? " miss" : ""}${edit === k ? " ed" : ""}`}>
-              <button className="rcl" onClick={() => setEdit(edit === k || c.t === "miss" ? null : k)}>{c.t === "miss" ? `찾지 못함: ${c.v}` : chipTxt(c)}</button>
-              <button className="rcx" onClick={() => del(k)} aria-label={`${chipTxt(c)} 빼기`}>×</button>
+              <button className="rcl" onClick={() => setEdit(edit === k || c.t === "miss" ? null : k)}>{c.t === "miss" ? `찾지 못함: ${c.v}` : cTxt(c)}</button>
+              <button className="rcx" onClick={() => del(k)} aria-label={`${cTxt(c)} 빼기`}>×</button>
             </span>
           ))}
           <button className="rch add" onClick={() => { setAdding(adding ? null : "menu"); setEdit(null); }}>+ 조건</button>
         </div>
+        {!bs && <div className="cap">내 예산을 정하면 예산 안 단지만 찾아요 <button className="qb hit" onClick={() => call("goTab", "bud")}>내 예산 정하기</button></div>}
         {adding === "menu" && (
           <div className="radd">{ADD_ORDER.filter(can).map((t) => <button key={t} onClick={() => addChip(t)}>{CHIPS[t].n}</button>)}</div>
         )}
@@ -203,7 +219,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
         )}
         {ec && ec.t !== "miss" && (
           <div className="red">
-            {ec.t === "bud" ? <div className="cap">{S?.bon ? "내 예산 판정이 '예산 안'인 단지만 남겨요" : "내 예산을 켜야 적용돼요"}</div>
+            {ec.t === "bud" ? <div className="cap">{bs ? `최대 집값 이하만 남겨요: 수도권 비규제 ${eok(budMax(false))} · 규제지역 ${eok(budMax(true))} · 지방 ${eok(budMax(false, true))}` : "내 예산을 정해야 적용돼요"}</div>
               : ec.t === "region" ? <div className="cap">지역은 3곳까지 더할 수 있어요(어느 한 곳이면 맞음)</div>
               : ec.t === "size" ? <Seg items={SIZE_OPT} cur={ec.v} on={(v) => upd(edit!, { t: "size", v: v as Size })} />
               : (
@@ -223,6 +239,10 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
           {PRI_KEYS.map((k) => <PriBar key={k} k={k} v={pri[k]} on={(n) => setPri(k, n)} />)}
           <button className="rreset" onClick={() => set(chips, PRI0)}>기본값으로</button>
         </More>
+        {(chips.length !== (bs ? 1 : 0) || chips.some((c) => c.t !== "bud") || PRI_KEYS.some((k) => pri[k] !== PRI0[k])) && (
+          <ResetBtn t="조건 초기화" what={`조건과 우선순위를 처음 값으로 돌려요${bs ? "('예산 안'은 남겨요)" : ""}`}
+            on={() => { nbSet(false); set(bs ? [{ t: "bud" }] : [], PRI0); setEdit(null); setAdding(null); }} />
+        )}
       </div>
 
       <div className="sec rk lean2">
@@ -231,10 +251,17 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
             : res && "err" in res ? <span className="ferr">{res.err}</span> : <span />}
           {ok?.inView && <button className="qb" disabled={busy} onClick={run}>이 화면에서 다시</button>}
         </div>
+        {ok?.pk && !busy && (
+          <div className="cap">
+            {ok.pk.none ? `예산 안 단지가 있는 구·시가 없어 ${ok.pk.by || "지도 가운데"}에서 가까운 ${ok.pk.n}곳에서 찾았어요`
+              : `구·시 ${ok.pk.of}곳 중 ${ok.pk.by || "지도 가운데"}에서 가까운 ${ok.pk.bud ? "예산 안 단지가 있는 " : ""}${ok.pk.n}곳에서 찾았어요`}
+            {" "}<button className="qb hit" onClick={() => { setAdding("region"); setEdit(null); }}>다른 지역 고르기</button>
+          </div>
+        )}
         {R && R.hits.length > 0 && (
           <>
             {R.hits.map((h) => {
-              const n = S && S.bon ? need({ price: h.p, first: S.first, over85: R.size === "L", etc: S.etc }, lim(h.r.reg, h.r.jb), S.cash, S.rate, S.yrs) : null;
+              const n = S && bs ? need({ price: h.p, first: S.first, over85: R.size === "L", etc: S.etc }, lim(h.r.reg, h.r.jb), S.cash, S.rate, S.yrs) : null;
               const ft = fitTxt(h.fit);
               return (
                 <div className="rkc" key={h.r.i}>
@@ -270,7 +297,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
             {R.relax ? (
               <>
                 <div className="cap">'{chipTxt(R.relax.c)}' 조건을 빼면 {R.relax.n.toLocaleString()}곳이 맞아요</div>
-                <button className="qb" onClick={() => set(chips.filter((c) => c !== R.relax!.c))}>이 조건 빼기</button>
+                <button className="qb" onClick={() => { if (R.relax!.c.t === "bud") nbSet(true); set(chips.filter((c) => c !== R.relax!.c)); }}>이 조건 빼기</button>
               </>
             ) : R.total ? <div className="cap">조건을 하나씩 빼 보거나 지도를 옮겨 다시 찾아 주세요</div> : <div className="cap">지역 조건을 바꾸거나 지도를 옮겨 주세요</div>}
           </div>

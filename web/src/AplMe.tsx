@@ -2,6 +2,7 @@
 // 계산은 map/apl.ts(순수 함수). 서버로 보내지 않는다
 import { useState } from "react";
 import { HBar, More } from "./viz";
+import { ResetBtn } from "./ui";
 import { ME0, score, specials, rank1, areaTxt, depRule, depRuleTxt, depRuleNext, ZONE_TXT, SP_IDX, INC, type AplMe, type Notice, type Sp, type St } from "./map/apl";
 import { SIDOS, SIDO_LABEL } from "./map/sido";
 import { val, todayKST, type PKey } from "./map/policy";
@@ -10,12 +11,14 @@ const KEY = "ynApl";
 export function loadMe(): AplMe {
   try { return { ...ME0, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { ...ME0 }; }
 }
-/** 내 청약 정보 상태(바꾸면 바로 저장) */
+/** 모든 칸이 처음 값(ME0)인지 */
+const isMe0 = (m: AplMe) => (Object.keys(ME0) as (keyof AplMe)[]).every((k) => m[k] === ME0[k]);
+/** 내 청약 정보 상태(바꾸면 바로 저장, 모두 처음 값이면 저장본을 지움 — 초기화) */
 export function useAplMe(): [AplMe, (p: Partial<AplMe>) => void] {
   const [m, setM] = useState<AplMe>(loadMe);
   const set = (p: Partial<AplMe>) => setM((o) => {
     const n = { ...o, ...p };
-    try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* 저장 못 해도 화면은 동작 */ }
+    try { if (isMe0(n)) localStorage.removeItem(KEY); else localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* 저장 못 해도 화면은 동작 */ }
     return n;
   });
   return [m, set];
@@ -92,13 +95,14 @@ function ScoreBox({ m, d }: { m: AplMe; d?: string }) {
 export function MyAplBox({ m, set }: { m: AplMe; set: (p: Partial<AplMe>) => void }) {
   const filled = m.age > 0, d = todayKST(), S48 = val("sp48", d);
   const [open0] = useState(!filled); // 처음 열 때만 정함(적는 도중 접히지 않게)
+  const [ver, setVer] = useState(0); // 초기화하면 입력칸을 새로 그림(칸마다 적던 글자를 들고 있어서)
   const L = specials(m);
   const okN = L.filter((s) => s.st !== "no").length;
   return (
     <details className="cost aplme" open={open0}>
       <summary>내 청약 가점·특별공급 {filled ? <> · <b>{score(m).total}점</b> · 특공 {okN}개</> : <span className="sm">정보를 적으면 계산해요</span>}</summary>
       <div className="cap">이 기기에만 저장</div>
-      <div className="form aform">
+      <div className="form aform" key={ver}>
         <N label="만 나이" v={m.age} on={(n) => set({ age: n })} />
         <Sw label="혼인 중" v={m.married} on={(b) => set({ married: b })} />
         {m.married && <N label="혼인신고 후 햇수" v={m.myr} on={(n) => set({ myr: n })} />}
@@ -134,6 +138,7 @@ export function MyAplBox({ m, set }: { m: AplMe; set: (p: Partial<AplMe>) => voi
           </select>
         </label>
       </div>
+      {!isMe0(m) && <ResetBtn what="적은 청약 정보(나이·혼인·집·자녀·통장·사는 곳 등)를 모두 지워요(이 기기 저장본도 지워요)" on={() => { set({ ...ME0 }); setVer((n) => n + 1); }} />}
       {filled && <>
         <ScoreBox m={m} d={d} />
         <div className="hl" style={{ marginTop: 14 }}><span className="hlt">특별공급 가능성</span></div>

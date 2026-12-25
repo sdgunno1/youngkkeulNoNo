@@ -17,6 +17,8 @@ export interface Row {
   /** 위치가 근사(동·구 중심)인 단지 */
   ap: boolean;
   cnt: number;
+  /** 규제지역·지방(내 예산 최대 집값이 다름). 조건 겹쳐 찾기 화면이 지금 내 예산으로 판정할 때 씀 */
+  reg?: boolean; jb?: boolean;
 }
 export interface Crit {
   bud: boolean; cm: number; stn: number; sch: number; hh: number; age: number; exact: boolean; sort: "p" | "cnt" | "stn";

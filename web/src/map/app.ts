@@ -1,10 +1,11 @@
 // @ts-nocheck — 지도 본체(옛 legacy/app.js). 크기가 커서 아직 타입을 붙이지 않았다.
 // React 부품과 이어지는 부분(상태 S·칩·예산 계산·도구 함수)은 타입이 있는 state.ts·budget.ts·util.ts 에 있다.
 // React 쪽은 bridge의 call("이름")으로 여기 함수를 부른다(아래 register). 화면은 모두 React가 그려 전역(window)에는 YN만 둔다.
-import { register, API } from "../bridge";
+import { register, API, sheetMem } from "../bridge";
+import { backTo } from "./navBack";
 import { $, $$, getJ, eok, eokM, band, med, esc, km, dist, next } from "./util";
-import { S, CHIP, SIZES, AGES, PC, PG, SCH_DT, railState, prTxt, BUD_KEYS } from "./state";
-import { budget, budMax, incPct, renderBud } from "./budget";
+import { S, CHIP, SIZES, AGES, PC, PG, SCH_DT, railState, prTxt, BUD_KEYS, BUD0 } from "./state";
+import { budget, budMax, budSaved, incPct, renderBud } from "./budget";
 import { spIncome, pcShow, noticeOf, leafOf } from "./apl";
 import { uwOf, isPD, val as polVal } from "./policy";
 import { visitPing } from "./visit";
@@ -68,7 +69,8 @@ function failNote(k,t,retry){let w=$(".fnotes");if(!w){w=document.createElement(
   d.querySelector(".fr").onclick=()=>{d.remove();retry();};d.querySelector(".fx").onclick=()=>d.remove();}
 function failOff(k){const d=document.querySelector(`.fnotes [data-k="${k}"]`);if(d)d.remove();}
 // ── 상태 ──
-function fitCls(p,l){if(p==null)return "na";if(!S.bon)return "";const m=budMax(l.reg>0,!(l.m??1)),v=p/10000;return v<=m?"in":v<=m*1.1?"near":"out";}
+// on: 예산 판정을 할지(지도 색칠은 S.bon, 단지·구 화면의 예산 상자는 내 예산 저장 여부 budSaved)
+function fitCls(p,l,on=S.bon){if(p==null)return "na";if(!on)return "";const m=budMax(l.reg>0,!(l.m??1)),v=p/10000;return v<=m?"in":v<=m*1.1?"near":"out";}
 const sk=()=>S.size;
 const ageOk=a=>S.age==="0"?true:!a.age?false:S.age==="99"?a.age>20:a.age<=+S.age;
 const aptP=a=>{const r=a.rep[sk()];return r?r.p:null;};
@@ -356,9 +358,10 @@ function drawApl(){if(same("apl",S.apl?vsig()+"|"+(APL&&APL.rows?APL.rows.length
 // 청약 목록·단지 화면은 React(web/src/MapSheets.tsx)가 그린다. only: 지도에서 묶음 표를 눌렀을 때 그 자리 공고 번호들
 function aplSheet(only){if(!APL||!APL.rows){aplLoad().then(d=>{if(d)aplSheet(only);});return;}const o={on:0,pre:1,ann:2,end:3},pick=Array.isArray(only)?new Set(only):null;
   const rows=APL.rows.map((r,i)=>[r,i,aplSt(r)]).filter(x=>!pick||pick.has(x[1])).sort((a,b)=>o[a[2][0]]-o[b[2][0]]||(a[0][10]||"").localeCompare(b[0][10]||"")*(a[2][0]==="end"?-1:1));
-  showR("aplList",{asOf:APL.asOf,grp:!!pick,rows:rows.map(([r,i,[k,t]])=>({i,k,t,name:r[1].replace(/\(.*?\)/g,""),addr:r[2].split(" ").slice(0,3).join(" "),hh:r[8]||0,date:(r[10]||"").slice(5).replace("-","."),pub:r[7]==="국민",sp:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[],n:aplN(r)}))},"full");
+  // k: 기록 칸 열쇠(지도 같은 자리 묶음은 묶음마다 따로 → 전체 목록에서 묶음을 열어도 전체 목록 칸이 덮이지 않음)
+  showR("aplList",{asOf:APL.asOf,grp:!!pick,k:pick?"g"+[...pick].join(","):"",rows:rows.map(([r,i,[k,t]])=>({i,k,t,name:r[1].replace(/\(.*?\)/g,""),addr:r[2].split(" ").slice(0,3).join(" "),hh:r[8]||0,date:(r[10]||"").slice(5).replace("-","."),pub:r[7]==="국민",sp:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[],n:aplN(r)}))},"full");
   if(!S.apl){S.apl=true;redraw();}}
-function aplGo(i){const r=APL.rows[i];map.setView([r[3],r[4]],14);openApl(i);}
+function aplGo(i){const r=APL.rows[i];navHold(()=>{map.setView([r[3],r[4]],14);openApl(i);});}
 // 공고 판정 정보(규제 여부·면적·옛 광주/전남): 공고 주소의 시·군·구를 지도 자료(LEAF, 규제 표시 reg)에서 찾고 규칙은 policy.ts(apl.ts noticeOf). 지도 자료를 받은 뒤에만 기억
 function aplN(r){if(r._n)return r._n;const n=noticeOf({addr:r[2],name:r[1],pub:r[7]==="국민",ann:r[9]||"",ty:(r[16]&&r[16].ty)||[]},leafOf(r[2],LEAF));if(LEAF.length)r._n=n;return n;}
 function spBox(r){const m=r[16];if(!m||!m.sp)return null;const [gen,sp,,,,,,ins]=m.sp,pub=r[7]==="국민",pcx=incPct(),D=!!S.dual;
@@ -446,8 +449,10 @@ map.on("click",closePop);
 // ── 시트 ──
 const sheet=$("#sheet"),SB=$("#sbody");
 // 시트 내용은 React(web/src/Sheet.tsx)가 #sbody 안에 그린다. html 문자열(아직 안 옮긴 화면) 또는 단지 상세 값
+// re: 뒤로·앞으로로 되살리는 기록 칸(그 칸에 적어 둔 화면 값 ui를 React에 돌려줌). 새 화면을 그리기 전에 떠나는 목록의 상태를 먼저 적음(navSave)
 function showApt(d,size){showR("apt",d,size);}
-function showR(k,d,size="full"){dispatchEvent(new CustomEvent("yn:sheet",{detail:{[k]:d}}));sheet.className=size;SB.scrollTop=0;navRec(k,d,size);}
+function showR(k,d,size="full",re){if(!NAV.busy)navSave();
+  dispatchEvent(new CustomEvent("yn:sheet",{detail:{[k]:d,_m:re&&re.ui||null,_b:navBackTo(k,d)}}));sheet.className=size;SB.scrollTop=0;navRec(k,d,size);}
 function openAptI(i,k){openApt(AP[i],k,1);}
 // 단지 → 장소: 직선 거리선과 도보 시간(직선 × 1.3, 시속 4.5km 가정)을 그리고 두 곳이 다 보이게 이동
 const gPl=L.layerGroup().addTo(map);
@@ -460,31 +465,64 @@ function goSchool(nm){const go=()=>{const a=AP[S.sel];if(!a)return;const b=nm.re
   const c=(SCHOOLS||[]).filter(x=>x[1]==="e"&&(x[0]===b+"초등학교"||x[0].startsWith(b+"초"))).sort((p,q)=>km(a,{lat:p[2],lng:p[3]})-km(a,{lat:q[2],lng:q[3]}))[0];
   if(c)goPlace(c[2],c[3],c[0].replace("초등학교","초"),"초");else alertBox("학교 위치를 찾지 못했어요");};
   if(SCHOOLS&&SCHOOLS.length)go();else getJ("data/school.json").then(x=>{SCHOOLS=x;go();});}
-function hideSheet(){gPl.clearLayers();gHL.clearLayers();_hlI=null;_nwI=null;sheet.className="";S.sel=null;drawA();setTab("map");navRec(null);}
+function hideSheet(){navSave();gPl.clearLayers();gHL.clearLayers();_hlI=null;_nwI=null;sheet.className="";S.sel=null;drawA();setTab("map");navRec(null);}
 // ── 뒤로·앞으로 ──
 // 화면(시트 종류·단지) 하나가 기록 한 칸. 같은 화면을 다시 그리면(별 누름·예산 바꿈 등) 칸을 늘리지 않고 덮어씀.
 // 지도를 옮기면 지금 칸의 지도 위치만 고침 → 뒤로 가면 그 화면과 그때 보던 지도 위치로 돌아감.
 // 브라우저 기록(pushState)과 같이 써서 휴대폰의 뒤로 가기(제스처·버튼)도 앱 안에서 한 화면씩 돌아감.
-const NAV={L:[],i:-1,id:Math.random().toString(36).slice(2),busy:false};let _tab="map";
+// 목록 → 상세: 넘어가기 직전에 목록 칸에 스크롤·펼친 칸(details)·시트 높이·React 화면 값(useNavState: 추천 결과 등)을 적어 두고(navSave),
+// 뒤로·앞으로로 그 칸에 오면 다시 찾지 않고 그대로 되살림(navGo). 목록에서 들어온 화면 맨 위에는 '‹ 목록 이름' 막대(navBackTo, 누르면 history.go).
+// AI 대화창·검색 목록에서 단지로 갔으면 그 칸에 ov(겹친 창)를 적어 두고, 그 칸으로 돌아오면 다시 열고 떠나면 닫음
+const NAV={L:[],i:-1,id:Math.random().toString(36).slice(2),busy:false,hold:false,leave:false};let _tab="map";
 addEventListener("yn:tab",e=>{_tab=e.detail;});
 const navView=()=>{const c=map.getCenter();return [c.lat,c.lng,map.getZoom()];};
 const navKey=(k,d)=>k==null?"map":k==="apt"?"apt:"+S.sel:k+":"+((d&&typeof d==="object"&&(d.i??d.n??d.name??d.k))??"");
 const navSt=()=>({...(history.state||{}),nav:NAV.i,navId:NAV.id});
 function navSig(){dispatchEvent(new CustomEvent("yn:nav",{detail:{back:NAV.i>0,fwd:NAV.i<NAV.L.length-1}}));}
-function navRec(k,d,size){if(NAV.busy||NAV.i<0)return;const key=navKey(k,d),cur=NAV.L[NAV.i];
+// 대화창·검색 목록에서 넘어가는 중(NAV.leave)이면 같은 화면이라도 새 칸(뒤로 가면 대화창·검색 목록으로). 다른 길로 떠나면 그 칸의 겹친 창 표시는 지움
+function navRec(k,d,size){if(NAV.busy||NAV.i<0)return;const key=navKey(k,d),cur=NAV.L[NAV.i],lv=NAV.leave;NAV.leave=false;
   const e={key,k,d,size:size||"full",sel:S.sel,fa:_fa,tab:k==null?"map":_tab,v:navView()};
-  if(cur&&cur.key===key){NAV.L[NAV.i]=e;return;}
+  if(cur&&cur.key===key&&!lv){if(cur.ov)e.ov=cur.ov;NAV.L[NAV.i]=e;return;}
+  if(cur&&!lv)delete cur.ov;
   NAV.L.splice(NAV.i+1);NAV.L.push(e);NAV.i=NAV.L.length-1;history.pushState(navSt(),"",location.href);navSig();}
-function navGo(i){const e=NAV.L[i];if(!e)return;NAV.i=i;NAV.busy=true;
+// 지도 위치를 먼저 맞춘 뒤 화면을 그림(지도 화면 기준으로 다시 찾는 목록이 그때 화면으로 찾게). 떠나는 칸의 상태는 먼저 적어 둠
+function navGo(i){const e=NAV.L[i];if(!e)return;const f=NAV.L[NAV.i];navSave();NAV.i=i;NAV.busy=true;NAV.leave=false;
   try{closePop();
+    map.setView([e.v[0],e.v[1]],e.v[2],{animate:false});
     if(e.k==null)hideSheet();
     else if(e.k==="apt"&&AP[e.sel])openApt(AP[e.sel],e.fa,true,e.size);
-    else{if(e.k==="apt")S.sel=e.sel;showR(e.k,e.d,e.size);}
-    if(e.k)sheet.className=e.size;
-    setTab(e.tab);map.setView([e.v[0],e.v[1]],e.v[2],{animate:false});
-  }finally{NAV.busy=false;}navSig();}
+    else{if(e.k==="apt")S.sel=e.sel;if(e.k==="fav")e.d=favNow();showR(e.k,e.d,e.size,e);}
+    if(e.k){sheet.className=e.size;navPos(e);}
+    setTab(e.tab);
+  }finally{NAV.busy=false;}
+  if(f&&f!==e&&f.ov&&!(e.ov&&e.ov.t===f.ov.t))ovSet(f.ov.t,null);if(e.ov)ovSet(e.ov.t,e.ov);
+  navSig();}
 function navInit(){NAV.L=[{key:"map",k:null,size:"",sel:null,tab:"map",v:navView()}];NAV.i=0;history.replaceState(navSt(),"",location.href);navSig();}
-map.on("moveend",()=>{const e=NAV.L[NAV.i];if(e&&!NAV.busy)e.v=navView();});
+map.on("moveend",()=>{const e=NAV.L[NAV.i];if(e&&!NAV.busy&&!NAV.hold)e.v=navView();});
+/** 떠나기 직전 지금 칸(시트가 열려 있을 때)의 화면 상태: 스크롤·펼친 칸·React 화면 값·시트 높이(반만 열었으면 반으로 돌아옴) */
+function navSave(){const e=NAV.L[NAV.i];if(!e||!e.k||NAV.busy||!sheet.className)return;
+  e.sy=SB.scrollTop;e.det=[...SB.querySelectorAll("details")].map(x=>x.open);e.ui={...sheetMem.cur};e.size=sheet.className;}
+/** 되살린 칸의 펼친 칸·스크롤(같은 목록을 그대로 그렸을 때만 펼친 칸 개수가 맞음).
+ *  내용이 늦게 차는 화면(안내 방문 수 등)은 1초쯤 다시 맞춰 봄 — 그사이 사용자가 스크롤하면 멈춤 */
+function navPos(e){if(e.det){const D=SB.querySelectorAll("details");if(D.length===e.det.length)D.forEach((x,k)=>{x.open=e.det[k];});}
+  if(!e.sy)return;let last=-1,k=0;
+  const f=()=>{if(NAV.L[NAV.i]!==e||(last>=0&&Math.abs(SB.scrollTop-last)>1))return;
+    SB.scrollTop=e.sy;last=SB.scrollTop;if(Math.abs(last-e.sy)>1&&++k<12)setTimeout(f,90);};
+  f();}
+/** 목록에서 상세로 가며 지도를 먼저 옮길 때(지도에서 보기·청약 공고·검색): 옮기는 동안 목록 칸의 지도 위치가 상세 위치로 바뀌지 않게 */
+function navHold(f){NAV.hold=true;try{f();}finally{NAV.hold=false;}}
+/** 그릴 화면(k,d)의 뒤로 막대 {t: 돌아갈 화면 이름, n: 칸 수}(규칙은 navBack.ts). 같은 화면을 다시 그리면 지금 칸, 아니면 다음 칸 기준 */
+function navBackTo(k,d){if(NAV.i<0)return null;
+  const cur=NAV.L[NAV.i],at=NAV.busy||(cur&&cur.key===navKey(k,d)&&!NAV.leave)?NAV.i:NAV.i+1;
+  return backTo(NAV.L,at,k);}
+/** 뒤로 막대: n칸 뒤로(브라우저 기록으로 → popstate → navGo) */
+function navBackN(n){n=Math.max(1,Math.min(+n||1,NAV.i));if(NAV.i>0)history.go(-n);}
+// AI 대화창·검색 목록(ov): 단지·추천으로 넘어갈 때 지금 칸에 적어 둠. 대화창은 휴대폰에서 단지를 열 때·자세히 조정을 누를 때 닫힘
+const ovSet=(t,o)=>dispatchEvent(new CustomEvent(t==="chat"?"yn:chat":"yn:srch",{detail:o}));
+function chatLeave(sy){const e=NAV.L[NAV.i];if(e){e.ov={t:"chat",sy:+sy||0};NAV.leave=true;}ovSet("chat",null);}
+function srchLeave(q,sy){const e=NAV.L[NAV.i];if(e){e.ov={t:"srch",q:String(q||"").slice(0,40),sy:+sy||0};NAV.leave=true;}}
+/** 사용자가 대화창·검색 목록을 직접 닫으면 지금 칸의 표시를 지움(뒤로 와도 다시 열지 않게) */
+function ovClear(t){const e=NAV.L[NAV.i];if(e&&e.ov&&e.ov.t===t)delete e.ov;}
 addEventListener("popstate",ev=>{const st=ev.state;
   if(st&&st.navId===NAV.id&&NAV.L[st.nav])navGo(st.nav);
   else if(NAV.i>=0){NAV.L=NAV.L.slice(0,1);hideSheet();NAV.i=0;history.replaceState(navSt(),"",location.href);navSig();}});
@@ -526,19 +564,20 @@ function leafFlow(l){const M=META.months,lab=M.map((m,i)=>[i,m]).filter(([i,m])=
    <div class="sm2">입주 예정 세대수 (청약홈 모집공고 기준)</div><div class="supy">${sy.map(([y,n])=>`<div><b>${n?n.toLocaleString():"-"}</b><small>${y}년</small></div>`).join("")}</div>
    <details class="more"><summary>출처</summary><div class="src">거래량·중위가: 국토교통부 매매 실거래 · 전세가율: 전월세 실거래(월세 0원) 중위 ÷ 매매 중위(최근 1년) · 순이동: 통계청 KOSIS 시군구별 순이동자수 · 입주 예정: 청약홈 분양정보의 공급세대수(조합원분 등 청약 외 물량 빠짐, ${META.supAsOf} 받음)</div></details></div>`;}
 function openLeaf(l){
-  S.sel=null;const k=sk(),m=l.med[k],fc=fitCls(m,l),b={max:budMax(l.reg>0,!(l.m??1))};
+  S.sel=null;const k=sk(),m=l.med[k],fc=fitCls(m,l,budSaved()),b={max:budMax(l.reg>0,!(l.m??1))};
   showR("leaf",{i:l.i,t:`${l.s} ${l.f}`,meta:`${gTxt(l)} 단지 ${l.napt}곳 · 1년 거래 ${l.nn.all.toLocaleString()}건${regTxt(l)}${workTxt(l)}`,
     sizes:[["59","59㎡형"],["84","84㎡형"],["L","대형"]].map(([x,t])=>({t,v:eokM(l.med[x]),n:l.nn[x]})),
-    bud:S.bon?{fc,max:eok(b.max),msg:m==null?"":fc==="in"?"중위가 기준 예산 안":"중위가가 "+eok(m/10000-b.max)+" 높아요"}:null,
+    bud:budSaved()?{fc,max:eok(b.max),msg:m==null?"":fc==="in"?"중위가 기준 예산 안":"중위가가 "+eok(m/10000-b.max)+" 높아요"}:null,
     flow:leafFlow(l),top:(l.top||[]).map(([gi,nm,umd,p])=>({gi,nm,umd,p:eokM(p)})),dev:nearDev(l),ind:indOf(l),gosi:(META.town||{}).gosi||"",
     src:`${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)}`});
 }
 /** o.map: 목록의 '지도에서 보기' — 단지 화면을 낮게(peek) 열어 지도에서 단지가 보이게(focusApt가 시트 위 지도 칸으로 옮김). 표식 누르기·검색은 크게(full) */
-async function goApt(i,li,o){if(!AP[i]&&li!=null)await loadLeaf(li);const a=AP[i];if(!a)return;if(o&&o.map)setTab("map");
+async function goApt(i,li,o){if(!AP[i]&&li!=null)await loadLeaf(li);const a=AP[i];if(!a)return;
   // 확대 15에서 단지가 시트 위 빈 칸(휴대폰: 위에서 27%, PC: 오른쪽 시트 왼쪽 가운데)에 오도록 처음부터 그 중심으로 옮김
   // (예전: 단지를 가운데 두고 80ms 뒤 panBy → 확대 애니메이션이 끝나며 덮여서 단지가 시트 경계에 걸림)
-  const sz=map.getSize(),tg=innerWidth<=820?L.point(sz.x/2,sz.y*.27):L.point((sz.x-440)/2,sz.y/2);
-  map.setView(a.q===3?[a.lat,a.lng]:map.unproject(map.project([a.lat,a.lng],15).subtract(tg).add(sz.divideBy(2)),15),15);openApt(a,undefined,false,o&&o.map?"peek":"full",true);}
+  // 옮기는 동안은 목록 칸의 지도 위치를 그대로 둠(navHold) → 뒤로 가면 목록과 그때 지도로 한 번에 돌아옴
+  navHold(()=>{if(o&&o.map)setTab("map");const sz=map.getSize(),tg=innerWidth<=820?L.point(sz.x/2,sz.y*.27):L.point((sz.x-440)/2,sz.y/2);
+    map.setView(a.q===3?[a.lat,a.lng]:map.unproject(map.project([a.lat,a.lng],15).subtract(tg).add(sz.divideBy(2)),15),15);openApt(a,undefined,false,o&&o.map?"peek":"full",true);});}
 function chart(T,fa,J){
   const W=340,H=160,pl=38,pb=18,ts=T.filter(t=>fa==="all"||String(t.a)===fa),js=(J||[]).filter(t=>fa==="all"||String(t.a)===fa);if(!ts.length)return "";
   const ps=ts.map(t=>t.p).concat(js.map(t=>t.p)),lo=Math.min(...ps)*.95,hi=Math.max(...ps)*1.05,x=d=>pl+(W-pl-6)*(d-HD0)/(365-HD0),y=p=>6+(H-pb-6)*(1-(p-lo)/(hi-lo||1));
@@ -570,7 +609,7 @@ function openApt(a,fa,keep,size,nofocus){
   const pk=okA.reduce((m,t)=>!m||t.p>m.p?t:m,null),drop=last&&pk?Math.round((last.p/pk.p-1)*100):null;
   const js=a.J.filter(t=>t.d>=0&&(fa==="all"||String(t.a)===fa)),jmd=med(js.map(t=>t.p)),jFew=js.length<3||ok.length<3,jr=jmd&&md&&!jFew?Math.round(jmd/md*100):null;
   const K=a.K,cm=S.work?commute(a):null;
-  const b=budget(l.reg>0,!(l.m??1)),bm=budMax(l.reg>0,!(l.m??1)),fc=bigP!=null?fitCls(bigP,l):"na";
+  const b=budget(l.reg>0,!(l.m??1)),bm=budMax(l.reg>0,!(l.m??1)),fc=bigP!=null?fitCls(bigP,l,budSaved()):"na";
   const q=encodeURIComponent(`${l.f} ${a.umd} ${a.name} 매물`);
   const st=nearStn(a),jb=nearJobs(a)[0],dv=nearestDev(a),ap=a.q>1?"≈":"";
   const es=a.es||[];
@@ -592,7 +631,7 @@ function openApt(a,fa,keep,size,nofocus){
     jr:jr!=null?jr+"%":"-",jSub:!js.length?"1년 전세 거래 없음":jFew?`거래가 적어 판단 어려움 (매매 ${ok.length}·전세 ${js.length}건)`:"전세 중위 "+eokM(jmd)+" · "+js.length+"건",
     K:K?{hh:K[0],dong:K[1],ym:K[2].slice(0,4)+"."+K[2].slice(4,6),fl:K[4],park:K[3],kind:K[5]||"-"}:null,
     work:S.work?{n:S.work.n.length>9?S.work.n.slice(0,8)+"…":S.work.n,cm,why:cm!=null?"":!stnNear(TRANSIT,a)?"근처에 역이 없어요":!stnNear(TRANSIT,S.work)?"직장 근처에 역이 없어요":"지하철로 이어지지 않아요"}:null,chips,
-    bud:bigP!=null&&S.bon?{fc,max:eok(bm),gap:eok(gap),strict:S.mpay>0,pr:bigP/10000,mx:bm}:null,q,
+    bud:bigP!=null&&budSaved()?{fc,max:eok(bm),gap:eok(gap),strict:S.mpay>0,pr:bigP/10000,mx:bm}:null,q,
     // 진짜 필요한 돈(React CostBox가 costs.ts로 계산): 대표가(만 원), 규제·지방 여부, 고른 면적(전용㎡, 전체면 null)
     cost:bigP!=null?{p:bigP,reg:l.reg>0,jb:!(l.m??1),area:fa==="all"?null:+fa,pd:isPD(l.s,l.f)}:null,
     // 전세 위험 신호(React JeonseBox가 map/jeonse.ts로 계산): 최근 1년 같은 면적 매매가·전세 보증금(만 원), 기간, 수도권 여부
@@ -609,7 +648,10 @@ function openRail(i){const r=RAIL[i];
   showR("rail",{n:r.n,st:r.st,open:r.open||"",src:r.src||"",stations:RSTN.filter(x=>x[3]===r.n).map(x=>x[0]).join(" · ")});}
 // 내 예산 화면은 React(web/src/BudgetSheet.tsx)가 그린다. 값이 바뀌면 budChanged, 표시할 숫자는 budView
 function budSheet(){showR("bud",true,"full");}
-function budChanged(){localStorage.setItem("ynBud",JSON.stringify(Object.fromEntries(BUD_KEYS.map(k=>[k,S[k]]))));renderBud();drawWork();redraw();}
+function budChanged(){localStorage.setItem("ynBud",JSON.stringify(Object.fromEntries(BUD_KEYS.map(k=>[k,S[k]]))));if(!S.bon)S.fit=false;renderBud();drawWork();redraw();}
+// 내 예산 초기화(내 예산 화면의 '초기화'를 확인한 뒤): 모든 칸을 처음 값(state.ts BUD0)으로, 직장 위치·저장본(ynBud·ynWork)을 지우고 지도 색칠·지도 거르기의 예산·출퇴근을 끔
+function budReset(){Object.assign(S,BUD0);S.fit=false;S.cm=0;S.work=null;try{localStorage.removeItem("ynBud");localStorage.removeItem("ynWork");}catch(e){}renderBud();drawWork();redraw();budSheet();}
+register({budReset});
 // 직장 검색: 브이월드 검색 API(장소·도로명 주소), 고른 위치는 이 기기에만 저장
 let _wn=0;
 function vwSearch(q,type){return new Promise(res=>{const cb="_vw"+(++_wn),sc=document.createElement("script");
@@ -654,9 +696,12 @@ async function favSheet(){
   await Promise.all(lis.map(loadLeaf));
   const list=keys.map(k=>Object.values(AP).find(a=>a.key===k)).filter(Boolean);
   list.forEach(a=>{if(!NEWS[a.key])NEWS[a.key]=nSnap(trs(a),today());});newsSave();
-  showR("fav",list.map(a=>{const nw=nDiff(trs(a),NEWS[a.key]);return {i:a.i,li:a.li,key:a.key,name:a.name,f:LEAF[a.li].f,p:eokM(a.rep.all&&a.rep.all.p),news:nw&&(nw.n||nw.cx)?newsView(nw):null};}),"full");
+  showR("fav",list.map(favRow),"full");
   newsCount();
 }
+const favRow=a=>{const nw=nDiff(trs(a),NEWS[a.key]);return {i:a.i,li:a.li,key:a.key,name:a.name,f:LEAF[a.li].f,p:eokM(a.rep.all&&a.rep.all.p),news:nw&&(nw.n||nw.cx)?newsView(nw):null};};
+/** 뒤로 가기로 관심단지 목록에 돌아올 때: 그사이 별을 빼거나 넣은 것·새 소식을 본 것을 반영(단지 자료는 이미 받아 둔 것만) */
+const favNow=()=>[...S.fav].map(AP_KEY).filter(Boolean).map(favRow);
 // ── 관심단지 새 소식(이 기기 localStorage "ynNews"에만 기록, 계산은 news.ts) ──
 const today=()=>{const t=new Date();return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;};
 let NEWS=nRead(localStorage.getItem("ynNews")),_nwI=null,_nwV=null;
@@ -675,21 +720,39 @@ function newsSeenAll(){S.fav.forEach(k=>{const a=AP_KEY(k);if(a)NEWS[k]=nSnap(tr
 /** 단지 열쇠(구코드|동|이름)로 단지 열기 — 임장 메모 목록에서 씀 */
 async function goKey(k){const li=LEAF.findIndex(l=>l.c===String(k).split("|")[0]);if(li<0)return alertBox("단지를 찾지 못했어요");await loadLeaf(li);const a=AP_KEY(k);if(!a)return alertBox("지금 자료에 없는 단지예요");goApt(a.i,li);}
 // ── 조건 겹쳐 찾기: 화면은 React(web/src/FindSheet.tsx), 거르기는 find.ts. 여기서는 지금 지도 화면 안 단지의 값만 만든다 ──
+// 한 번에 찾는 구·시는 지도 화면 FMAX곳·출퇴근 범위 CMAX곳까지: 구·시 단지 파일이 평균 약 180KB(큰 곳 약 730KB, 255곳 합계 약 45MB)이고
+// 받은 뒤 단지마다 대표가·출퇴근·배정 학교를 계산해서, 휴대폰에서 한 번에 너무 많이 받지 않게 함
 const FMAX=12,CMAX=20;let FLAST=null,SCHE=null;const gFind=L.layerGroup().addTo(map);
+/** 찾을 구·시 고르기(조건 겹쳐 찾기·내 조건으로 찾기). ls: 가까운 순 후보 · cap: 최대 곳 수 · bud: 예산 안 단지가 있는 곳만 · sz: 면적 · b: 이 지도 화면 안 단지만 셈.
+ *  예산이면 고른 면적 중위가가 최대 집값의 2배를 넘는 곳은 받지 않고(그런 곳은 예산 안 단지가 거의 없음), 가까운 곳부터 받아 예산 안 단지가 1곳 이상인 곳만 cap곳까지
+ *  (받는 곳은 모두 cap×2곳까지). 하나도 없으면 none: 예산 없이 가까운 cap곳 */
+async function areaPick(ls,cap,bud,sz,b){if(!bud)return {ls:ls.slice(0,cap),none:false};
+  const k=sz||"84",mx=l=>budMax(l.reg>0,!(l.m??1)),pre=ls.filter(l=>l.med&&l.med[k]!=null&&l.med[k]/10000<=mx(l)*2),out=[];
+  for(let i=0;i<pre.length&&i<cap*2&&out.length<cap;){const bt=pre.slice(i,Math.min(i+cap-out.length,cap*2));i+=bt.length;await Promise.all(bt.map(l=>loadLeaf(l.i)));
+    bt.forEach(l=>{if(out.length<cap&&(l.apts||[]).some(a=>{const r=a.rep[k];return r&&r.p/10000<=mx(l)&&(!b||b.contains([a.lat,a.lng]));}))out.push(l);});}
+  return out.length?{ls:out,none:false}:{ls:ls.slice(0,cap),none:true};}
 function findSheet(){setTab("bud");closePop();showR("find",{last:FLAST},"full");}
 /** 배정 초등학교 이름 → 학교 위치 후보(goSchool과 같은 이름 맞추기) */
 function schNear(a){const e=(a.es||[])[0];if(!e||!SCHE)return null;const b=e.replace(/초$/,"");
   let c=SCHE.get(b);if(!c){c=SCHOOLS.filter(x=>x[1]==="e"&&(x[0]===b+"초등학교"||x[0].startsWith(b+"초")));SCHE.set(b,c);}
   let best=null;c.forEach(x=>{const d=km(a,{lat:x[2],lng:x[3]});if(!best||d<best.d)best={n:x[0].replace("초등학교","초"),d};});return best;}
-async function findRun(){const b=map.getBounds(),ls=LEAF.filter(l=>l.bounds&&b.intersects(l.bounds));
+/** o.cm·o.bud: 출퇴근 분·예산 안만(FindSheet 조건) — 지도 화면에 구·시가 FMAX곳 넘게 걸치면 이것으로 찾을 곳을 고름(pk). o.li: 그 구·시 하나 전체에서 찾고 지도를 그곳으로 */
+async function findRun(o){o=o||{};const one=o.li!=null?LEAF[o.li]:null;if(one&&one.bounds)map.fitBounds(one.bounds,{animate:false});
+  const b=one?null:map.getBounds();let ls=one?[one]:LEAF.filter(l=>l.bounds&&b.intersects(l.bounds)),pk=null;
   if(!ls.length)return {err:"지금 화면에 단지 자료가 있는 지역이 없어요"};
-  if(ls.length>FMAX)return {err:`지금 지도 화면에 구·시가 ${ls.length}곳 걸쳐 있어요. 지도를 조금 더 확대해서(${FMAX}곳 이하) 다시 찾아 주세요`};
+  // 화면이 넓으면: 출퇴근 조건이 있으면 직장에서 그 시간 거리(분×0.55km, 최대 45km) 안 구·시를 직장 가까운 순으로(없으면 화면 안 모두를 직장 가까운 순),
+  // 없으면 지도 가운데 가까운 순으로 FMAX곳. 예산 안만이면 예산 안 단지가 있는 곳만(areaPick)
+  if(ls.length>FMAX){const cm=S.work?+o.cm||0:0,bud=!!o.bud&&budSaved(),w=cm?S.work:null,c=map.getCenter(),of=ls.length;
+    let cs=w?ls.map(l=>[l,km(w,{lat:l.lat,lng:l.lng})]).filter(x=>x[1]<=Math.min(45,cm*0.55)):[];
+    if(!cs.length)cs=ls.map(l=>[l,w?km(w,{lat:l.lat,lng:l.lng}):c.distanceTo(l.bounds.getCenter())/1000]);
+    const r=await areaPick(cs.sort((x,y)=>x[1]-y[1]).map(x=>x[0]),FMAX,bud,S.size,b);ls=r.ls;
+    pk={of,n:ls.length,by:w?w.n.slice(0,12):"",cm,bud,none:r.none,names:ls.map(l=>l.f).join("·")};}
   await Promise.all(ls.map(l=>loadLeaf(l.i)));
   // 배정 초등학교 위치(goSchool과 같은 이름 맞추기, 이름별로 한 번만 찾음)
   if(!SCHE){if(!(SCHOOLS&&SCHOOLS.length))SCHOOLS=await getJ("data/school.json").catch(()=>[]);SCHE=new Map();}
-  const rows=[];ls.forEach(l=>(l.apts||[]).forEach(a=>{if(!b.contains([a.lat,a.lng]))return;const p=aptP(a),st=nearStn(a);
-    rows.push({i:a.i,li:a.li,name:a.name,f:l.f,umd:a.umd,p,fit:p==null?"na":fitCls(p,l),hh:a.K?a.K[0]:null,age:a.age,stn:st?{n:st.n,d:st.d}:null,sch:schNear(a),cm:S.work?commute(a):null,ap:a.q>1,cnt:a.cnt.all||0});}));
-  FLAST={rows,area:ls.map(l=>l.f).slice(0,4).join("·")+(ls.length>4?` 외 ${ls.length-4}곳`:""),size:SIZES.find(x=>x[0]===S.size)[1],bon:S.bon,work:S.work?S.work.n.slice(0,12):"",at:Date.now()};
+  const rows=[];ls.forEach(l=>(l.apts||[]).forEach(a=>{if(b&&!b.contains([a.lat,a.lng]))return;const p=aptP(a),st=nearStn(a);
+    rows.push({i:a.i,li:a.li,name:a.name,f:l.f,umd:a.umd,p,fit:p==null?"na":fitCls(p,l),reg:l.reg>0,jb:!(l.m??1),hh:a.K?a.K[0]:null,age:a.age,stn:st?{n:st.n,d:st.d}:null,sch:schNear(a),cm:S.work?commute(a):null,ap:a.q>1,cnt:a.cnt.all||0});}));
+  FLAST={rows,area:ls.map(l=>l.f).slice(0,4).join("·")+(ls.length>4?` 외 ${ls.length-4}곳`:""),size:SIZES.find(x=>x[0]===S.size)[1],bon:S.bon,work:S.work?S.work.n.slice(0,12):"",at:Date.now(),pk,li:one?one.i:null};
   return FLAST;}
 /** 찾은 단지를 지도에 보라색 고리로 표시(눌러서 단지 열기) */
 function findMark(ids){gFind.clearLayers();(ids||[]).slice(0,300).forEach(i=>{const a=AP[i];if(!a)return;
@@ -705,18 +768,19 @@ const rkBands=a=>{const o={};["59","84","L","all"].forEach(k=>{const t=a.rep[k],
 const rkNear=(a,P,mx)=>{let best=null;P.forEach(p=>{if(Math.abs(p.lat-a.lat)>mx/111)return;const d=km(a,p);if(d<=mx&&(!best||d<best.d))best={n:p.n,d};});return best;};
 /** o.lis: 지역 칩의 구·시 번호(없으면 지금 지도 화면) · o.cmw: 출퇴근 기준 장소(없으면 내 직장) */
 async function rankRun(o){o=o||{};
-  // 지역 없이 출퇴근 장소만 있으면: 지도 화면 대신 '직장에서 출퇴근 시간 거리 안'(분 × 0.55km, 최대 45km) 구·시,
-  // 예산 조건이 있으면 구·시 중위가(가장 싼 면적)가 최대 집값의 115%를 넘는 곳은 빼고, 가까운 순 CMAX곳
-  const byCm=!(o.lis&&o.lis.length)&&o.cmw;
+  // 지역 없이 출퇴근 장소만 있으면: 지도 화면 대신 '직장에서 출퇴근 시간 거리 안'(분 × 0.55km, 최대 45km) 구·시를 가까운 순 CMAX곳.
+  // 화면이 넓으면(구·시가 FMAX곳 넘음) 지도 가운데에서 가까운 FMAX곳. 예산 조건(o.bud, 내 예산 저장)이면 둘 다 예산 안 단지가 있는 구·시만(areaPick, o.sz 면적),
+  // 화면이 넓을 때는 내 직장이 있으면 직장 가까운 순
+  const byCm=!(o.lis&&o.lis.length)&&o.cmw,bud=!!o.bud&&budSaved();
   const inView=!(o.lis&&o.lis.length)&&!byCm,b=inView?map.getBounds():null;
-  let ls;
+  let ls,pk=null;
   if(byCm){const R=Math.min(45,(o.cmMin||60)*0.55),w={lat:o.cmw.lat,lng:o.cmw.lng};
-    ls=LEAF.filter(l=>l.bounds).map(l=>[l,km(w,{lat:l.lat,lng:l.lng})]).filter(x=>x[1]<=R)
-      .filter(([l])=>{if(!o.bud||!S.bon)return true;const ms=Object.values(l.med||{}).filter(v=>v!=null);return !ms.length||Math.min(...ms)/10000<=budMax(l.reg>0,!(l.m??1))*1.15;})
-      .sort((x,y)=>x[1]-y[1]).slice(0,CMAX).map(x=>x[0]);}
+    const cs=LEAF.filter(l=>l.bounds).map(l=>[l,km(w,{lat:l.lat,lng:l.lng})]).filter(x=>x[1]<=R).sort((x,y)=>x[1]-y[1]).map(x=>x[0]);
+    const r=await areaPick(cs,CMAX,bud,o.sz||S.size,null);ls=r.ls;if(cs.length>ls.length||r.none)pk={of:cs.length,n:ls.length,by:o.cmw.n,bud,none:r.none};}
   else ls=inView?LEAF.filter(l=>l.bounds&&b.intersects(l.bounds)):[...new Set(o.lis)].map(i=>LEAF[i]).filter(Boolean);
-  // 화면이 넓으면(구·시가 FMAX곳 넘음) 지도 가운데에서 가까운 FMAX곳만 찾음
-  if(inView&&ls.length>FMAX){const c=map.getCenter();ls=ls.map(l=>[l,c.distanceTo(l.bounds.getCenter())]).sort((x,y)=>x[1]-y[1]).slice(0,FMAX).map(x=>x[0]);}
+  if(inView&&ls.length>FMAX){const w=bud?S.work:null,c=map.getCenter(),of=ls.length;
+    const r=await areaPick(ls.map(l=>[l,w?km(w,{lat:l.lat,lng:l.lng}):c.distanceTo(l.bounds.getCenter())/1000]).sort((x,y)=>x[1]-y[1]).map(x=>x[0]),FMAX,bud,o.sz||S.size,b);
+    ls=r.ls;pk={of,n:ls.length,by:w?w.n.slice(0,12):"",bud,none:r.none};}
   if(!ls.length)return {err:"지금 화면에 단지 자료가 있는 지역이 없어요"};
   if(ls.length>(byCm?CMAX:FMAX))return {err:inView?`지금 지도 화면에 구·시가 ${ls.length}곳 걸쳐 있어요. 지역 조건을 넣거나 지도를 더 확대해 주세요`:`지역이 ${ls.length}곳이에요. ${FMAX}곳 이하로 줄여 주세요`};
   await Promise.all(ls.map(l=>loadLeaf(l.i)));
@@ -729,7 +793,7 @@ async function rankRun(o){o=o||{};
       rows.push({i:a.i,li:a.li,name:a.name,f:l.f,umd:a.umd,hh:a.K?a.K[0]:null,age:a.age,stn:st?{n:st.n,d:st.d}:null,sch:schNear(a),cm:S.work?commute(a):null,ap:a.q>1,cnt:a.cnt.all||0,
         lat:a.lat,lng:a.lng,reg,jb,b:rkBands(a),job:rkNear(a,JB,20),aca:rkNear(a,ACAQ,10),rg,rl,q:encodeURIComponent(`${l.f} ${a.umd} ${a.name} 매물`)});});});}
   finally{S.work=ow;}
-  return {rows,inView,area:ls.map(l=>l.f).slice(0,3).join("·")+(ls.length>3?` 외 ${ls.length-3}곳`:""),cm:o.cmw?o.cmw.n:S.work?S.work.n.slice(0,12):""};}
+  return {rows,inView,area:ls.map(l=>l.f).slice(0,3).join("·")+(ls.length>3?` 외 ${ls.length-3}곳`:""),cm:o.cmw?o.cmw.n:S.work?S.work.n.slice(0,12):"",pk};}
 /** 순위 단지를 지도에 번호 붙인 보라색 고리로. fit이면 모두 보이게 옮기고 시트를 내림 */
 function rankMark(ids,fit){gFind.clearLayers();const pts=[];(ids||[]).slice(0,10).forEach((i,k)=>{const a=AP[i];if(!a)return;pts.push([a.lat,a.lng]);
   L.circleMarker([a.lat,a.lng],{radius:15,color:"#7c4dff",weight:3,opacity:.9,fill:true,fillOpacity:0,bubblingMouseEvents:false}).bindTooltip(`${k+1}위 ${esc(a.name)}`).on("click",()=>openApt(a)).addTo(gFind);
@@ -752,7 +816,7 @@ function searchFind(s,again){if(!Array.isArray(SEARCH)){if(SEARCH==="x")return {
   return {ls:LEAF.filter(l=>l.f.includes(s)).slice(0,4).map(l=>({i:l.i,t:`${l.s} ${l.f}`})),
     as:SEARCH.filter(([gi,nm,li,umd])=>nm.includes(s)||umd.includes(s)).sort((x,y)=>y[4]-x[4]).slice(0,10).map(([gi,nm,li,umd])=>({gi,li,nm,sub:`${LEAF[li].f} ${umd}`}))};}
 function searchRetry(){if(SEARCH==="x")SEARCH=null;}
-function goLeaf(i){const l=LEAF[i];map.setView([l.lat,l.lng],12);openLeaf(l);}
+function goLeaf(i){const l=LEAF[i];navHold(()=>{map.setView([l.lat,l.lng],12);openLeaf(l);});}
 // 개선 제안에 함께 보낼 '보던 지역' 이름(구·시, 많이 축소했으면 시·도). 지도 좌표는 보내지 않음
 function viewArea(){if(!LEAF.length)return "";const c=map.getCenter(),z=map.getZoom(),cs=Math.cos(c.lat*Math.PI/180),d=l=>(l.lat-c.lat)**2+((l.lng-c.lng)*cs)**2;
   const ls=LEAF.filter(l=>l.lat!=null),inb=ls.filter(l=>l.bounds&&l.bounds.contains(c)),l=(inb.length?inb:ls).reduce((a,b)=>d(b)<d(a)?b:a,(inb.length?inb:ls)[0]);
@@ -767,7 +831,7 @@ getJ("data/core.json").then(c=>{initCore(c);grade();{const m=location.hash.match
  .catch(e=>{console.error(e);$("#app").classList.add("nocore");failNote("core","지도 자료를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요",()=>location.reload());});
 
 // React 부품이 call("이름")으로 부르는 함수
-register({fLead,navBack,navFwd,admSheet,alertBox,aplGo,aplSheet,budChanged,budSheet,closePop,cmpSheet,cycleSize,fAge,fCM,fFit,fHH,fReset,fSize,favSheet,goApt,goLeaf,goMe,
+register({fLead,navBack,navFwd,navBackN,chatLeave,srchLeave,ovClear,admSheet,alertBox,aplGo,aplSheet,budChanged,budSheet,closePop,cmpSheet,cycleSize,fAge,fCM,fFit,fHH,fReset,fSize,favSheet,goApt,goLeaf,goMe,
   goPlace,goSchool,goTab,hideSheet,flowHold,ideaSheet,openAptI,openApt,openPop,openTown,openRail,openApl,railState,redraw,searchFind,searchRetry,selName,setDev,setGrade,setTab,setWork,viewArea,
   tAca,tApl,tPoi,tZone,tg,th,tn,toggleFav,tp,workFind,openLeaf,openJob,schPop,loadLeaf,setLayer,setZoneOn,newsSeenAll,newsScan,goKey,findSheet,findRun,findMark,findClear,workSheet});
 

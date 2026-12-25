@@ -1,6 +1,9 @@
 // rank.ts·ai.ts 자가 점검(정해진 입력 → 정해진 결과). 실행: (web/) npx esbuild src/map/rank.check.ts --bundle --platform=node --log-level=warning | node
 import { mergeChips, mergePri, type Chip, rank, filter, parts, score, lin, notes, plainSum, facts, PRI0, REGION_NA, type RRow, type Opt, type Pri } from "./rank";
 import { ASKBAN, priGiven, parseChips, checkSum, findRegion, findPlace, localChips, nums, type Places } from "./ai";
+import { budgetOf } from "./loan";
+import { maxPrice, loanFromPay, need, type Lim } from "./costs";
+import { CRIT0, readCrit } from "./find";
 let bad = 0;
 const eq = (name: string, got: unknown, want: unknown, tol = 1e-9) => {
   const ok = typeof want === "number" && typeof got === "number" ? Math.abs(got - want) <= tol : JSON.stringify(got) === JSON.stringify(want);
@@ -60,6 +63,25 @@ const br = [row(50, { b: { "84": { p: 50000, jr: 1 } } }), row(51, { b: { "84": 
 eq("예산 판정", rank(br, O({ bm })).hits.map((h) => h.fit), ["in", "near", "out"]);
 eq("예산 칩 → 안만", filter(br, O({ bm, chips: [{ t: "bud" }] })).map((x) => x.r.i), [50]);
 eq("예산 꺼짐이면 예산 칩 무시", filter(br, O({ chips: [{ t: "bud" }] })).length, 3);
+// 예산은 지역 종류마다 최대 집값이 다름(budMax(reg, jb)): 비규제 5.43 · 규제 3.25 · 지방 6.09억
+const bmR = (r: boolean, j: boolean) => (r ? 3.25 : j ? 6.09 : 5.43);
+const rr = [row(53, { b: { "84": { p: 54000, jr: 1 } } }), row(54, { reg: true, b: { "84": { p: 54000, jr: 1 } } }), row(55, { jb: true, b: { "84": { p: 60000, jr: 1 } } }),
+  row(56, { reg: true, b: { "84": { p: 32000, jr: 1 } } }), row(57, { b: { "84": { p: 56000, jr: 1 } } })];
+eq("지역 종류별 예산 판정", rank(rr, O({ bm: bmR })).hits.sort((a, b) => a.r.i - b.r.i).map((h) => h.fit), ["in", "out", "in", "in", "near"]);
+eq("예산 칩: 지역 종류별 최대 이하만", filter(rr, O({ bm: bmR, chips: [{ t: "bud" }] })).map((x) => x.r.i).sort(), [53, 55, 56]);
+eq("예산 칩만 있고 0곳이면 '예산 안'을 빼라고 알려 줌", rank([row(58, { reg: true, b: { "84": { p: 90000, jr: 1 } } })], O({ bm: bmR, chips: [{ t: "bud" }] })).relax?.c, { t: "bud" });
+// 내 예산 운영자 사례(연봉 7000만·모은 돈 2억·월 200만·30년·4% 변동, 2026-12-24 규칙): 대출 규칙만 본 최대와 세금·중개·월 상환까지 본 최종(budget.ts budMax와 같은 식)
+const BD = "2026-12-24", BX = { inc: 7000, cash: 2, first: false, rate: 4, ltype: "var" as const };
+const blim = (reg: boolean, jb: boolean, mpay: number): Lim => { const b = budgetOf(BX, reg, jb, BD); return { ltv: b.ltv, loanCap: b.dsr, payCap: mpay > 0 ? loanFromPay(mpay, 4, 30) : Infinity, caps: b.caps ?? undefined }; };
+const bfin = (reg: boolean, jb: boolean, mpay: number) => maxPrice(2, blim(reg, jb, mpay), false, false, 0);
+eq("대출 규칙만 본 최대(수도권 비규제) 약 5.51억", Math.round(budgetOf(BX, false, false, BD).max * 100) / 100, 5.51);
+eq("월 200만: 최종 최대 수도권 비규제·규제·지방", [bfin(false, false, 200), bfin(true, false, 200), bfin(false, true, 200)].map((v) => Math.round(v * 100) / 100), [5.43, 3.25, 6.09]);
+eq("월 200만·수도권 비규제는 소득(DSR)이 한도", need({ price: bfin(false, false, 200) * 1e4, first: false, over85: false, etc: 0 }, blim(false, false, 200), 2, 4, 30).by, "소득(DSR)");
+eq("월 200만·지방은 월 상환이 한도", need({ price: bfin(false, true, 200) * 1e4, first: false, over85: false, etc: 0 }, blim(false, true, 200), 2, 4, 30).by, "월 상환");
+eq("월 100만이면 수도권 비규제도 월 상환이 한도(더 작은 쪽)", need({ price: bfin(false, false, 100) * 1e4, first: false, over85: false, etc: 0 }, blim(false, false, 100), 2, 4, 30).by, "월 상환");
+eq("월 상환이 더 작으면 최종 최대도 작아짐", bfin(false, false, 100) < bfin(false, false, 200), true);
+// 초기화: 조건 겹쳐 찾기 저장본을 지우면 처음 조건(모두 상관없음)
+eq("조건 겹쳐 찾기 초기화 = 처음 조건", readCrit(null), CRIT0);
 eq("출퇴근 칩은 출퇴근 값이 있을 때만", filter([row(53, { cm: 70 })], O({ chips: [{ t: "cm", v: 60 }] })).length, 1);
 eq("출퇴근 60분 → 70분 빠짐", filter([row(53, { cm: 70 })], O({ cmOn: true, chips: [{ t: "cm", v: 60 }] })).length, 0);
 // 모두 걸러짐 → 하나 빼면 가장 많이 나오는 칩
@@ -147,5 +169,12 @@ eq("말한 우선순위만 바꿈", mergePri(PRI0, { job: 1, tr: 1, edu: 5, gree
 eq("우선순위 없으면 그대로", mergePri(PRI0, null, []), PRI0);
 eq("예측 질문 거름", ["어디가 오를까", "투자 추천해줘", "부천 역세권 신축", "초등학교 가까운 6억 이하"].map((x) => ASKBAN.test(x)), [true, true, false, false]);
 
-console.log(bad ? `실패 ${bad}건` : "모두 통과");
-if (bad) throw new Error(`rank 점검 실패 ${bad}건`);
+// 내 예산 초기화 값(state.ts BUD0). state.ts는 처음 불릴 때 localStorage를 읽어서, 빈 저장소를 붙인 뒤 불러 봄
+(globalThis as { localStorage?: unknown }).localStorage ??= { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+import("./state").then(({ BUD0, BUD_KEYS, S }) => {
+  eq("내 예산 초기화 값 = 저장하는 칸 전부", Object.keys(BUD0).sort(), [...BUD_KEYS].sort());
+  eq("초기화하면 지도 색칠 끔·월 상환 0", [BUD0.bon, BUD0.mpay], [false, 0]);
+  eq("저장본이 없으면 처음 값, 직장 없음", [BUD_KEYS.map((k) => S[k]), S.work], [BUD_KEYS.map((k) => BUD0[k]), null]);
+  console.log(bad ? `실패 ${bad}건` : "모두 통과");
+  if (bad) throw new Error(`rank 점검 실패 ${bad}건`);
+});

@@ -2,7 +2,7 @@
 // 계산은 loan.ts(순수 함수), 규칙 값은 policy.ts(출처·시행일). 여기서는 화면 상태(S)를 넣어 부를 뿐
 import { S, CHIP, railState } from "./state";
 import { eok } from "./util";
-import { maxPrice, loanFromPay, need, monthsToSave, ymTxt, type Lim } from "./costs";
+import { maxPrice, loanFromPay, loanAt, costs, need, monthsToSave, ymTxt, type Lim } from "./costs";
 import { budgetOf, polLoansOf, type Budget, type PolLoan } from "./loan";
 import { at, val, uwOf, pc, todayKST, type LType } from "./policy";
 export type { Budget, PolLoan };
@@ -33,6 +33,15 @@ export function budMax(reg: boolean, jb?: boolean): number {
   if (_mv[kk] == null) _mv[kk] = maxPrice(S.cash, lim(reg, jb), S.first, false, S.etc);
   return _mv[kk];
 }
+/** 내 예산을 이 기기에 저장한 적이 있음(localStorage "ynBud"). 지도 색칠(S.bon)과 상관없이 추천·조건 찾기의 예산 조건은 이것으로 켬 */
+export const budSaved = (): boolean => { try { return localStorage.getItem("ynBud") != null; } catch { return false; } };
+/** 최대 집값(budMax)을 모은 돈·대출·부대비용으로 나눔(내 예산 막대). 월 상환을 적었으면 모은 돈에서 세금·중개보수 등(cost)을 먼저 뺀 값이 집값에 들어감 */
+export function finOf(reg: boolean, jb?: boolean): { max: number; cash: number; loan: number; cost: number } {
+  const b = budget(reg, jb), max = budMax(reg, jb);
+  if (!(S.mpay > 0)) return { max, cash: b.cash, loan: max - b.cash, cost: 0 };
+  const loan = loanAt(max, lim(reg, jb));
+  return { max, cash: Math.max(0, max - loan), loan, cost: costs({ price: max * 1e4, first: S.first, over85: false, etc: S.etc }).total / 1e4 };
+}
 export interface PayView { on: boolean; loan: string; m0: string; m1: string; m2: string; by: string; plain0: string }
 /** 내 예산 화면의 '월 상환으로 보면' 숫자 */
 export function payView(): PayView {
@@ -59,6 +68,7 @@ export function renderBud() {
 export const LTYPES: [LType, string][] = [["var", "변동형"], ["mix5", "혼합형(5년 고정)"], ["cyc5", "주기형(5년)"], ["fix", "만기까지 고정"]];
 /** 내 예산 화면(React BudgetSheet)에 보일 숫자 */
 export interface BudView {
+  /** max0~2: 지도 색칠·추천·조건 찾기에 쓰는 최대 집값(budMax, 월 상환을 적었으면 세금·중개보수·월 상환 반영) */
   first: boolean; max0: string; max1: string; max2: string; cash: string;
   byInc: string; byLtv: string; byCap: string; ltvPct: number; wInc: string; wLtv: string; incMin: boolean; ltvMin: boolean; capMin: boolean; dsr: string;
   bank: string; pol: PolLoan[];
@@ -70,7 +80,7 @@ export function budView(): BudView {
   const top = Math.max(b0.byInc, b0.byLtv, Math.min(b0.byCap, 1e3), 0.01), w = (v: number) => Math.min(100, (v / top) * 100).toFixed(0);
   const r = (v: number) => `${+v.toFixed(2)}%`;
   return {
-    first: S.first, max0: eok(b0.max), max1: eok(b1.max), max2: eok(b2.max), cash: eok(b0.cash),
+    first: S.first, max0: eok(budMax(false)), max1: eok(budMax(true)), max2: eok(budMax(false, true)), cash: eok(b0.cash),
     byInc: eok(b0.byInc), byLtv: eok(b0.byLtv), byCap: eok(b0.byCap), ltvPct: Math.round(b0.ltv * 100), wInc: w(b0.byInc), wLtv: w(b0.byLtv),
     incMin: b0.limit === "소득(DSR)", ltvMin: b0.limit === "모은 돈(LTV)", capMin: b0.limit === "대출 상한", dsr: eok(b0.dsr),
     bank: eok(b0.max), pol: polLoans(b0.max),

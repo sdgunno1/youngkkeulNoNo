@@ -68,11 +68,11 @@ export function AptSheet({ a }: { a: Apt }) {
   // 다른 단지로 바뀌면 다시 접음(같은 단지에서 면적 탭만 바꾸면 그대로)
   const [cur, setCur] = useState(a.i);
   if (cur !== a.i) { setCur(a.i); setMore(false); }
-  // 필요한 돈 칸으로 내림. 시트 머리(.sh)가 위에 붙어 있어(sticky) 그 높이만큼 덜 내려 칸 제목이 머리 밑에 가리지 않게
+  // 필요한 돈 칸으로 내림. 시트 머리(.sh, 목록에서 왔으면 뒤로 막대 .sback도)가 위에 붙어 있어(sticky) 그 높이만큼 덜 내려 칸 제목이 머리 밑에 가리지 않게
   const costMore = () => { setMore(true); setTimeout(() => {
     const el = costRef.current, sb = document.getElementById("sbody");
     if (!el || !sb) return;
-    const hd = sb.querySelector<HTMLElement>(":scope > .sh")?.offsetHeight ?? 0;
+    const hd = (sb.querySelector<HTMLElement>(":scope > .sh")?.offsetHeight ?? 0) + (sb.querySelector<HTMLElement>(":scope > .sback")?.offsetHeight ?? 0);
     sb.scrollTo({ top: sb.scrollTop + el.getBoundingClientRect().top - sb.getBoundingClientRect().top - hd, behavior: "smooth" });
   }, 30); };
   useEffect(() => {

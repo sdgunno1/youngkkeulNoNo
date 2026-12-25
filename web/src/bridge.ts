@@ -26,6 +26,11 @@ declare global {
   }
 }
 
+/** 시트 목록 화면의 '뒤로 오면 되살릴 값'(목록 결과·고른 칸 등).
+ *  cur: 지금 시트가 useNavState로 쓰는 값(지도 코드 navSave가 떠나기 직전에 기록 칸에 베껴 둠)
+ *  back: 뒤로·앞으로로 그 칸에 돌아왔을 때 시트가 처음 그릴 때 쓸 값(Sheet.tsx가 넣고, 그리기가 끝나면 비움) */
+export const sheetMem: { cur: Record<string, unknown>; back: Record<string, unknown> | null } = { cur: {}, back: null };
+
 /** 지도 코드가 등록한 함수들 */
 export const API: Record<string, Fn> = {};
 export const register = (f: Record<string, Fn>) => { Object.assign(API, f); };

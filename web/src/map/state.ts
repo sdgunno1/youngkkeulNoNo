@@ -16,12 +16,14 @@ export interface State {
   fav: Set<string>;
 }
 const ls = <T,>(k: string, d: T): T => JSON.parse(localStorage.getItem(k) || "null") ?? d;
+/** 내 예산 처음 값(저장본이 없을 때·내 예산 초기화) */
+export const BUD0: Pick<State, (typeof BUD_KEYS)[number]> = { bon: false, inc: 6000, cash: 1.5, first: false, hm: 3, dual: false, nw: false, bb: false, k2: false, mpay: 0, rate: 4, yrs: 30, etc: 0, save: 0, goal: 0, ltype: "var" };
 
 export const S: State = {
   poi: new Set(JSON.parse(localStorage.ynPoi || "[]")), zone: localStorage.ynZone === "1", aca: false, hh: 0, cm: 0, apl: true, pmin: 0, pmax: 40, nmin: 0,
   near: {}, pol: {}, hide: {}, job: false, sub: true, size: "84", age: "0", fit: false, lead: false, layer: "price", dev: false, sel: null,
   work: ls<Work | null>("ynWork", null),
-  ...Object.assign({ bon: false, inc: 6000, cash: 1.5, first: false, hm: 3, dual: false, nw: false, bb: false, k2: false, mpay: 0, rate: 4, yrs: 30, etc: 0, save: 0, goal: 0, ltype: "var" as LType }, ls("ynBud", {})),
+  ...Object.assign({ ...BUD0 }, ls("ynBud", {})),
   fav: new Set(JSON.parse(localStorage.getItem("ynFav2") || "[]")),
 };
 /** 위쪽 칩(React Chips)에 보일 글자 */

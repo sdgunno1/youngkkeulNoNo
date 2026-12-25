@@ -2,11 +2,12 @@
 // 최대 집값·정책대출 계산은 map/budget.ts(budView)가 하고, 여기서는 배치만 맡는다
 import { useEffect, useRef, useState } from "react";
 import { call, useYN } from "./bridge";
-import { budget, budView, payView, saveView, LTYPES, type Budget, type BudView } from "./map/budget";
+import { budget, budView, budSaved, finOf, lim, payView, saveView, LTYPES, type Budget, type BudView } from "./map/budget";
 import { pc, val } from "./map/policy";
 import { eok } from "./map/util";
 import { Dot, HBar, Legend, More, SegBar, type Part } from "./viz";
 import { Basis } from "./Basis";
+import { ResetBtn } from "./ui";
 import type { State } from "./map/state";
 export interface WorkRow { n: string; sub?: string; lat: number; lng: number; /** 고를 수 없는 이유(수도권 밖이고 1.5km 안에 역 없음) */ off?: string }
 
@@ -14,31 +15,35 @@ const ek = (v: number) => eok(Math.max(0, v));
 /** 가구원 수 고르기 끝(9인 이상은 청약 소득 기준이 1인마다 늘어 숫자로 고름) */
 const HM_MAX = 12;
 
-/** 최대 집값: 지역별 (모은 돈 + 대출) 막대, 어느 한도에 걸리는지 막대 2개 */
+/** 최대 집값: 지역별 (모은 돈 + 대출) 막대, 어느 한도에 걸리는지 막대.
+ *  값은 지도 색칠·내 조건으로 찾기·조건 겹쳐 찾기와 같은 budMax(finOf) — 매달 갚을 돈을 적었으면 세금·중개 등을 모은 돈에서 먼저 뺀 값(막대 끝 주황) */
 function MaxBox({ v }: { v: BudView }) {
-  const B: [string, Budget][] = [["수도권 비규제", budget(false)], ["규제지역", budget(true)], ["지방", budget(false, true)]];
-  const top = Math.max(...B.map(([, b]) => b.max), 0.01);
-  const b0 = B[0][1], cap = Math.min(b0.byCap, 1e3), lt = Math.max(b0.byInc, b0.byLtv, cap, 0.01);
+  const B: [string, Budget, ReturnType<typeof finOf>][] = [["수도권 비규제", budget(false), finOf(false)], ["규제지역", budget(true), finOf(true)], ["지방", budget(false, true), finOf(false, true)]];
+  const top = Math.max(...B.map(([, , f]) => f.max + f.cost), 0.01), strict = window.YN!.S.mpay > 0;
+  const b0 = B[0][1], cap = Math.min(b0.byCap, 1e3), pay = strict ? b0.cash + lim(false).payCap : null, lt = Math.max(b0.byInc, b0.byLtv, cap, pay ?? 0, 0.01);
+  // 걸린 한도(수도권 비규제): 월 상환을 적었으면 최종 집값에서 본 한도(costs.ts need)
+  const by = strict ? payView().by : v.incMin ? "소득(DSR)" : v.ltvMin ? "LTV" : v.capMin ? "대출 상한" : "";
+  const hb = (k: string) => ({ c: by === k ? "v1" : "vn", tag: by === k ? "한도" : undefined });
   return (
     <div className="maxbox lean" id="mbox">
       <div className="hl"><span className="hlt">살 수 있는 최대 집값</span><span className="hlv">수도권 비규제<b>{v.max0}</b></span></div>
-      {B.map(([t, b]) => {
-        const parts: Part[] = [{ k: "c", t: "모은 돈", v: b.cash, c: "v3", lab: ek(b.cash) }, { k: "l", t: "대출", v: b.max - b.cash, c: "v1", lab: ek(b.max - b.cash) }];
+      {B.map(([t, b, f]) => {
+        const parts: Part[] = [{ k: "c", t: "모은 돈", v: f.cash, c: "v3", lab: ek(f.cash) }, { k: "l", t: "대출", v: f.loan, c: "v1", lab: ek(f.loan) }, { k: "x", t: "세금·중개 등", v: f.cost, c: "v2", lab: ek(f.cost) }];
         return (
           <div key={t} className="rowbar">
-            <div className="glab" style={{ marginTop: 6 }}><span>{t}{t !== "수도권 비규제" && b.ltv !== b0.ltv ? ` · LTV ${Math.round(b.ltv * 100)}%` : ""}</span><b>{eok(b.max)}</b></div>
-            <SegBar parts={parts} total={top} label={`${t} 최대 ${eok(b.max)}`} h={18} />
+            <div className="glab" style={{ marginTop: 6 }}><span>{t}{t !== "수도권 비규제" && b.ltv !== b0.ltv ? ` · LTV ${Math.round(b.ltv * 100)}%` : ""}</span><b>{eok(f.max)}</b></div>
+            <SegBar parts={parts} total={top} label={`${t} 최대 ${eok(f.max)}`} h={18} />
           </div>
         );
       })}
-      <Legend parts={[{ k: "c", t: "모은 돈", v: 1, c: "v3" }, { k: "l", t: "대출", v: 1, c: "v1" }]} />
+      <Legend parts={[{ k: "c", t: "모은 돈", v: 1, c: "v3" }, { k: "l", t: "대출", v: 1, c: "v1" }, { k: "x", t: "세금·중개 등", v: strict ? 1 : 0, c: "v2" }]} />
       <div className="hl" style={{ marginTop: 14 }}><span className="hlt">어느 한도에 걸리나</span><span className="hlv">작은 쪽이 최대</span></div>
-      <HBar t="연봉(DSR)으로" v={b0.byInc} max={lt} lab={eok(b0.byInc)} c={v.incMin ? "v1" : "vn"} tag={v.incMin ? "한도" : undefined} />
-      <HBar t={`LTV ${v.ltvPct}%로`} v={b0.byLtv} max={lt} lab={eok(b0.byLtv)} c={v.ltvMin ? "v1" : "vn"} tag={v.ltvMin ? "한도" : undefined} />
-      <HBar t="수도권 대출 한도로" v={cap} max={lt} lab={eok(cap)} c={v.capMin ? "v1" : "vn"} tag={v.capMin ? "한도" : undefined} />
-      <div className="cap">{v.ltvMin ? "모은 돈이 한도 · 모은 돈을 늘려야 올라가요" : v.capMin ? "수도권·규제지역 대출 한도가 한도 · 집값이 오르면 한도가 줄어요" : "연봉이 한도 · 연봉이 오르면 올라가요"}</div>
+      <HBar t="연봉(DSR)으로" v={b0.byInc} max={lt} lab={eok(b0.byInc)} {...hb("소득(DSR)")} />
+      <HBar t={`LTV ${v.ltvPct}%로`} v={b0.byLtv} max={lt} lab={eok(b0.byLtv)} {...hb("LTV")} />
+      <HBar t="수도권 대출 한도로" v={cap} max={lt} lab={eok(cap)} {...hb("대출 상한")} />
+      {pay != null && <HBar t="매달 갚을 돈으로" v={pay} max={lt} lab={eok(pay)} {...hb("월 상환")} />}
       <More t="근거">
-        <div className="src">DSR {v.dsrPct}: 가정 금리 + 스트레스 금리로 {v.term}년 상환 가정 — 수도권·규제 {v.rM}(+{+v.addM.toFixed(2)}%p) · 지방 {v.rL}(+{+v.addL.toFixed(2)}%p), {v.ltype} · DSR로 대출 {v.dsr} · 수도권·규제 대출 한도: {v.capTxt}(지방 비규제는 한도 없음) · {v.ltvTxt} · 금융위 2025.6.27·10.15 대책, 2026.12.10 스트레스 DSR 기준. 부대비용은 빼지 않은 값이에요(단지 화면에서 따로 계산).{v.stressNote ? ` 확인 필요: ${v.stressNote}.` : ""}</div>
+        <div className="src">DSR {v.dsrPct}: 가정 금리 + 스트레스 금리로 {v.term}년 상환 가정 — 수도권·규제 {v.rM}(+{+v.addM.toFixed(2)}%p) · 지방 {v.rL}(+{+v.addL.toFixed(2)}%p), {v.ltype} · DSR로 대출 {v.dsr} · 수도권·규제 대출 한도: {v.capTxt}(지방 비규제는 한도 없음) · {v.ltvTxt} · 금융위 2025.6.27·10.15 대책, 2026.12.10 스트레스 DSR 기준. {strict ? `매달 갚을 돈을 적어서 세금·중개보수(${val("rural").area}㎡ 이하 가정)·이사 비용을 낸 뒤 값이에요.` : "부대비용은 빼지 않은 값이에요(단지 화면에서 따로 계산)."} 지도 색칠·내 조건으로 찾기·조건 겹쳐 찾기도 이 값을 써요.{v.stressNote ? ` 확인 필요: ${v.stressNote}.` : ""}</div>
       </More>
     </div>
   );
@@ -50,7 +55,7 @@ function PolBox({ v }: { v: BudView }) {
   const top = Math.max(bank, ...on.map((p) => p.mxN ?? 0), 0.01);
   return (
     <div id="polbox"><div className="polw">
-      <div className="hl" style={{ marginTop: 16 }}><span className="hlt">정책대출로 보면</span><span className="hlv">최대 집값</span></div>
+      <div className="hl" style={{ marginTop: 16 }}><span className="hlt">정책대출로 보면</span><span className="hlv">{window.YN!.S.mpay > 0 ? "세금·중개 전 최대 집값" : "최대 집값"}</span></div>
       <HBar t="은행 대출 기준" v={bank} max={top} lab={eok(bank)} c="vn" />
       {on.map((p) => (
         <HBar key={p.n} t={p.n} v={p.mxN ?? 0} max={top} lab={p.mx!} c="v1" tag={p.up ? "더 큼" : undefined}
@@ -60,10 +65,9 @@ function PolBox({ v }: { v: BudView }) {
       <More t="조건">
         <div className="src">
           {on.map((p) => <div key={p.n}>{p.n}: 주택가격 {p.cap}억 이하 · 한도 {p.lim}억 · LTV 수도권·규제 {pc(p.ltv!)}{p.ltvL !== p.ltv ? ` · 그 밖 ${pc(p.ltvL!)}` : ""} · DTI {v.dti}{p.capHit ? " · 주택가격 상한이 한도" : ""}{p.note ? <><br />{p.note}</> : null}</div>)}
-          공통: 무주택, {v.netTxt}, 전용 {v.polArea}㎡ 이하 등. 2025.6.27. 이후 계약분 한도(주택도시기금). 소득·만기별 세부 금리와 보금자리론은 넣지 않았어요.
+          공통: 무주택, {v.netTxt}, 전용 {v.polArea}㎡ 이하 등. 2025.6.27. 이후 계약분 한도(주택도시기금). 소득·만기별 세부 금리와 보금자리론은 넣지 않았어요. 막대는 수도권·규제지역 LTV 기준이에요.
         </div>
       </More>
-      <div className="cap">실제 가능 여부는 은행 심사로 정해져요 · 막대는 수도권·규제지역 LTV 기준</div>
     </div></div>
   );
 }
@@ -96,9 +100,8 @@ function PayBox({ set }: { set: (k: NumKey, n: number) => void }) {
             <div><small>규제지역</small><b>{p.m1}</b></div>
             <div><small>지방</small><b>{p.m2}</b></div>
           </div>
-          <div className="cap">세금·중개보수 낸 뒤 기준({val("rural").area}㎡ 이하) · 지도 색칠도 이 값 · 한도: {p.by === "LTV" ? "모은 돈(LTV)" : p.by}</div>
         </>
-      ) : <div className="cap">적으면 월 상환·부대비용까지 맞춘 최대 집값을 보여 줘요(0이면 안 씀)</div>}
+      ) : null}
     </div>
   );
 }
@@ -123,7 +126,7 @@ function SaveBox({ set }: { set: (k: NumKey, n: number) => void }) {
           <div className="glab"><span>모은 돈 <b>{eok(S.cash)}</b></span><span>필요 현금 <b>{v.cash}</b></span></div>
           <div className="cap">필요 현금 = 집값 + 부대비용 {v.costs} − 대출 {v.loan} · 지금 시세, 수도권 비규제·{val("rural").area}㎡ 이하 기준</div>
         </>
-      ) : <div className="cap">목표 집값을 적으면 필요 현금과 걸리는 기간을 보여 줘요</div>}
+      ) : null}
     </div>
   );
 }
@@ -144,7 +147,7 @@ function WorkSearch() {
   };
   return (
     <>
-      <input id="workq" placeholder="회사·역·도로명 주소 검색" autoComplete="off" onChange={(e) => onInput(e.target.value)} />
+      <input id="workq" placeholder="회사·역·도로명 주소 검색(브이월드)" autoComplete="off" onChange={(e) => onInput(e.target.value)} />
       <div id="workres">
         {rows === "wait" ? <div className="sm">찾는 중…</div>
           : rows == null ? null
@@ -186,10 +189,10 @@ export function BudgetSheet() {
     <>
       <div className="sh">
         <h2>내 예산</h2>
-        <div className="meta">이 기기에만 저장 · 직장 검색어만 브이월드로 보내요</div>
         <div className="act"><button onClick={() => call("hideSheet")}>✕</button></div>
       </div>
       <div className="sec form" style={{ borderTop: 0 }}>
+        {(budSaved() || !!S.work) && <ResetBtn what="연봉·모은 돈·대출 가정·가구 조건·매달 갚을 돈·저축 목표·직장 위치를 처음 값으로 돌리고 지도 예산 색칠을 꺼요(이 기기 저장본도 지워요)" on={() => call("budReset")} />}
         <label className="tgl">예산으로 지도 색칠하기<input type="checkbox" id="bon" className="sw" checked={!!S.bon} onChange={(e) => set("bon", e.target.checked)} /></label>
         <label>가구 연봉(만 원)<input type="number" id="inc" value={txt.inc} step={500}
           onChange={(e) => { setTxt({ ...txt, inc: e.target.value }); set("inc", +e.target.value || 0); }} /></label>
@@ -221,6 +224,7 @@ export function BudgetSheet() {
         <PayBox set={setN} />
         <SaveBox set={setN} />
         <PolBox v={v} />
+        <div className="cap">실제 대출 가능 여부는 은행 심사로 정해져요</div>
         <Basis k={["dsr", "stress", "stressType", "loanCap", "term", "ltv", "pol", "uw"]} />
         <button className="btn g findb rkgo" onClick={() => call("rankSheet", "bud")}>이 예산으로 갈 수 있는 단지 <small>참고용</small></button>
       </div>

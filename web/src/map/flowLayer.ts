@@ -221,7 +221,7 @@ export class FlowMap {
     if (!rg) {
       // 2) 맨 위 단계 덩어리 둘레: 남색 테두리 + 흰 선(1급지와 색이 가까워도 경계가 보이게)
       const T = this.outl(k, false);
-      if (T.length) { rings(c, T); line(c, 3.6, "#0b1f3f", 0.9); line(c, 1.6, "#fff", 1); }
+      if (T.length) { rings(c, T); line(c, 3.6, "#2a0610", 0.9); line(c, 1.6, "#fff", 1); }
     } else {
       // 2) 나이테: 5개 해의 1급지 경계(오래된 해 밝음 → 최근 어두움, 흰 테두리) + 지금 해 점선 + 연도 글자
       //    5개 해 경계는 해와 상관없어서, 지도 위치가 같으면 한 번 그린 그림(rb)을 그대로 붙임(해 바꿀 때 굵은 선 다시 그리기를 아낌)

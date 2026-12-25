@@ -11,6 +11,7 @@ import { sidoOf } from "./map/sido";
 import { budMax } from "./map/budget";
 import { val } from "./map/policy";
 import { eok } from "./map/util";
+import { useNavState } from "./navMem";
 
 const top0 = { borderTop: 0 } as const;
 
@@ -70,8 +71,9 @@ export interface AplList { asOf: string; rows: AplRow[]; grp?: boolean }
 export function AplListSheet({ d }: { d: AplList }) {
   const [m, set] = useAplMe();
   const [on, setOn] = useState(() => localStorage.getItem("ynAplF") === "1");
-  const [budOn, setBud] = useState(false);
-  const [area, setArea] = useState(false);
+  // '예산 안만'·'사는 지역만' 칩: 공고에 갔다가 뒤로 오면 그대로(navMem.ts)
+  const [budOn, setBud] = useNavState("budOn", false);
+  const [area, setArea] = useNavState("area", false);
   const tgl = (b: boolean) => { setOn(b); try { localStorage.setItem("ynAplF", b ? "1" : "0"); } catch { /* 무시 */ } };
   const filled = m.age > 0;
   const bud = budOn ? { cap: budMax(false), loc: budMax(false, true) } : null;

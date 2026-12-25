@@ -250,7 +250,7 @@ export function smooth(pts: number[][]): number[][] {
 
 // ── 색(밝은 화면 전용). 단계 6개는 파랑 한 색의 밝기 순서(dataviz 검증기 --ordinal 통과, research/grade_flow/REPORT.md 4장) ──
 /** 단계 → 색: [없음, 1급지, 2급지, 3급지, 4급지, 5급지, TOP] */
-export const TIER_COL = ["", "#1452a4", "#1f6ac6", "#2b83e6", "#579fee", "#84b9f3", "#0e3d7e"];
+export const TIER_COL = ["", "#c21821", "#e14f02", "#ed7b06", "#f7a307", "#f2cf3b", "#7b0f2b"];
 /** 작은 범례 순서(위 단계부터) */
 export const TIER_ORDER = [T_TOP, 1, 2, 3, 4, 5];
 /** 나이테 5개 해 색(오래된 해 밝음 → 최근 어두움)·굵기 */

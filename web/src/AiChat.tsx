@@ -10,7 +10,7 @@ import { FBON } from "./feedback";
 import { eokM } from "./map/util";
 import { budView } from "./map/budget";
 import { PRI0, chipTxt, keyFacts, mergeChips, mergePri, type Chip, type Pri, type Ranked, type RRow } from "./map/rank";
-import { ASKBAN, QMAX, REC, STN_ASK, findPlace, localChips, parseChips, parseMoney, parseWork, priGiven, stripRec, type Places } from "./map/ai";
+import { ASKBAN, QMAX, STN_ASK, findPlace, localChips, parseChips, parseMoney, parseWork, priGiven, stripRec, type Places } from "./map/ai";
 import { ai, goMap, markFit, rankWith, runScope } from "./rankCore";
 import { fitTxt, priLine } from "./RankSheet";
 
@@ -46,6 +46,21 @@ export function AiChat() {
   const [q, setQ] = useState("");
   const body = useRef<HTMLDivElement>(null);
   const inp = useRef<HTMLTextAreaElement>(null);
+  /** 뒤로 가기로 다시 열 때 맞출 대화 스크롤 */
+  const reSy = useRef<number | null>(null);
+  // 지도 코드(app.ts)가 여닫음: 대화에서 단지·추천으로 넘어갈 때 닫고(chatLeave), 그 기록 칸으로 뒤로 오면 그때 스크롤로 다시 엶(navGo)
+  useEffect(() => {
+    const f = (e: Event) => {
+      const o = (e as CustomEvent<{ sy?: number } | null>).detail;
+      if (!o) { setOpen(false); return; }
+      if (body.current) body.current.scrollTop = o.sy ?? body.current.scrollTop; else reSy.current = o.sy ?? null;
+      setOpen(true);
+    };
+    addEventListener("yn:chat", f);
+    return () => removeEventListener("yn:chat", f);
+  }, []);
+  /** 사용자가 닫음(✕·Esc): 뒤로 가기로 와도 다시 열지 않게 기록 칸 표시를 지움 */
+  const close = () => { setOpen(false); call("ovClear", "chat"); };
   /** 입력칸 높이를 글 줄 수에 맞춤(최대 5줄쯤) */
   const grow = (el: HTMLTextAreaElement | null) => { if (!el) return; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 120) + "px"; el.style.overflowY = el.scrollHeight > 120 ? "auto" : "hidden"; };
   useEffect(() => { if (!q) grow(inp.current); }, [q]);
@@ -53,7 +68,7 @@ export function AiChat() {
 
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     addEventListener("keydown", k);
     if (!mob()) inp.current?.focus();
     return () => removeEventListener("keydown", k);
@@ -62,12 +77,20 @@ export function AiChat() {
   useEffect(() => {
     const b = body.current;
     if (!b) return;
+    if (reSy.current != null) { b.scrollTop = reSy.current; reSy.current = null; return; }
     const bs = b.querySelectorAll<HTMLElement>(".am-bot:not(.typing)"), last = bs[bs.length - 1];
     if (toTop.current && last) { b.scrollTop = last.offsetTop - 8; toTop.current = false; } else b.scrollTop = b.scrollHeight;
   }, [msgs.length, busy, open]);
 
   const add = (...m: Msg[]) => setMsgs((o) => [...o, ...m]);
   const bot = (m: Msg) => { toTop.current = true; add(m); };
+  /** 머리줄 '초기화': 대화·조건·입력칸·지도 표시를 처음으로(답을 기다리는 중에는 못 누름) */
+  const reset = () => {
+    if (busy) return;
+    setMsgs([{ k: "hi" }]); setCur({ chips: [], pri: PRI0 }); setQ("");
+    call("findClear");
+    if (!mob()) inp.current?.focus();
+  };
   const top10 = (R: Ranked | null) => call("rankMark", R ? R.hits.map((h) => h.r.i) : [], false);
 
   /** 조건으로 찾기(지도 코드로 단지 값 → rank.ts). 결과 메시지로 */
@@ -97,7 +120,7 @@ export function AiChat() {
     add({ k: "me", t });
     if (RESET.test(t)) { setCur({ chips: [], pri: PRI0 }); call("findClear"); bot({ k: "txt", t: "처음부터 다시 할게요. 원하는 집 조건을 말해 주세요" }); return; }
     // 연봉·모은 돈은 앱이 직접 읽어 '내 예산'에 넣고 '예산 안' 조건으로 씀(AI에는 보내지 않음: 1.5억을 최대 가격으로 잘못 읽지 않게)
-    const mo = parseMoney(t), rec = REC.test(t), qa = stripRec(mo.rest);
+    const mo = parseMoney(t), qa = stripRec(mo.rest);
     if (ASKBAN.test(qa)) { bot({ k: "txt", t: `이 앱은 집값을 예측하거나 살 곳을 골라 드리지 않아요. ${ASK_HOME}` }); return; }
     // 장소 목록(구·시·역·사업장)은 지도 자료를 다 받은 뒤에 차므로 보낼 때마다 새로 받음
     const P = yn ? (call("rankPlaces") as Places) : null;
@@ -115,12 +138,10 @@ export function AiChat() {
         const bv = budView();
         info.push(`내 예산에 ${[mo.inc != null ? `연봉 ${mo.inc.toLocaleString()}만 원` : "", mo.cash != null ? `모은 돈 ${mo.cash}억` : ""].filter(Boolean).join(" · ")}을 넣고 '예산 안' 조건으로 찾았어요(최대 집값 약 ${bv.max0}, 규제지역 약 ${bv.max1}). 대출 조건은 '내 예산' 탭에서 바꿀 수 있어요`);
       }
-      if (/추천/.test(t)) info.push("살 곳을 골라 드리는 추천은 하지 않아요. 말씀하신 조건에 맞는 단지를 보여 드려요");
-      if (/매물/.test(t)) info.push("매물은 공식 공개 자료가 없어 단지 화면의 '매물 검색'으로 이어져요. 여기서는 조건에 맞는 단지를 보여 드려요");
       const words = qa.replace(/[^가-힣a-zA-Z0-9]/g, "").length;
       // 연봉·모은 돈만 말했으면 AI를 부르지 않고 예산 조건으로만 찾음
       if (budC.length && words < 4) { await find(mergeChips(cur.chips, budC), cur.pri, { got: budC, dropped: 0, info }); return; }
-      if (!words) { bot({ k: "txt", t: rec ? `살 곳을 골라 드리는 추천은 하지 않아요. ${ASK_HOME}` : ASK_HOME }); return; }
+      if (!words) { bot({ k: "txt", t: ASK_HOME }); return; }
       const r0 = await ai({ t: "ai", k: "chips", q: qa });
       // 앱이 직접 읽은 조건(AI가 놓친 종류만 더함). AI가 안 되거나 빈 답이어도 이것으로 찾음
       const wn0 = parseWork(qa), loc = localChips(qa, P, wn0 ? [wn0] : []);
@@ -171,10 +192,12 @@ export function AiChat() {
     setBusy(true);
     try { await find(cur.chips.filter((x) => x !== c), cur.pri, { got: [], dropped: 0, note: `'${chipTxt(c)}' 조건을 뺐어요` }); } finally { setBusy(false); }
   };
-  const detail = (useCur = true) => { setOpen(false); call("rankSheet", "chat", useCur && cur.chips.length ? { chips: cur.chips, pri: cur.pri } : undefined); };
+  /** 대화를 닫고 넘어가며 지금 기록 칸에 '대화가 열려 있었음'(스크롤)을 적음 → 단지·추천에서 뒤로 가면 대화가 다시 열림 */
+  const leave = () => call("chatLeave", body.current?.scrollTop ?? 0);
+  const detail = (useCur = true) => { leave(); call("rankSheet", "chat", useCur && cur.chips.length ? { chips: cur.chips, pri: cur.pri } : undefined); };
   /** 휴대폰: 대화 창을 내리고 단지로. PC: 창은 두고, 단지가 창 왼쪽 지도에 보이게 한 번 더 옮김(단지 화면이 먼저 옮긴 뒤) */
   const toMap = (r: RRow) => {
-    if (mob()) { setOpen(false); goMap(r); return; }
+    if (mob()) { leave(); goMap(r); return; }
     Promise.resolve(goMap(r)).then(() => setTimeout(() => {
       const m = window.YN?.map, box = document.querySelector(".aic")?.getBoundingClientRect(), mr = document.getElementById("map")?.getBoundingClientRect();
       if (!m || !box || !mr) return;
@@ -263,7 +286,8 @@ export function AiChat() {
         <div className="aic" role="dialog" aria-label="AI로 단지 찾기">
           <div className="aic-h">
             <b>AI로 단지 찾기</b><small>참고용</small>
-            <button className="aic-x" onClick={() => setOpen(false)} aria-label="닫기">
+            <button className="aic-r" onClick={reset} disabled={busy || (msgs.length <= 1 && !cur.chips.length && cur.pri === PRI0)}>초기화</button>
+            <button className="aic-x" onClick={close} aria-label="닫기">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
             </button>
           </div>
@@ -292,7 +316,6 @@ export function AiChat() {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
             </button>
           </form>
-          <div className="aic-f">쓴 글은 답을 만들려고 외부 AI 서비스(구글 앱스 스크립트 → 클라우드플레어 AI)로 보내요 · 이 사이트는 대화를 저장하지 않아요 · 매물·시세 전망이나 매수 권유가 아니에요</div>
         </div>
       )}
     </>,
