@@ -1,6 +1,7 @@
 // rank.ts·ai.ts 자가 점검(정해진 입력 → 정해진 결과). 실행: (web/) npx esbuild src/map/rank.check.ts --bundle --platform=node --log-level=warning | node
 import { mergeChips, mergePri, type Chip, rank, filter, parts, score, lin, notes, plainSum, facts, PRI0, REGION_NA, type RRow, type Opt, type Pri } from "./rank";
-import { ASKBAN, priGiven, parseChips, checkSum, findRegion, findPlace, localChips, nums, type Places } from "./ai";
+import { priGiven, parseChips, checkSum, findRegion, findPlace, nums, type Places } from "./ai";
+import { ASKBAN, localChips } from "./say";
 import { budgetOf } from "./loan";
 import { maxPrice, loanFromPay, need, type Lim } from "./costs";
 import { CRIT0, readCrit } from "./find";

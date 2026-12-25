@@ -1,0 +1,304 @@
+// 말 읽기(순수 함수): 한 줄에서 집 조건·지역·직장·빼 달라는 말·내 돈을 앱이 직접 읽고, 못 읽은 나머지(left)만 돌려준다.
+// AI 대화(dlg.ts)와 '내 조건으로 찾기'의 말로 쓰기(RankSheet)가 같이 쓴다. 외부로 나가는 글은 money.ts safeOut
+import { findPlace, findRegion, parseChips, priGiven, type Places } from "./ai";
+import { blank, norm, readMoney, type Amt, type MoneyOpt } from "./money";
+import { SIDO_OF } from "./sido";
+import { eok } from "./util";
+import { PRI0, PRI_KEYS, mergePri, type Chip, type ChipT, type Pri, type PriKey } from "./rank";
+
+/** 집값 예측·매수 권유를 묻는 말(답하지 않음). '회사야'·'전망 좋은 집'은 아님 */
+const BAN_RE = /오를|오르는|오른다|오르나|올라갈|상승|떡상|하락|폭락|폭등|떨어질|투자|유망|거품|저점|고점|시세\s*차익|사야\s*(할|하|돼|되|하나|해|됨|$|\?)|사도\s*(돼|되|될|괜|좋)|(지금|언제)\s*사(면|는|야)|살까\s*(요)?\s*(말까|\?|$|\.)|매수\s*(추천|타이밍|시점|시기|해도|할까|적기)|매도|팔까|팔아야/;
+export const ASKBAN = {
+  test(t: string): boolean {
+    const s = t.replace(/회사/g, "직장").replace(/전망\s*(이\s*)?(좋|트|탁|뷰|있|나오|잘|끝내|예쁜|최고|되는)/g, "뷰$2");
+    return BAN_RE.test(s) || /전망/.test(s);
+  },
+};
+
+/** 빼 달라는 조건. region이면 li(구·시 번호, 없으면 지역 전부) */
+export interface Rm { t: ChipT | "all" | "money"; li?: number[]; n?: string }
+export interface Read {
+  /** 정리한 글 */ s: string; chips: Chip[]; pri: Partial<Pri>; rm: Rm[]; amts: Amt[];
+  /** 지역을 더하기('수원도') — 아니면 바꾸기 */ addR: boolean;
+  /** 시·도가 여러 곳인 이름 */ amb: { n: string; sd: string[] } | null;
+  /** 시·도 전체(구·시를 물어봄) */ sido: string | null;
+  /** 앱 목록에 없는 직장 이름 */ workMiss: string | null; /** 두 번째 직장(한 곳만 넣을 수 있음) */ work2: string | null; /** 출퇴근 시간을 말했나 */ cmV: boolean;
+  /** 출퇴근 시간 더하기(분) */ cmD: number;
+  first: boolean | null;
+  /** 내 예산으로 찾기 */ bud: boolean; /** '예산'이 내 예산인지 예산군인지 모름 */ budQ: boolean;
+  /** 더 싼 곳 */ cheaper: boolean;
+  /** 앱이 못 읽은 말 */ left: string;
+}
+
+const NUMH: Record<string, number> = { 한: 1, 두: 2, 세: 3 };
+/** 흔한 낱말과 같은 짧은 지역 이름: '○○구·시·군'이라고 쓰거나 앞에 시·도·시 이름이 있을 때만 지역으로 */
+const WORD_R = new Set(["예산", "수정", "동안", "상당", "동작", "달성", "고령", "영양", "음성", "연수", "수영", "장수", "보은", "인제", "사상", "진도", "중원", "청원", "성산", "의성", "영동", "무주"]);
+/** 흔한 낱말과 같은 역 이름: '○○역'이라고 써야 역으로 */
+const WORD_S = new Set(["가능", "국수", "가야", "가정", "고모", "구성", "구암", "다시", "대화", "대사", "냉정", "모라", "모란", "방학", "안심", "사리", "사상", "사우", "상도", "상인", "수정", "시우", "심천", "이대", "이원", "이수", "이양", "일신", "임기", "일원", "작전", "장사", "장기", "장지", "전의", "조성", "중앙", "지내", "지축", "지평", "지족", "직산", "학동", "합정", "도심", "효자", "산성", "소사", "반성", "반석", "만종", "매화", "시청", "교대", "원시", "원동", "원인재", "신평", "남산", "동천", "대구역", "공원", "정자", "녹지", "의성", "내방", "고한", "박물관", "선착장", "신성", "대공원", "자양", "수영", "동작", "수안", "온수", "대구", "대전", "서울", "부산", "인천", "광주", "안전"]);
+/** 구 이름이 아니지만 흔히 쓰는 신도시 이름(같은 이름 역이 멀리 있는 것만) */
+const ALIAS: Record<string, string[]> = { 송도: ["연수구"], 송도신도시: ["연수구"], 송도국제도시: ["연수구"], 일산: ["일산동구", "일산서구"] };
+const STRIP = /(에서|으로|이나|이고|이랑|하고|까지|부터|처럼|말고|인데|은|는|이|가|에|로|쪽|근처|인근|부근|주변|이야|야|도|랑|의|만|요|나|을|를|역세권)$/;
+/** 낱말 → [그대로, 끝말 뗀 것, 두 번 뗀 것] */
+const forms = (w: string) => { const o = [w]; for (let i = 0, x = w; i < 2; i++) { const y = x.replace(STRIP, ""); if (y === x || y.length < 2) break; o.push(y); x = y; } return o; };
+const place = (n: string, P: Places) => findPlace(n, P) ?? findPlace(n + "역", P);
+const WALK = (m: number) => Math.round((m / 60) * 4.5 / 1.3 * 10) / 10; // commute.ts와 같은 걷기(직선 × 1.3, 시속 4.5km)
+const kmOf = (v: string, u: string) => (/^(km|킬로|키로)/i.test(u) ? +v : +v / 1000);
+const cl = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const TIME = String.raw`(?:약\s*)?(?:(\d+(?:\.\d+)?|한|두|세)\s*시간\s*(?:(반)|(\d{1,2})\s*분)?|(\d{2,3})\s*분)`;
+const minOf = (h?: string, half?: string, m2?: string, m?: string) => (h ? (NUMH[h] ?? +h) * 60 + (half ? 30 : 0) + (m2 ? +m2 : 0) : +m!);
+
+/** 빼 달라는 말에서 조건 종류 */
+const RM_T: [Rm["t"], RegExp][] = [
+  ["all", /조건\s*(을|은)?\s*(다|전부|모두|싹)|(모든|전체)\s*조건|전부|모두/], ["jr", /전세가율/], ["cm", /출퇴근|통근|출근|직장|회사/], ["stn", /역세권|(^|\s)역(\s|이|은|을|까지|$)|지하철|역\s*조건/], ["sch", /학교|초등|초품아/],
+  ["aca", /학원/], ["age", /연식|연차|신축|준신축|년차/], ["size", /면적|평수|크기|국평|평형/], ["hh", /세대|대단지/], ["money", /예산|(내|모은)\s*돈/], ["pmax", /가격|집값|금액|\d\s*억/], ["region", /지역|동네/],
+];
+const RM_V = /(빼\s*(?=줘|주|고|달|도|봐|자|$|[.!?])|빼줘|빼고|제외|없애|지워|지우|삭제|상관\s*없|신경\s*안|안\s*봐도|필요\s*없|말고|무시|아니어도|아니라도|없어도)[가-힣]*(\s*(줘|주세요|돼|돼요|되|요|찾아줘))?/g;
+
+/** 앱 자료로 못 거르는 조건(찾지 못함으로 보여 줌) */
+const MISS: [string, RegExp][] = [
+  ["한강뷰", /한강\s*뷰|한강\s*(이\s*)?(보이|조망)\S*/], ["전망", /(전망|조망|뷰)\s*(이|가)?\s*(좋|트|탁|있|나오|잘|예쁜|되는)?[가-힣]*/], ["방향", /남향|남서향|남동향|동향|서향|북향|정남향/], ["주차", /주차[가-힣]*(\s*(잘|편|넉넉|많|쉬)[가-힣]*(\s*되[가-힣]*)?)?/],
+  ["층", /(고층|저층|중층|로열층|탑층|1층)[가-힣]*/], ["조용함", /조용[가-힣]*/], ["브랜드", /브랜드[가-힣]*|메이저\s*건설사|래미안|자이(?=\s|$|요|아파트)|힐스테이트|푸르지오|더샵|롯데캐슬|아이파크|이편한세상|e편한세상/i], ["엘리베이터", /엘리베이터[가-힣]*|엘베/], ["반려동물", /반려[가-힣]*|강아지|고양이/], ["수영장·커뮤니티", /수영장|커뮤니티|헬스장/],
+  ["구축", /구축(?!도)[가-힣]{0,2}/], ["방 개수", /방\s*(한|두|세|네|\d)\s*(개|칸)[가-힣]*|쓰리룸|투룸/], ["재건축", /재건축|재개발|리모델링/], ["빌라·오피스텔", /빌라|오피스텔|단독주택|다세대|원룸/],
+];
+/** 우선순위로 읽는 말 */
+const PRI_W: [PriKey, RegExp][] = [
+  ["edu", /학군[가-힣]*(\s*(좋|중요|우선|괜찮)[가-힣]*)?|(교육\s*환경|아이\s*교육)[가-힣]*(\s*좋[가-힣]*)?/], ["tr", /교통[가-힣]*(\s*(좋|편|중요|우선)[가-힣]*)?/], ["green", /(공원|녹지|숲|산책로?)[가-힣]*(\s*(많|가까|좋|근처|옆|중요)[가-힣]*)?/],
+  ["life", /(편의\s*시설|생활\s*시설|생활\s*인프라|인프라|상권)[가-힣]*(\s*(많|좋|가까|편)[가-힣]*)?/], ["job", /(일자리|업무\s*지구)[가-힣]*(\s*(많|가까|좋)[가-힣]*)?/],
+];
+/** 뜻을 바꾸지 않는 말(이것만 남으면 AI를 부르지 않음) */
+const FILLER = /^(찾아?|찾는|찾고|찾기|찾아줘|찾아봐|찾아주세요|보여|보여줘|알려|알려줘|추천|추천해|추천해줘|추천좀|추천해주세요|추천받고|해줘|해주세요|해|줘|주세요|줄래|부탁해|부탁드려요|부탁|좀|곳|곳은|곳이|곳으로|데|집|집은|집이|집을|집으로|내집|아파트|아파트는|아파트로|아파트가|단지|단지는|단지로|동네|동네는|매물|매매|매매로|주택|어디|어디야|어디가|어디에|어디까지|어딜|어떤|뭐|있어|있어요|있나|있나요|있는|있을까|있을까요|있음|있으면|있고|있는데|있니|살|사는|살고|살기|살만한|살면|사고|사려고|사려는데|살려고|살려는데|사려면|사면|사자|구해|구해요|구하고|구하는|구함|구매|구입|원해|원해요|원하는|싶어|싶어요|싶은데|싶은|싶다|좋은|좋아|좋겠어|좋겠다|좋을까|괜찮은|괜찮아|적당한|가까운|가까이|가까우면|가까웠으면|근처|주변|쪽|안|안에|안에서|안으로|이내|이하|이하로|이상|정도|쯤|수|것|거|걸|때|나|나는|난|내|내가|제|저|저는|우리|우리는|이|그|그럼|그러면|그리고|그런데|근데|또|다시|다른|다시찾아줘|바꿔|바꿔줘|바꾸면|바꾸고|바꿀래|변경|변경해줘|하면|하면은|하고|해서|이면|이고|이고요|인|이요|요|네|응|예|넵|아니|음|혹시|지금|현재|약|한|대략|최대|최대한|될까|될까요|되는|되나|되나요|돼|돼요|가능한|가능해|가능|가능할까|가능할까요|조건|조건은|조건으로|조건에|가격|가격은|가격이|집값|집값은|맞는|맞춰|맞춰서|으로|로|에서|에|은|는|을|를|의|도|만|까지|부터|와|과|랑|이랑|하지만|직장|직장은|직장이|회사|회사는|회사가|회사야|출퇴근|출근|통근|출퇴근은|거리|시간|지하철|지하철로|지하철역|대중교통|대중교통으로|역|역은|역이|역에서|걸려도|걸리는|걸려|걸리면|신혼부부|신혼|부부|아이|아기|애|같은|같이|제일|가장|중요|중요해|중요하고|우선|모두|전부|전체|말고|빼고|어때|어때요|어떨까|어떻게|얼마|얼마나|얼마야|얼마까지|안녕|안녕하세요|있을|수도권|구축도|상관없어|괜찮고|생각|생각해|생각하고|생각중|정했어|잡고|예산|예산은|예산이|예산으로|예산에|예산도|예산을|둘이|합쳐|합쳐서|합하면|서울\/경기|있으니까|있거든|있거든요|안쪽|넓은|돈|돈은|돈이|돈으로|사람|중|중에|중에서|함께|둘|셋|맞벌이|맞벌이고|맞벌이야|맞벌이인데|남편|아내|와이프|합산|월|연|세전|세후|에서도|다녀|다녀요|다니고|다니는|다녀서|이사|이사가고|가고|갈|가는|가려고|갈만한|초|초등|초등학교|세대수|연식|면적|평수|지역|학교|신혼집|첫집|자가|내집마련|사회초년생|직장인|1인|혼자|둘이서|가족|식구|거주|실거주|살집|살곳|알아보는|알아보고|보고|보는|볼|만한|정도로|전후|언저리|예요|이니|아직|드디어|계획|예정|중이야|중이에요|중인데|여유|부모님|모은|할|일|비싸도|싼|저렴한|더|덜|조금|많이|너무|꼭|정말|진짜|역시|그냥|이제|오케이|ok|ㅇㅇ|ㄱㄱ|네요|구요|인데|인데요|이에요|예요|입니다|이야|야|합니다|해요|추가|추가해줘|넣어줘|넣고|포함|포함해서|포함해줘|바람|바래|희망|희망해요|이런|저런|시|군|구)$/;
+
+/** 뜻 없는 말의 앞부분(활용이 많은 것) */
+const FILL2 = /^(비슷|이거|그거|저거|생각|살고|살아|살만|넘|않|안되|안돼|사이|이번|보유|에요|조금|약간|하는|했|됐|구해|구하|찾|원하|알아보|부탁|갖고|가지고|정하|정해|모르|몰라|뚫|받)/;
+
+/** 한 줄 읽기. cur: 지금 조건('40분으로'처럼 앞 조건을 고치는 말을 읽을 때 씀) */
+export function readSay(t: string, P: Places, cur: Chip[] = [], mo: MoneyOpt = {}): Read {
+  const s = norm(t);
+  const r: Read = { s, chips: [], pri: {}, rm: [], amts: [], addR: false, amb: null, sido: null, workMiss: null, work2: null, cmV: false, cmD: 0, first: null, bud: false, budQ: false, cheaper: false, left: "" };
+  let w = s;
+  /** 맞는 말을 읽고 그 자리를 비움. f가 false를 주면 읽지 않은 것으로 */
+  const take = (re: RegExp, f: (m: RegExpMatchArray) => unknown) => {
+    const m = w.match(re);
+    if (!m || f(m) === false) return false;
+    w = w.slice(0, m.index!) + " ".repeat(m[0].length) + w.slice(m.index! + m[0].length);
+    return true;
+  };
+  const put = (c: Chip) => { const k = r.chips.findIndex((x) => x.t === c.t && c.t !== "miss"); if (k >= 0) r.chips[k] = c; else r.chips.push(c); };
+  const curCm = cur.find((c) => c.t === "cm");
+  const housey = /집|아파트|단지|역세권|신축|구축|동네|매물|가까운|근처/.test(s) || s.split(/[\s,]+/).some((x) => forms(x).some((y) => y.length >= 2 && !WORD_R.has(y) && !/\d/.test(y) && (findRegion(y, P) || y in SIDO_OF)));
+
+  // 1) 빼 달라는 말
+  for (const m of [...w.matchAll(RM_V)]) {
+    const head = w.slice(0, m.index!), cutAt = Math.max(head.lastIndexOf(","), head.lastIndexOf("."), 0), seg = head.slice(Math.max(cutAt, m.index! - 24));
+    const ts: Rm[] = [];
+    let from = seg.length;
+    // 바로 앞 두세 낱말만 봄('광명 7억 이하 역 조건 빼줘'에서 역만)
+    const ws = [...seg.matchAll(/[^\s,.]+/g)].slice(-4);
+    const tail = (n: number) => ws.slice(-n).map((x) => x[0]).join(" ");
+    for (let n = 1; n <= ws.length && !ts.length; n++) {
+      const x = tail(n);
+      const hit = RM_T.filter(([k, re]) => re.test(x) && !(k === "all" && /[가-힣]{2,}\s*조건/.test(x.replace(/모든|전체/g, ""))));
+      if (hit.length) { hit.forEach(([k]) => ts.push({ t: k })); from = ws[ws.length - n].index!; break; }
+      const w1 = ws[ws.length - n][0];
+      for (const y of forms(w1)) { const g = y.length >= 2 && findRegion(y, P); if (g && !(WORD_R.has(y))) { ts.push({ t: "region", li: g.li, n: g.v }); from = ws[ws.length - n].index!; break; } }
+    }
+    // '학교랑 역 조건 빼줘': 이어진 앞말도 함께
+    if (ts.length && ts[0].t !== "all") {
+      const lk = seg.slice(0, from).match(/([^\s,.]+?)(랑|이랑|하고|와|과)\s*$/);
+      if (lk) { const h = RM_T.find(([k, re]) => k !== "all" && re.test(lk[1])); if (h) { ts.push({ t: h[0] }); from = lk.index!; } }
+    }
+    if (!ts.length || (/말고/.test(m[0]) && ts.some((x) => x.t === "money"))) continue;
+    r.rm.push(...ts);
+    const a = head.length - seg.length + from;
+    w = w.slice(0, a) + " ".repeat(m.index! + m[0].length - a) + w.slice(m.index! + m[0].length);
+  }
+
+  // 2) 세대수(2천 세대를 돈으로 읽지 않게 먼저)
+  take(/(\d+)\s*(천|백)?\s*세대(\s*(이상|넘는|넘게|급|정도))?[의인]?/, (m) => { const v = +m[1] * (m[2] === "천" ? 1000 : m[2] === "백" ? 100 : 1); return v >= 50 && v <= 1e4 ? put({ t: "hh", v }) : false; });
+  // '3년 뒤'처럼 기간은 돈 계산(dlg)이 봄
+  // 3) 돈
+  r.amts = readMoney(w, { ...mo, home: housey });
+  w = blank(w, r.amts);
+  // 집값(더·덜 아닌 것)은 최대 가격 조건. 최저 가격 조건은 앱에 없음
+  for (const a of r.amts) if (a.k === "price" && !a.d) { if (a.lo) r.chips.push({ t: "miss", v: `${eok(a.v / 1e4)} 이상` }); else if (a.v >= 5e3 && a.v <= 1e6) put({ t: "pmax", v: Math.round(a.v / 100) / 100 }); }
+  if (/(더|좀)\s*(싼|저렴|싸게|낮은\s*가격)/.test(w)) { take(/(더|좀)\s*(싼|저렴|싸게|낮은\s*가격)[가-힣]*/, () => { r.cheaper = true; }); }
+
+  // 4) 내 예산 / 예산군
+  if (take(/예산군[가-힣]{0,2}|(충남|충청남도)\s*예산[가-힣]{0,2}|예산읍[가-힣]{0,2}/, () => { const g = findRegion("예산군", P); return g ? put({ t: "region", ...g }) : false; })) { /* 충남 예산군 */ }
+  if (take(/(?:(?:내|제|우리|저희|이|그|저장한|정한)\s*)?예산\s*(?:안(?=[\s에으의인]|$)|내(?:에서|로)?(?=\s|$)|으로|이내|범위|한도|대로|에\s*맞[가-힣]*|에\s*맞춰[가-힣]*|맞춰[가-힣]*|맞는)[가-힣]*|(?:내|제|우리|저희|이|그|저장한)\s*(?:예산|돈|형편|연봉|월급|소득|자금)(?:에서|으로|로|에)?(?:\s*맞[가-힣]*)?/, () => { r.bud = true; })) { /* 내 예산 */ }
+  else if (!r.amts.length && take(/(^|\s)예산(에서|에\s|\s*(아파트|집|단지|근처|쪽|매물))/, () => { r.budQ = true; })) { /* 되묻기 */ }
+
+  // 5) 생애최초
+  if (take(/생애\s*최초[가-힣]*\s*(아니|아닌|아님|빼)[가-힣]*/, () => { r.first = false; })) { /* 아님 */ }
+  else take(/생애\s*(첫|최초)[가-힣]*(\s*(구입|구매|주택|집|내집)[가-힣]*)?|(집|주택)\s*(을|이)?\s*(처음|첫)\s*(사|구입|구매)[가-힣]*|첫\s*(집|주택)[가-힣]*/, () => { r.first = true; });
+
+  // 6) 출퇴근·직장
+  let cmV: number | null = null, cmP: { n: string; lat: number; lng: number } | null = null, cmSay = false;
+  const work = (raw: string): boolean => {
+    for (const y of forms(raw)) { if (y.length < 2) continue; const p = place(y, P); if (p) { cmP = p; return true; } }
+    return false;
+  };
+  const missW = (raw: string) => { const y = forms(raw).pop()!; if (y.length >= 2 && !/^(어디|여기|거기|집|지하철|대중교통|시간|편한|가까운|가까이|좋은|버스|자차)/.test(y)) r.workMiss = y; };
+  // 40분 더·10분 더
+  take(/(\d{1,2})\s*분\s*(정도|쯤)?\s*(더|덜)[가-힣]*(\s*(걸려도|멀어도|가도|늘려|늘려줘|괜찮아|돼|돼요))*/, (m) => { r.cmD = (m[3] === "덜" ? -1 : 1) * +m[1]; cmSay = true; });
+  // 직장이 판교인데 / 회사는 강남역
+  take(new RegExp(String.raw`(?:직장|회사|근무지|일터|출근지)\s*(?:은|는|이|가|위치는|위치가)?\s*([가-힣A-Za-z0-9]{2,14}?)(역)?\s*(?:이고|이야|이에요|예요|입니다|이라서?|라서|인데요?|이거든|근처|쪽|으로|로|에서|에|까지|야|이|고)?(?=[\s,.!?]|$)`), (m) => {
+    if (/^(가까|근처|까지|에서|출퇴근|다니|근방|주변|조건)/.test(m[1])) return false;
+    cmSay = true;
+    if (!work(m[1])) missW(m[1]);
+  });
+  // 삼성전자 다니는데 · 판교에서 일해
+  for (let k = 0; k < 2; k++) take(/([가-힣A-Za-z0-9]{2,14}?)(역)?\s*(?:에서|에|로|으로|을|를)?\s+(?:다니|다녀|근무|일하|일해)[가-힣]*/, (m) => {
+    if (/^(직장|회사|학교|지하철|버스|대중교통|초등학교|학원)$/.test(m[1])) return false;
+    cmSay = true;
+    if (!cmP) { if (!work(m[1])) missW(m[1]); return; }
+    const y = forms(m[1]).map((z) => place(z, P)).find(Boolean); if (y && y.n !== cmP.n) r.work2 = y.n;
+  });
+  // 강남역까지 40분 · 판교로 출퇴근 1시간
+  take(new RegExp(String.raw`([가-힣A-Za-z0-9]{2,14})(?:까지|으로|로)\s*(?:지하철로|대중교통으로|전철로)?\s*(?:출퇴근|출근|통근)?[가-힣]*\s*${TIME}(?:\s*(?:이내|안쪽|안|이하|정도|내))?[가-힣]{0,2}`), (m) => {
+    if (/^(지하철|대중교통|전철|버스|출퇴근|출근|통근|직장|회사|학교|초등학교|역)$/.test(m[1])) return false;
+    cmV = minOf(m[2], m[3], m[4], m[5]); cmSay = true;
+    if (!work(m[1])) missW(m[1]);
+  });
+  // 판교 출퇴근 40분 · 판교로 출근해
+  if (!cmP) take(new RegExp(String.raw`([가-힣A-Za-z0-9]{2,14})\s+(?:출퇴근|출근|통근)[가-힣]*`), (m) => {
+    const x = m[1];
+    if (/(에서|에|은|는|이하|이내|안)$/.test(x) || /^(지하철|대중교통|전철|버스|직장|회사|그리고|내|제)/.test(x)) return false;
+    if (!work(x)) { if (/(으로|로|까지)$/.test(x)) missW(x); else return false; }
+    cmSay = true;
+  });
+  if (/출퇴근|통근|출근|회사|직장/.test(w)) cmSay = cmSay || /출퇴근|통근|출근/.test(w);
+  // 시간만
+  if (cmV == null && (cmSay || cmP || /출퇴근|통근|출근|회사|직장|거리/.test(s) || /\d\s*(분|시간)\s*(안|이내|이하)(?=[\s에으의,]|$)/.test(w) || curCm) && !/도보\s*\d+\s*분|걸어서?\s*\d+\s*분/.test(w))
+    take(new RegExp(String.raw`(?:(?:출퇴근|출근|통근)[가-힣]{0,2}\s*(?:시간[가-힣]?)?|(?:시간|거리)[가-힣]?)?\s*${TIME}(?:\s*(?:이내|안쪽|안|이하|정도|거리|내))?[가-힣]{0,2}`), (m) => { cmV = minOf(m[1], m[2], m[3], m[4]); cmSay = true; });
+  take(/(출퇴근|출근|통근)[가-힣]*(\s*(가능한|편한|시간)[가-힣]*)?/, () => true);
+  const cp = cmP as { n: string; lat: number; lng: number } | null;
+  if (cmV != null && (cmV < 10 || cmV > 150)) cmV = null;
+  if (cp || cmV != null) {
+    r.cmV = cmV != null;
+    const v = cmV ?? (curCm?.t === "cm" ? curCm.v : 60);
+    put(cp ? { t: "cm", v, ...cp } : { t: "cm", v });
+    if (cp) r.workMiss = null;
+  } else if (cmSay && !r.cmD && !r.workMiss) { put({ t: "cm", v: curCm?.t === "cm" ? curCm.v : 60 }); }
+
+  // 7) 역·학교·학원가
+  // 강남역 근처 3km
+  take(/([가-힣A-Za-z0-9]{2,12})역\s*(?:에서|까지|에)?\s*(?:(근처|가까\S*|주변|인근|부근|앞|도보\s*(\d+)\s*분|도보권|쪽|역세권)|(\d+(?:\.\d+)?)\s*(km|킬로|키로|m|미터)(\s*(안|이내|이하))?)[가-힣]{0,2}/i, (m) => {
+    const p = findPlace(m[1], P);
+    if (!p || /지하철|초/.test(m[1])) return false;
+    put({ t: "place", v: cl(m[3] ? WALK(+m[3]) : m[4] ? kmOf(m[4], m[5]) : 1, 0.3, 30), ...p });
+  });
+  const DU = String.raw`(\d+(?:\.\d+)?)\s*(km|킬로미터|킬로|키로|m|미터)(?:\s*(?:안|이내|이하|거리))?[가-힣]{0,2}`;
+  if (!take(new RegExp(String.raw`(지하철\s*역?|역세권|역)\s*(?:까지|에서|이|은)?\s*(?:거리\s*)?${DU}`, "i"), (m) => put({ t: "stn", v: cl(kmOf(m[2], m[3]), 0.2, 3) })))
+    if (!take(/(지하철\s*역?|역)\s*(?:까지|에서|이)?\s*(?:도보|걸어서)\s*(\d{1,2})\s*분(?:\s*(이내|안|이하|거리))?[가-힣]{0,2}|도보\s*(\d{1,2})\s*분(?:\s*(이내|안))?[가-힣]{0,1}\s*(지하철\s*)?역/, (m) => put({ t: "stn", v: cl(WALK(+(m[2] || m[4])), 0.2, 3) })))
+      take(/초?역세권[가-힣]{0,2}|(지하철\s*역?|(^|\s)역)\s*(이|이랑|에|과|하고)?\s*(가까|근처|앞|도보|바로|인근|주변|옆)[가-힣]*/, () => put({ t: "stn", v: 0.5 }));
+  if (!take(new RegExp(String.raw`(초등학교|초등|학교)\s*(?:까지|에서|이|가)?\s*${DU}`, "i"), (m) => put({ t: "sch", v: cl(kmOf(m[2], m[3]), 0.1, 3) })))
+    take(/초품아[가-힣]{0,2}|초세권|(초등\s*)?(학교|초등)\s*(이|가|랑|하고|에|도)?\s*(가까|근처|앞|도보|옆|바로|인근|주변)[가-힣]*/, () => put({ t: "sch", v: 0.3 }));
+  if (!take(new RegExp(String.raw`학원가?\s*(?:까지|에서|가|이)?\s*${DU}`, "i"), (m) => put({ t: "aca", v: cl(kmOf(m[1], m[2]), 0.3, 10) })))
+    take(/학원가?[가-힣]{0,1}\s*((가까|근처|많|인근|주변|옆)[가-힣]*)?/, () => put({ t: "aca", v: 1 }));
+
+  // 8) 연식·면적·세대수·전세가율
+  if (!take(/(\d{1,2})\s*년(차)?\s*(이내|안\s*된|안쪽|안|미만|이하|까지)[가-힣]{0,2}/, (m) => (+m[1] >= 1 && +m[1] <= 60 ? put({ t: "age", v: +m[1] }) : false)))
+    if (!take(/((?:19|20)\d{2})\s*년(식)?\s*(이후|부터|넘은)[가-힣]{0,2}/, (m) => { const v = new Date().getFullYear() - +m[1] + 1; return v >= 1 && v <= 60 ? put({ t: "age", v }) : false; }))
+      if (!take(/준\s*신축[가-힣]{0,2}/, () => put({ t: "age", v: 10 })))
+        take(/신축[가-힣]{0,2}|새\s*아파트[가-힣]{0,1}/, () => put({ t: "age", v: 5 }));
+  if (!take(/국평[가-힣]{0,2}|국민\s*평형|3[0-5]\s*평[가-힣]{0,3}|(전용\s*)?84\s*(㎡|m2|제곱(미터)?|타입)?(형|로|짜리)?(?=\s|$|[,.?!은는])/i, () => put({ t: "size", v: "84" })))
+    if (!take(/2[0-6]\s*평[가-힣]{0,3}|(전용\s*)?59\s*(㎡|m2|제곱(미터)?|타입)?(형|로|짜리)?(?=\s|$|[,.?!은는])|소형[가-힣]{0,2}|작은\s*평수/i, () => put({ t: "size", v: "59" })))
+      take(/대형\s*(평수|평형|면적)?[가-힣]{0,2}|(4[0-9]|5[0-9]|6[0-9])\s*평[가-힣]{0,2}|큰\s*평수/, () => put({ t: "size", v: "L" }));
+  take(/대단지[가-힣]{0,2}/, () => { if (!r.chips.some((c) => c.t === "hh")) put({ t: "hh", v: 1000 }); });
+  if (!take(/전세가율\s*(?:이|은)?\s*(\d{2,3})\s*(%|프로|퍼센트)?(\s*(이하|미만|아래|밑|안))?[가-힣]{0,1}/, (m) => (+m[1] >= 20 && +m[1] <= 100 ? put({ t: "jr", v: +m[1] }) : false)))
+    take(/전세가율\s*(이|은)?\s*(낮|안\s*높)[가-힣]*/, () => put({ t: "jr", v: 60 }));
+
+  // 9) 우선순위로 읽는 말 · 못 거르는 말
+  for (const [k, re] of PRI_W) take(re, () => { r.pri[k] = 5; });
+  for (const [n, re] of MISS) if (take(re, () => true)) r.chips.push({ t: "miss", v: n });
+
+  // 10) 지역(구·시), 없으면 역 이름 → 그 역 근처
+  const ws = [...w.matchAll(/[^\s,.·/!?~()]+/g)].map((m) => ({ x: m[0], i: m.index! }));
+  // 띄어 쓴 역 이름('구로 디지털단지')
+  for (let i = 0; i + 1 < ws.length; i++) {
+    const y = forms(ws[i + 1].x).find((z) => P.st.some((q) => q[0] === ws[i].x + z.replace(/역$/, "")) && z.length >= 2);
+    if (y) { const e = ws[i + 1].i + ws[i + 1].x.length; ws.splice(i, 2, { x: ws[i].x + y.replace(/역$/, "") + "역", i: ws[i].i }); (ws[i] as { e?: number }).e = e; }
+  }
+  const regs: { v: string; li: number[] }[] = [];
+  const gone: number[] = [];
+  const free: number[] = [];
+  let sdW = -1;
+  const add = (g: { v: string; li: number[] }) => { if (!regs.some((x) => x.v === g.v)) regs.push(g); };
+  for (let i = 0; i < ws.length; i++) {
+    const x = ws[i].x, fs = forms(x);
+    if (x.length > 12 || /\d/.test(x)) { free.push(i); continue; }
+    if (fs.length > 1 && /도$/.test(x) && !(x in SIDO_OF) && fs.slice(1).some((y) => findRegion(y, P))) r.addR = true;
+    const sd = fs.find((y) => y in SIDO_OF);
+    if (sd) {
+      const nx = ws[i + 1], g2 = nx && !/역$/.test(nx.x) ? forms(nx.x).map((y) => y.length >= 2 ? findRegion(sd + " " + y, P) : null).find(Boolean) : null;
+      if (g2) { add(g2); gone.push(i, i + 1); i++; continue; }
+      const g1 = findRegion(sd, P); // '광주'·'세종'
+      if (g1) { add(g1); gone.push(i); continue; }
+      sdW = i; gone.push(i); continue;
+    }
+    const al = fs.map((y) => ALIAS[y]).find(Boolean);
+    if (al) { al.forEach((n) => { const g = findRegion(n, P); if (g) add(g); }); gone.push(i); continue; }
+    let ok = false;
+    for (const y of fs) {
+      if (y.length < 2 || /역$/.test(y)) continue;
+      const amb: string[] = [], g = findRegion(y, P, amb), word = WORD_R.has(y);
+      if (g) {
+        if (word && !(i > 0 && gone.includes(i - 1) && regs.some((q) => g.li.every((l) => q.li.includes(l))))) continue;
+        add(g); ok = true; break;
+      }
+      if (amb.length > 1 && !word && !r.amb) { r.amb = { n: y, sd: amb }; ok = true; break; }
+    }
+    if (ok) gone.push(i); else free.push(i);
+  }
+  // '수원 영통'처럼 큰 곳 안의 작은 곳을 같이 말하면 작은 곳만
+  const keep = regs.filter((a) => !regs.some((b) => b !== a && b.li.length < a.li.length && b.li.every((l) => a.li.includes(l)))).slice(0, 3);
+  if (r.amb && keep.length) { // 같은 말 안에 이름이 하나로 정해지는 시·도가 있으면 그쪽
+    const g = P.lv.find((l) => l[0] === keep[0].li[0])?.[1];
+    if (g && r.amb.sd.includes(g)) { const q = findRegion(g + " " + r.amb.n, P); if (q) { keep.push(q); r.amb = null; } }
+  }
+  if (sdW >= 0 && !regs.length && !r.amb) r.sido = SIDO_OF[forms(ws[sdW].x).find((y) => y in SIDO_OF)!];
+  keep.forEach((g) => r.chips.push({ t: "region", v: g.v, li: g.li }));
+  const cmC = r.chips.find((c) => c.t === "cm") as Extract<Chip, { t: "cm" }> | undefined, needP = !!cmC && !cmC.n && !(curCm?.t === "cm" && curCm.n);
+  if (!r.chips.some((c) => c.t === "place")) for (const i of free) {
+    const x = ws[i].x, y = forms(x).find((z) => z.length >= 2 && (/역$/.test(z) || !WORD_S.has(z)) && P.st.some((q) => q[0] === z.replace(/역$/, "")));
+    if (!y || FILLER.test(x)) continue;
+    const p = findPlace(y, P);
+    if (p) { if (needP) put({ t: "cm", v: cmC!.v, ...p }); else r.chips.push({ t: "place", v: /역/.test(x) ? 1 : 2, ...p }); gone.push(i); break; }
+  }
+  for (const i of gone) { const e = (ws[i] as { e?: number }).e ?? ws[i].i + ws[i].x.length; w = w.slice(0, ws[i].i) + " ".repeat(e - ws[i].i) + w.slice(e); }
+
+  // 11) 남은 말
+  r.left = w.split(/[\s,.·/!?~()'"…]+/).filter((x) => x && !FILL2.test(x) && !forms(x).some((y) => FILLER.test(y)) && !/^[ㄱ-ㅎㅏ-ㅣ]+$/.test(x) && !(x.length === 1 && /[가-힣]/.test(x))).join(" ");
+  if (!/[가-힣A-Za-z]{2,}|\d/.test(r.left)) r.left = "";
+  return r;
+}
+
+/** 조건만(점검·간단한 쓰임) */
+export const localChips = (t: string, P: Places): Chip[] => {
+  const r = readSay(t, P);
+  return r.chips;
+};
+
+/** AI 답(left만 보낸 것)을 앱이 읽은 조건에 더함: 앱이 읽은 종류가 우선. 보낸 글에 없는 지역·장소·숫자는 AI가 지어낸 것으로 보고 버림 */
+export function addAi(app: Chip[], out: unknown, sent: string, P: Places): { chips: Chip[]; pri: Partial<Pri>; dropped: number } | null {
+  const p = parseChips(out, P);
+  if (!p) return null;
+  const flat = sent.replace(/\s/g, ""), said = (n: string) => { const x = n.replace(/\s/g, ""); return [x, x.replace(/(시|구|군|역)$/, ""), ...n.split(" ").map((y) => y.replace(/(시|구|군)$/, ""))].some((y) => y.length >= 2 && flat.includes(y)); };
+  const nums = (sent.match(/\d+(?:\.\d+)?/g) || []).length > 0;
+  const add = p.chips.filter((c) => {
+    if (c.t === "pmax") return false;                     // 금액은 보내지 않으므로 AI 가격은 늘 지어낸 값
+    if (c.t === "bud") return false;                      // 내 예산은 앱이 읽음
+    if (c.t === "region") return said(c.v) && !app.some((x) => x.t === "region" && x.li.some((l) => c.li.includes(l)));
+    if (c.t === "place") return said(c.n) && !app.some((x) => x.t === "place");
+    if (c.t === "cm") return (c.n ? said(c.n) : nums) && !app.some((x) => x.t === "cm");
+    if (c.t === "stn") return /역|지하철|전철|교통/.test(sent) && !app.some((x) => x.t === "stn");
+    if (c.t === "miss") return !app.some((x) => x.t === "miss" && x.v === c.v);
+    return !app.some((x) => x.t === c.t);
+  });
+  const g = priGiven(out), pri: Partial<Pri> = {};
+  if (p.pri) g.forEach((k) => { pri[k] = p.pri![k]; });
+  return { chips: [...app, ...add], pri, dropped: p.dropped };
+}
+/** 말한 우선순위 항목만 바꿈 */
+export const addPri = (cur: Pri, a: Partial<Pri>): Pri => { const ks = PRI_KEYS.filter((k) => a[k] != null); return mergePri(cur, { ...PRI0, ...a } as Pri, ks); };

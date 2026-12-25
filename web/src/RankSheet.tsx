@@ -9,12 +9,13 @@ import { call, useYN } from "./bridge";
 import { Head, ResetBtn } from "./ui";
 import { More } from "./viz";
 import { FBON } from "./feedback";
-import { budMax, budSaved, lim } from "./map/budget";
+import { budMax, budSaved, lim, type Bud } from "./map/budget";
+import { addAi, addPri, readSay } from "./map/say";
 import { need } from "./map/costs";
 import { eok, eokM, dist } from "./map/util";
 import { CHIPS, PRI0, PRI_KEYS, PRI_NAME, RULES, REGION_NA, chipTxt, keyFacts, type Chip, type ChipT, type Hit, type Pri, type PriKey, type Size } from "./map/rank";
 import { QMAX, findPlace, parseChips, type Places } from "./map/ai";
-import { ai, goMap, rankWith, runScope, scopeOf, type RankPre, type Res } from "./rankCore";
+import { askAi, budTxt, goMap, rankWith, runScope, scopeOf, type RankPre, type Res } from "./rankCore";
 import { useNavState } from "./navMem";
 
 type AiNote = { k: "ok" | "warn" | "bad"; t: string } | null;
@@ -54,7 +55,6 @@ const NB = "ynRankNb";
 const nbGet = () => { try { return localStorage.getItem(NB) === "1"; } catch { return false; } };
 const nbSet = (on: boolean) => { try { if (on) localStorage.setItem(NB, "1"); else localStorage.removeItem(NB); } catch { /* 없어도 동작 */ } };
 /** 칩 글자: '예산 안'은 최대 집값(수도권 비규제)을 붙여 보여 줌 */
-const cTxt = (c: Chip) => (c.t === "bud" && budSaved() ? `예산 안 ${eok(budMax(false))}` : chipTxt(c));
 
 /** 우선순위 막대(1~5칸). 누르거나 끌어서 정하고, 지금 값과 같은 칸을 다시 누르면 '안 봄'(0) */
 function PriBar({ k, v, on }: { k: PriKey; v: number; on: (n: number) => void }) {
@@ -90,6 +90,8 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
     // 채팅에서 넘긴 조건이 있으면 그것으로 시작(저장도 함)
     if (d.pre) { const s = { chips: d.pre.chips.filter((c) => c.t !== "miss"), pri: d.pre.pri }; save(s.chips, s.pri, P); return s; }
     const s = load(P);
+    // 내 예산이 없으면 '예산 안'은 거르지 못하므로 칩도 보이지 않게 뺌
+    if (!budSaved()) s.chips = s.chips.filter((c) => c.t !== "bud");
     // 내 예산을 저장했으면 '예산 안' 칩을 기본으로 넣음(지도 색칠과 상관없음). 사용자가 뺐으면 내 예산 화면에서 왔을 때만 넣음
     if (budSaved() && (d.from === "bud" || !nbGet()) && !s.chips.some((c) => c.t === "bud")) s.chips = [{ t: "bud" }, ...s.chips];
     return s;
@@ -107,24 +109,26 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
   const [hint] = useState(() => { try { return !localStorage.getItem(HINT); } catch { return true; } });
   const [plIn, setPlIn] = useNavState("plIn", "");
   const [plErr, setPlErr] = useNavState("plErr", "");
+  const cTxt = (c: Chip) => (c.t === "bud" && (d.pre?.x || budSaved()) ? budTxt(chips, P, d.pre?.x) : chipTxt(c));
   const set = (c: Chip[], p: Pri = pri) => { setSt({ chips: c, pri: p }); save(c, p, P); };
   const setPri = (k: PriKey, n: number) => set(chips, { ...pri, [k]: n });
 
   // 범위(지역 칩·출퇴근 장소·내 직장)가 바뀌면 단지 값을 다시 만듦. 나머지 칩·우선순위는 아래 rankWith()로 바로 다시 계산
-  const { cmOn, key: scope } = scopeOf(chips, S);
+  // AI 대화에서 넘어왔으면 대화에서 말한 돈(저장 안 한 값)으로 거름
+  const px = d.pre?.x, { cmOn, key: scope } = scopeOf(chips, S, px);
   const rid = useRef(0);
   const run = () => {
     const id = ++rid.current; // 늦게 끝난 예전 찾기 결과는 버림
     const k = scope;
     setBusy(true);
-    runScope(chips, S).then((r) => { if (id !== rid.current) return; setRes(r); setResKey(k); setBusy(false); });
+    runScope(chips, S, px).then((r) => { if (id !== rid.current) return; setRes(r); setResKey(k); setBusy(false); });
   };
   // 범위가 바뀌면 다시 찾음. 뒤로 가기로 돌아왔고 범위가 그때와 같으면 그때 결과를 그대로 씀
   useEffect(() => { if (yn && !(res && resKey === scope)) run(); }, [scope, !!yn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ok = res && "rows" in res ? res : null;
-  const bs = budSaved();
-  const R = useMemo(() => (ok && S ? rankWith(ok.rows, chips, pri, S) : null),
+  const bs = budSaved() || !!px, B = px ?? S;
+  const R = useMemo(() => (ok && S ? rankWith(ok.rows, chips, pri, S, undefined, px) : null),
     [ok, chips, pri, S?.bon, S?.size, cmOn, S?.cash, S?.inc, S?.mpay]); // eslint-disable-line react-hooks/exhaustive-deps
   const ids = R ? R.hits.map((h) => h.r.i).join(",") : "";
   useEffect(() => { if (R) call("rankMark", R.hits.map((h) => h.r.i), false); }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -132,25 +136,38 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
   const ask = () => {
     const t = q.trim().slice(0, QMAX);
     if (!t || !P) return;
-    setAiBusy(true); setAiNote(null);
     try { localStorage.setItem(HINT, "1"); } catch { /* 없어도 동작 */ }
-    ai({ t: "ai", k: "chips", q: t }).then((r) => {
+    // 앱이 먼저 읽고 못 읽은 말만 AI로(AI 대화와 같은 길). 연봉·모은 돈은 보내지 않음
+    const a = readSay(t, P), unk = a.amts.find((m) => m.k === "unk"), own = a.amts.some((m) => m.k !== "unk" && m.k !== "price");
+    if (unk) { setAiNote({ k: "warn", t: `${eok(unk.v / 1e4)}이 집값이면 '${+(unk.v / 1e4).toFixed(2)}억 이하'처럼 써 주세요. 모은 돈은 내 예산에 적어 주세요` }); return; }
+    const mine = own ? " · 연봉·모은 돈은 보내지 않았어요(내 예산에 적으면 써요)" : "";
+    /** 조건 바꾸기. 내 예산 칩은 사용자가 켜 둔 설정이라 말에 없어도 남김 */
+    const apply = (cs: Chip[], p2: Pri, dropped = 0, tail = "") => {
+      const c1 = cs.filter((c) => c.t !== "bud"), nc = bs && (a.bud || chips.some((c) => c.t === "bud")) ? [{ t: "bud" } as Chip, ...c1] : c1;
+      set(nc, p2); setEdit(null); setAdding(null);
+      const miss = nc.filter((c) => c.t === "miss").length;
+      setAiNote({ k: "ok", t: `조건 ${nc.length - miss}개로 바꿨어요${miss ? ` · 못 찾은 말 ${miss}개` : ""}${dropped ? ` · 쓸 수 없는 값 ${dropped}개 뺌` : ""}${tail}${mine}` });
+    };
+    const ap = addPri(pri, a.pri), read = a.chips.some((c) => c.t !== "miss") || Object.keys(a.pri).length > 0 || (a.bud && bs);
+    if (!a.left) {
+      if (read) apply(a.chips, ap); else setAiNote({ k: "warn", t: `조건으로 바꾸지 못했어요. 아래에서 직접 골라 주세요${mine}` });
+      return;
+    }
+    setAiBusy(true); setAiNote(null);
+    askAi(a.left).then((r) => {
       setAiBusy(false);
+      if (!r.ok && read) { apply(a.chips, ap, 0, ` · 못 읽은 말: ${a.left.slice(0, 20)}`); return; }
+      if (r.why === "hold") { setAiNote({ k: "warn", t: "숫자 뜻을 몰라 보내지 않았어요. '7억 이하', '40분'처럼 단위를 붙여 주세요" }); return; }
       if (!r.ok) { setAiNote({ k: "warn", t: r.why === "limit" ? "오늘 말로 쓰기 사용량이 다 찼어요. 아래에서 조건을 골라 주세요" : r.why === "busy" ? "지금 말로 쓰기 요청이 많아요. 잠시 뒤 다시 보내거나 아래에서 조건을 골라 주세요" : "지금은 말로 쓰기를 쓸 수 없어요. 아래에서 조건을 골라 주세요" }); return; }
-      const p = parseChips(r.out, P);
-      if (!p || (!p.chips.length && !p.pri)) { setAiNote({ k: "warn", t: "조건으로 바꾸지 못했어요. 아래에서 직접 골라 주세요" }); return; }
-      // 내 예산 칩은 사용자가 켜 둔 설정이라 AI 결과에 없어도 남김
-      const nc = chips.some((c) => c.t === "bud") && !p.chips.some((c) => c.t === "bud") ? [{ t: "bud" } as Chip, ...p.chips] : p.chips;
-      set(nc, p.pri || pri);
-      setEdit(null); setAdding(null);
-      const miss = p.chips.filter((c) => c.t === "miss").length;
-      setAiNote({ k: "ok", t: `조건 ${p.chips.length - miss}개로 바꿨어요${miss ? ` · 못 찾은 말 ${miss}개` : ""}${p.dropped ? ` · 쓸 수 없는 값 ${p.dropped}개 뺌` : ""}` });
+      const p = addAi(a.chips, r.out, a.left, P);
+      if (!read && (!p || (!p.chips.length && !Object.keys(p.pri).length))) { setAiNote({ k: "warn", t: `조건으로 바꾸지 못했어요. 아래에서 직접 골라 주세요${mine}` }); return; }
+      apply(p ? p.chips : a.chips, p ? addPri(ap, p.pri) : ap, p?.dropped);
     });
   };
 
   const addChip = (t: Exclude<ChipT, "miss">) => {
     if (t === "region" || t === "place") { setAdding(t); setPlErr(""); setPlIn(""); return; }
-    if (t === "bud") nbSet(false);
+    if (t === "bud") { nbSet(false); if (!bs) { call("goTab", "bud"); return; } }
     const def = CHIPS[t];
     const c: Chip = t === "bud" ? { t } : t === "size" ? { t, v: ((S?.size as Size) && S!.size !== "all" ? S!.size : "84") as Size } : ({ t, v: def.opts![1] } as Chip);
     set([...chips, c]); setEdit(chips.length); setAdding(null);
@@ -219,7 +236,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
         )}
         {ec && ec.t !== "miss" && (
           <div className="red">
-            {ec.t === "bud" ? <div className="cap">{bs ? `최대 집값 이하만 남겨요: 수도권 비규제 ${eok(budMax(false))} · 규제지역 ${eok(budMax(true))} · 지방 ${eok(budMax(false, true))}` : "내 예산을 정해야 적용돼요"}</div>
+            {ec.t === "bud" ? <div className="cap">{bs ? `최대 집값 이하만 남겨요: 수도권 비규제 ${eok(budMax(false, false, px))} · 규제지역 ${eok(budMax(true, false, px))} · 지방 ${eok(budMax(false, true, px))}` : "내 예산을 정해야 적용돼요"}</div>
               : ec.t === "region" ? <div className="cap">지역은 3곳까지 더할 수 있어요(어느 한 곳이면 맞음)</div>
               : ec.t === "size" ? <Seg items={SIZE_OPT} cur={ec.v} on={(v) => upd(edit!, { t: "size", v: v as Size })} />
               : (
@@ -261,7 +278,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
         {R && R.hits.length > 0 && (
           <>
             {R.hits.map((h) => {
-              const n = S && bs ? need({ price: h.p, first: S.first, over85: R.size === "L", etc: S.etc }, lim(h.r.reg, h.r.jb), S.cash, S.rate, S.yrs) : null;
+              const n = B && bs ? need({ price: h.p, first: B!.first, over85: R.size === "L", etc: B!.etc }, lim(h.r.reg, h.r.jb, undefined, undefined, B), B!.cash, B!.rate, B!.yrs) : null;
               const ft = fitTxt(h.fit);
               return (
                 <div className="rkc" key={h.r.i}>

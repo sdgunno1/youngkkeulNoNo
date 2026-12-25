@@ -723,11 +723,11 @@ async function goKey(k){const li=LEAF.findIndex(l=>l.c===String(k).split("|")[0]
 // 한 번에 찾는 구·시는 지도 화면 FMAX곳·출퇴근 범위 CMAX곳까지: 구·시 단지 파일이 평균 약 180KB(큰 곳 약 730KB, 255곳 합계 약 45MB)이고
 // 받은 뒤 단지마다 대표가·출퇴근·배정 학교를 계산해서, 휴대폰에서 한 번에 너무 많이 받지 않게 함
 const FMAX=12,CMAX=20;let FLAST=null,SCHE=null;const gFind=L.layerGroup().addTo(map);
-/** 찾을 구·시 고르기(조건 겹쳐 찾기·내 조건으로 찾기). ls: 가까운 순 후보 · cap: 최대 곳 수 · bud: 예산 안 단지가 있는 곳만 · sz: 면적 · b: 이 지도 화면 안 단지만 셈.
+/** (bud에 함수를 넣으면 내 예산 대신 그 최대 집값으로 — AI 대화) 찾을 구·시 고르기(조건 겹쳐 찾기·내 조건으로 찾기). ls: 가까운 순 후보 · cap: 최대 곳 수 · bud: 예산 안 단지가 있는 곳만 · sz: 면적 · b: 이 지도 화면 안 단지만 셈.
  *  예산이면 고른 면적 중위가가 최대 집값의 2배를 넘는 곳은 받지 않고(그런 곳은 예산 안 단지가 거의 없음), 가까운 곳부터 받아 예산 안 단지가 1곳 이상인 곳만 cap곳까지
  *  (받는 곳은 모두 cap×2곳까지). 하나도 없으면 none: 예산 없이 가까운 cap곳 */
 async function areaPick(ls,cap,bud,sz,b){if(!bud)return {ls:ls.slice(0,cap),none:false};
-  const k=sz||"84",mx=l=>budMax(l.reg>0,!(l.m??1)),pre=ls.filter(l=>l.med&&l.med[k]!=null&&l.med[k]/10000<=mx(l)*2),out=[];
+  const k=sz||"84",mf=typeof bud==="function"?bud:budMax,mx=l=>mf(l.reg>0,!(l.m??1)),pre=ls.filter(l=>l.med&&l.med[k]!=null&&l.med[k]/10000<=mx(l)*2),out=[];
   for(let i=0;i<pre.length&&i<cap*2&&out.length<cap;){const bt=pre.slice(i,Math.min(i+cap-out.length,cap*2));i+=bt.length;await Promise.all(bt.map(l=>loadLeaf(l.i)));
     bt.forEach(l=>{if(out.length<cap&&(l.apts||[]).some(a=>{const r=a.rep[k];return r&&r.p/10000<=mx(l)&&(!b||b.contains([a.lat,a.lng]));}))out.push(l);});}
   return out.length?{ls:out,none:false}:{ls:ls.slice(0,cap),none:true};}
@@ -766,21 +766,21 @@ function rankSheet(from,pre){setTab("bud");closePop();showR("rank",{from:from||"
 const rkBands=a=>{const o={};["59","84","L","all"].forEach(k=>{const t=a.rep[k],inB=x=>k==="all"||band(x.a)===k,s=a.ok.filter(inB).map(x=>x.p),j=a.J.filter(x=>x.d>=0&&inB(x)).map(x=>x.p);
   o[k]={p:t?t.p:null,jr:s.length>=3&&j.length>=3?Math.round(med(j)/med(s)*100):null};});return o;};
 const rkNear=(a,P,mx)=>{let best=null;P.forEach(p=>{if(Math.abs(p.lat-a.lat)>mx/111)return;const d=km(a,p);if(d<=mx&&(!best||d<best.d))best={n:p.n,d};});return best;};
-/** o.lis: 지역 칩의 구·시 번호(없으면 지금 지도 화면) · o.cmw: 출퇴근 기준 장소(없으면 내 직장) */
+/** o.lis: 지역 칩의 구·시 번호(없으면 지금 지도 화면) · o.cmw: 출퇴근 기준 장소(없으면 내 직장) · o.bm: 최대 집값 함수(AI 대화에서 말한 돈, 없으면 저장한 내 예산) */
 async function rankRun(o){o=o||{};
   // 지역 없이 출퇴근 장소만 있으면: 지도 화면 대신 '직장에서 출퇴근 시간 거리 안'(분 × 0.55km, 최대 45km) 구·시를 가까운 순 CMAX곳.
   // 화면이 넓으면(구·시가 FMAX곳 넘음) 지도 가운데에서 가까운 FMAX곳. 예산 조건(o.bud, 내 예산 저장)이면 둘 다 예산 안 단지가 있는 구·시만(areaPick, o.sz 면적),
   // 화면이 넓을 때는 내 직장이 있으면 직장 가까운 순
-  const byCm=!(o.lis&&o.lis.length)&&o.cmw,bud=!!o.bud&&budSaved();
+  const byCm=!(o.lis&&o.lis.length)&&o.cmw,bud=!!o.bud&&(o.bm||budSaved());
   const inView=!(o.lis&&o.lis.length)&&!byCm,b=inView?map.getBounds():null;
   let ls,pk=null;
   if(byCm){const R=Math.min(45,(o.cmMin||60)*0.55),w={lat:o.cmw.lat,lng:o.cmw.lng};
     const cs=LEAF.filter(l=>l.bounds).map(l=>[l,km(w,{lat:l.lat,lng:l.lng})]).filter(x=>x[1]<=R).sort((x,y)=>x[1]-y[1]).map(x=>x[0]);
-    const r=await areaPick(cs,CMAX,bud,o.sz||S.size,null);ls=r.ls;if(cs.length>ls.length||r.none)pk={of:cs.length,n:ls.length,by:o.cmw.n,bud,none:r.none};}
+    const r=await areaPick(cs,CMAX,bud,o.sz||S.size,null);ls=r.ls;if(cs.length>ls.length||r.none)pk={of:cs.length,n:ls.length,by:o.cmw.n,bud:!!bud,none:r.none};}
   else ls=inView?LEAF.filter(l=>l.bounds&&b.intersects(l.bounds)):[...new Set(o.lis)].map(i=>LEAF[i]).filter(Boolean);
   if(inView&&ls.length>FMAX){const w=bud?S.work:null,c=map.getCenter(),of=ls.length;
     const r=await areaPick(ls.map(l=>[l,w?km(w,{lat:l.lat,lng:l.lng}):c.distanceTo(l.bounds.getCenter())/1000]).sort((x,y)=>x[1]-y[1]).map(x=>x[0]),FMAX,bud,o.sz||S.size,b);
-    ls=r.ls;pk={of,n:ls.length,by:w?w.n.slice(0,12):"",bud,none:r.none};}
+    ls=r.ls;pk={of,n:ls.length,by:w?w.n.slice(0,12):"",bud:!!bud,none:r.none};}
   if(!ls.length)return {err:"지금 화면에 단지 자료가 있는 지역이 없어요"};
   if(ls.length>(byCm?CMAX:FMAX))return {err:inView?`지금 지도 화면에 구·시가 ${ls.length}곳 걸쳐 있어요. 지역 조건을 넣거나 지도를 더 확대해 주세요`:`지역이 ${ls.length}곳이에요. ${FMAX}곳 이하로 줄여 주세요`};
   await Promise.all(ls.map(l=>loadLeaf(l.i)));
@@ -799,8 +799,8 @@ function rankMark(ids,fit){gFind.clearLayers();const pts=[];(ids||[]).slice(0,10
   L.circleMarker([a.lat,a.lng],{radius:15,color:"#7c4dff",weight:3,opacity:.9,fill:true,fillOpacity:0,bubblingMouseEvents:false}).bindTooltip(`${k+1}위 ${esc(a.name)}`).on("click",()=>openApt(a)).addTo(gFind);
   L.marker([a.lat,a.lng],{icon:L.divIcon({className:"",html:`<div class="rkn">${k+1}</div>`,iconSize:[20,20],iconAnchor:[-4,26]}),zIndexOffset:8000}).on("click",()=>openApt(a)).addTo(gFind);});
   if(fit&&pts.length){const mob=innerWidth<=820;sheet.className="peek";map.fitBounds(L.latLngBounds(pts),{maxZoom:15,paddingTopLeft:[40,mob?110:90],paddingBottomRight:mob?[40,innerHeight*.45]:[440,40]});}}
-/** 말로 쓴 조건의 장소 이름을 맞춰 볼 앱 목록: 구·시, 역, 큰 사업장 */
-function rankPlaces(){return {lv:LEAF.map(l=>[l.i,l.s,l.n,l.f]),st:TRANSIT.stations.map(s=>[s[0],s[1],s[2]]),jb:JOBS.map(j=>[j[0],j[5],j[6]])};}
+/** 말로 쓴 조건의 장소 이름을 맞춰 볼 앱 목록: 구·시, 역, 큰 사업장 · rj: 구·시별 [규제지역, 지방, 단지 수] */
+function rankPlaces(){return {lv:LEAF.map(l=>[l.i,l.s,l.n,l.f]),rj:LEAF.map(l=>[l.reg>0,!(l.m??1),l.napt||0]),st:TRANSIT.stations.map(s=>[s[0],s[1],s[2]]),jb:JOBS.map(j=>[j[0],j[5],j[6]])};}
 register({rankSheet,rankRun,rankMark,rankPlaces});
 function blogSheet(){showR("blog",true,"full");}
 // 하단 탭 화면은 React(web/src/TabBar.tsx)가 그린다. setTab은 선택 표시 신호만, goTab은 탭을 눌렀을 때 할 일

@@ -364,3 +364,12 @@ table.cmp td:first-child,table.cmp th:first-child{position:sticky;left:0;backgro
 .sback button{display:inline-flex;align-items:center;gap:1px;height:44px;min-width:44px;max-width:100%;padding:0 12px 0 4px;border:0;border-radius:10px;background:none;color:var(--rk);font:inherit;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap;overflow:hidden}
 .sback button span{overflow:hidden;text-overflow:ellipsis}.sback button svg{flex:none}
 .sback button:hover{background:var(--rk-l)}.sback button:focus-visible{outline:2px solid var(--rk);outline-offset:-2px}
+/* AI 대화(2026-12-25): 조건 칩을 눌러 고치기, 계산 표, 대안. 누르는 범위 44px(보이는 높이 36 + 위아래 4) */
+.aic{--rk:#3b5bdb;--rk-l:#edf2ff}
+.aic .qb{position:relative;min-height:36px;padding:7px 12px!important;border-radius:18px!important;white-space:normal;text-align:left}.aic .qb::after,.acp button::after{content:"";position:absolute;inset:-5px -3px}
+.aic .qb b{color:var(--rk);font-weight:600}.aic .qb.on{border-color:var(--rk)!important;color:var(--rk)!important;opacity:1}
+.aic .aact,.aic .aex,.aed{display:flex;flex-wrap:wrap;gap:8px 6px;margin-top:8px}.aic .aact:empty{display:none}
+.acp{gap:8px 6px}.acp button{position:relative;min-height:36px;border:1px solid var(--rk);border-radius:18px;padding:5px 12px;background:var(--rk-l);color:var(--t1);font:inherit;font-size:12.5px;cursor:pointer}.acp button.on{background:var(--rk);color:#fff}
+.aed{margin:0 0 10px}.aalt{margin-top:10px}.aic .rka{gap:6px}
+.am-bot .at{font-weight:600;margin:0 0 6px}
+.atb{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 6px}.atb th{font-weight:500;color:var(--g3);text-align:left;padding:6px 0;white-space:nowrap}.atb td,.atb thead th+th{text-align:right;padding:6px 0 6px 6px}.atb tbody tr{border-top:1px solid var(--g1)}.atb tbody tr:first-child td{font-weight:700;color:var(--t1)}

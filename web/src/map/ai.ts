@@ -1,11 +1,12 @@
 // 말로 쓴 조건(AI) 받기·검사(순수 함수). AI는 조건 칩 JSON과 요약 한두 문장만 돌려주고,
 // 여기서 칩 종류·값 범위를 엄격히 검사해 틀린 것은 버린다. 장소 이름은 앱 자체 목록(구·시, 역, 큰 사업장)과
 // 정확히(띄어쓰기·끝말 정리 후) 같을 때만 받고, 못 찾거나 여러 곳이면 '찾지 못한 조건'으로 둔다(추측하지 않음)
+// 앱이 직접 읽는 말은 say.ts, 글 속 돈과 외부로 나가는 글은 money.ts
 import { CHIPS, PRI_KEYS, type Chip, type Pri, type Size } from "./rank";
 import { SIDO_OF } from "./sido";
 
 /** 앱 자료의 장소 목록. lv: [번호, 시·도, 이름, 표시 이름] · st: [역 이름, 위도, 경도] · jb: [사업장 이름, 위도, 경도] */
-export interface Places { lv: [number, string, string, string][]; st: [string, number, number][]; jb: [string, number, number][] }
+export interface Places { /** 구·시 번호별 [규제지역, 지방, 단지 수] */ rj?: [boolean, boolean, number][]; lv: [number, string, string, string][]; st: [string, number, number][]; jb: [string, number, number][] }
 
 /** AI에 보내는 글 최대 길이 */
 export const QMAX = 200;
@@ -148,81 +149,4 @@ export function priGiven(raw: unknown): (typeof PRI_KEYS)[number][] {
   if (typeof raw === "string") { try { o = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); } catch { return []; } }
   const w = o && typeof o === "object" ? o.priority : null;
   return w && typeof w === "object" && !Array.isArray(w) ? PRI_KEYS.filter((k) => w[k] != null) : [];
-}
-/** 채팅 글 중 집값 예측·매수 추천을 묻는 말(AI를 부르지 않고 앱이 하지 않는 일이라고 답함) */
-// '추천해줘'는 여기서 막지 않는다: 조건과 함께 쓰면 그 조건으로 찾고 '추천이 아니라 조건에 맞는 단지'라고 알림(아래 REC)
-export const ASKBAN = /오를|오르는|오른다|상승|떡상|하락|떨어질|투자|유망|전망|사야|살까|매수|매도|팔까/;
-/** 추천·매물을 달라는 말(AI에 보내기 전에 지움: AI가 추천 요청이면 빈 칩을 내도록 되어 있음) */
-export const REC = /추천|매물/;
-export const stripRec = (t: string) => t.replace(/(을|를)?\s*추천\s*(좀|해\s*(줘|주세요|줄래|주라)?|부탁\S*|바랍니다|받고\s*싶\S*)?/g, " ").replace(/매물/g, "아파트").replace(/\s+/g, " ").trim();
-
-/** 글 속 연봉·모은 돈(앱이 직접 읽음, AI에 보내지 않음). inc 만 원, cash 억 원. 읽은 부분은 rest에서 뺌 */
-export interface Money { inc: number | null; cash: number | null; rest: string }
-const NUM = String.raw`(\d+(?:[.,]\d+)?)\s*(억|천만|천|백만|만)?(?:\s*(\d+)\s*(천만|천|백만|만))?\s*(?:원)?`;
-/** 1억2천 → 12000(만 원) */
-const manOf = (m: RegExpMatchArray) => toMan(+m[2].replace(",", ""), m[3]) + (m[4] ? toMan(+m[4], m[5]) : 0);
-const toMan = (v: number, u: string | undefined) => u === "억" ? v * 1e4 : u === "천만" || u === "천" ? v * 1e3 : u === "백만" ? v * 100 : v;
-export function parseMoney(t: string): Money {
-  let rest = t, inc: number | null = null, cash: number | null = null;
-  const mi = rest.match(new RegExp(String.raw`(연봉|연소득|소득|연\s*수입)[^\d]{0,8}?` + NUM));
-  if (mi) {
-    const m = manOf(mi);
-    if (m >= 500 && m <= 1e5) { inc = Math.round(m); rest = rest.replace(mi[0], " "); }
-  }
-  const mc = rest.match(new RegExp(String.raw`(모은\s*돈|모아\s*(?:둔|논|놓은|놨던)\s*(?:돈|자금|자산)|가진\s*돈|보유\s*(?:자금|현금|자산)|현금|자산|자금|목돈|저축|종잣돈|자기\s*자본|자기자금)[^\d]{0,8}?` + NUM));
-  if (mc) {
-    const v = +mc[2].replace(",", ""), e = mc[3] ? manOf(mc) / 1e4 : v >= 100 ? v / 1e4 : v;
-    if (e > 0 && e <= 200) { cash = Math.round(e * 100) / 100; rest = rest.replace(mc[0], " "); }
-  }
-  return { inc, cash, rest: rest.replace(/\s+/g, " ").trim() };
-}
-
-/** '직장은 강남역으로', '회사가 판교' 같은 말에서 직장 이름만(앱이 직접 읽음). 못 읽으면 null */
-export function parseWork(t: string): string | null {
-  const m = t.match(/(직장|회사|근무지|일터|출근지)\s*(?:은|는|이|가|이랑|위치는)?\s*([가-힣A-Za-z0-9]{2,15}?)(?:역)?\s*(?:으로|로|이고|이야|이에요|예요|입니다|이라|라서|근처|쪽|에|,|\.|\s|$)/);
-  return m ? m[2] : null;
-}
-/** 글에 역까지 거리 조건을 직접 말했는지(직장 이름 속 '역'만 있으면 AI가 붙인 역세권 조건을 뺌) */
-export const STN_ASK = /역세권|역\s*(까지|가까|근처|에서|도보|앞|\d)|지하철/;
-
-/** AI 없이 앱이 직접 읽는 흔한 표현(AI가 빈 답을 주거나 일부를 놓쳐도 조건이 잡히게). skip: 지역으로 읽지 않을 말(직장 이름 등) */
-export function localChips(t: string, P: Places, skip: string[] = []): Chip[] {
-  const out: Chip[] = [];
-  const s = t.replace(/\s+/g, " ");
-  // 출퇴근 시간: 1시간, 1시간 반, 한 시간, 40분 (출퇴근·통근·출근·회사·직장 말이 있을 때)
-  if (/출퇴근|통근|출근|회사|직장|거리/.test(s)) {
-    let m: RegExpMatchArray | null, v = 0;
-    if ((m = s.match(/(\d+(?:\.\d+)?|한|두)\s*시간\s*(반)?/))) v = ({ 한: 1, 두: 2 } as Record<string, number>)[m[1]] ?? +m[1], v = v * 60 + (m[2] ? 30 : 0);
-    else if ((m = s.match(/(\d{2,3})\s*분/))) v = +m[1];
-    if (v >= 10 && v <= 150) out.push({ t: "cm", v });
-  }
-  let m = s.match(/(\d+(?:\.\d+)?)\s*억\s*(?:(\d)\s*천)?\s*(?:원)?\s*(이하|이내|아래|미만|까지|안|밑|정도|내외|선)/);
-  if (m) { const v = +m[1] + (m[2] ? +m[2] / 10 : 0); if (v >= 0.5 && v <= 100) out.push({ t: "pmax", v }); }
-  if (/역세권|역\s*(가까|근처|앞|도보)|지하철\s*(가까|근처)/.test(s)) out.push({ t: "stn", v: 0.5 });
-  if ((m = s.match(/(\d{1,2})\s*년\s*(이내|안|미만|이하|안쪽)/))) out.push({ t: "age", v: +m[1] });
-  else if (/준신축/.test(s)) out.push({ t: "age", v: 10 });
-  else if (/신축|새\s*아파트/.test(s)) out.push({ t: "age", v: 5 });
-  if (/국평|국민평형|34평|84\s*(㎡|m2|제곱)/.test(s)) out.push({ t: "size", v: "84" });
-  else if (/25평|59\s*(㎡|m2|제곱)|소형/.test(s)) out.push({ t: "size", v: "59" });
-  if (/초품아|(초등)?학교\s*(가까|근처|앞|도보|옆)/.test(s)) out.push({ t: "sch", v: 0.3 });
-  if (/학원가/.test(s)) out.push({ t: "aca", v: 1 });
-  if (/대단지/.test(s)) out.push({ t: "hh", v: 1000 });
-  // 지역: 낱말마다 끝말(은·는·이·가·에·에서·쪽·근처 등)을 떼고 구·시 이름과 정확히 같을 때만(최대 3곳)
-  const sk = new Set(skip.map((x) => x.replace(/역$/, "")));
-  const seen = new Set<string>();
-  const ws = s.split(/[\s,.·/!?~]+/).map((w0) => w0.replace(/(에서|으로|이나|이고|이랑|은|는|이|가|에|로|쪽|근처|인근|부근|이야|야|도)$/, ""));
-  for (let i = 0; i < ws.length; i++) {
-    const w = ws[i];
-    if (w.length < 2 || w.length > 8 || sk.has(w) || seen.has(w) || /역$/.test(w)) continue;
-    // 시·도 + 다음 낱말(예 '경기 광주', '부산 강서구')은 함께 찾음. '경기도'처럼 끝말 정리에 '도'가 떨어진 것도 원래 낱말로 확인
-    const w1 = ws[i + 1];
-    if ((SIDO_OF[w] || SIDO_OF[w + "도"]) && w1 && w1.length >= 2 && !/역$/.test(w1)) {
-      const r2 = findRegion((SIDO_OF[w] ? w : w + "도") + " " + w1, P);
-      if (r2) { seen.add(w); seen.add(w1); i++; if (out.filter((c) => c.t === "region").length < 3) out.push({ t: "region", v: r2.v, li: r2.li }); continue; }
-    }
-    seen.add(w);
-    const r = findRegion(w, P);
-    if (r && out.filter((c) => c.t === "region").length < 3) out.push({ t: "region", v: r.v, li: r.li });
-  }
-  return out;
 }

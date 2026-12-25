@@ -1,15 +1,17 @@
 // 내 예산 계산: 최대 집값(DSR·LTV·수도권 한도), 정책대출, 청약 소득 %
 // 계산은 loan.ts(순수 함수), 규칙 값은 policy.ts(출처·시행일). 여기서는 화면 상태(S)를 넣어 부를 뿐
-import { S, CHIP, railState } from "./state";
+import { S, CHIP, railState, type State } from "./state";
 import { eok } from "./util";
 import { maxPrice, loanFromPay, loanAt, costs, need, monthsToSave, ymTxt, type Lim } from "./costs";
 import { budgetOf, polLoansOf, type Budget, type PolLoan } from "./loan";
 import { at, val, uwOf, pc, todayKST, type LType } from "./policy";
 export type { Budget, PolLoan };
 
+/** 계산에 쓰는 칸만. 기본은 내 예산(S), AI 대화는 저장본을 건드리지 않으려고 대화에서 말한 값을 따로 넣어 같은 함수를 부름 */
+export type Bud = Pick<State, "inc" | "cash" | "first" | "mpay" | "rate" | "yrs" | "etc" | "ltype">;
 /** reg: 규제지역, jb: 지방(수도권 밖). rate: 가정 금리(%, 기본 내 예산 값) */
-export const budget = (reg: boolean, jb?: boolean, rate = S.rate, d?: string): Budget =>
-  budgetOf({ inc: S.inc, cash: S.cash, first: S.first, rate, ltype: S.ltype }, reg, !!jb, d);
+export const budget = (reg: boolean, jb?: boolean, rate?: number, d?: string, x: Bud = S): Budget =>
+  budgetOf({ inc: x.inc, cash: x.cash, first: x.first, rate: rate ?? x.rate, ltype: x.ltype }, reg, !!jb, d);
 export const polLoans = (bank: number, d?: string): PolLoan[] =>
   polLoansOf({ inc: S.inc, cash: S.cash, first: S.first, nw: S.nw, k2: S.k2, bb: S.bb, dual: S.dual, hm: S.hm }, bank, d);
 
@@ -19,28 +21,28 @@ export const incPct = () => ((S.inc * 1e4) / 12 / uwOf(S.hm || 3)) * 100;
 
 // ── 월 상환 역산(진짜 필요한 돈) ──
 /** 대출 한도 묶음: budget()의 LTV·소득(DSR)·집값 구간별 한도 + 사용자가 적은 월 상환액으로 가능한 대출. rate는 DSR 가정 금리에도 쓰임 */
-export function lim(reg: boolean, jb?: boolean, rate = S.rate, yrs = S.yrs): Lim {
-  const b = budget(reg, jb, rate);
-  return { ltv: b.ltv, loanCap: b.dsr, payCap: S.mpay > 0 ? loanFromPay(S.mpay, rate, yrs) : Infinity, caps: b.caps ?? undefined };
+export function lim(reg: boolean, jb?: boolean, rate?: number, yrs?: number, x: Bud = S): Lim {
+  const r = rate ?? x.rate, b = budget(reg, jb, r, undefined, x);
+  return { ltv: b.ltv, loanCap: b.dsr, payCap: x.mpay > 0 ? loanFromPay(x.mpay, r, yrs ?? x.yrs) : Infinity, caps: b.caps ?? undefined };
 }
 let _mk = "", _mv: Record<string, number> = {};
 /** 지도 색칠·단지 화면에 쓰는 최대 집값(억). 월 상환액을 적었으면 월 상환·모은 돈·부대비용(85㎡ 이하 가정)까지 넣은 더 엄격한 값 */
-export function budMax(reg: boolean, jb?: boolean): number {
-  if (!(S.mpay > 0)) return budget(reg, jb).max;
-  const k = [S.mpay, S.rate, S.yrs, S.cash, S.inc, S.first, S.etc, S.ltype, todayKST()].join(",");
+export function budMax(reg: boolean, jb?: boolean, x: Bud = S): number {
+  if (!(x.mpay > 0)) return budget(reg, jb, undefined, undefined, x).max;
+  const k = [x.mpay, x.rate, x.yrs, x.cash, x.inc, x.first, x.etc, x.ltype, todayKST()].join(",");
   if (k !== _mk) { _mk = k; _mv = {}; }
   const kk = `${reg ? 1 : 0}${jb ? 1 : 0}`;
-  if (_mv[kk] == null) _mv[kk] = maxPrice(S.cash, lim(reg, jb), S.first, false, S.etc);
+  if (_mv[kk] == null) _mv[kk] = maxPrice(x.cash, lim(reg, jb, undefined, undefined, x), x.first, false, x.etc);
   return _mv[kk];
 }
 /** 내 예산을 이 기기에 저장한 적이 있음(localStorage "ynBud"). 지도 색칠(S.bon)과 상관없이 추천·조건 찾기의 예산 조건은 이것으로 켬 */
 export const budSaved = (): boolean => { try { return localStorage.getItem("ynBud") != null; } catch { return false; } };
 /** 최대 집값(budMax)을 모은 돈·대출·부대비용으로 나눔(내 예산 막대). 월 상환을 적었으면 모은 돈에서 세금·중개보수 등(cost)을 먼저 뺀 값이 집값에 들어감 */
-export function finOf(reg: boolean, jb?: boolean): { max: number; cash: number; loan: number; cost: number } {
-  const b = budget(reg, jb), max = budMax(reg, jb);
-  if (!(S.mpay > 0)) return { max, cash: b.cash, loan: max - b.cash, cost: 0 };
-  const loan = loanAt(max, lim(reg, jb));
-  return { max, cash: Math.max(0, max - loan), loan, cost: costs({ price: max * 1e4, first: S.first, over85: false, etc: S.etc }).total / 1e4 };
+export function finOf(reg: boolean, jb?: boolean, x: Bud = S): { max: number; cash: number; loan: number; cost: number } {
+  const b = budget(reg, jb, undefined, undefined, x), max = budMax(reg, jb, x);
+  if (!(x.mpay > 0)) return { max, cash: b.cash, loan: max - b.cash, cost: 0 };
+  const loan = loanAt(max, lim(reg, jb, undefined, undefined, x));
+  return { max, cash: Math.max(0, max - loan), loan, cost: costs({ price: max * 1e4, first: x.first, over85: false, etc: x.etc }).total / 1e4 };
 }
 export interface PayView { on: boolean; loan: string; m0: string; m1: string; m2: string; by: string; plain0: string }
 /** 내 예산 화면의 '월 상환으로 보면' 숫자 */

@@ -1,0 +1,217 @@
+// 글 속 돈 읽기와 '외부 AI로 나가는 글' 만들기(순수 함수, 화면 없음)
+// - 연봉·월급·모은 돈·빚은 앱만 읽는다. 외부로 나가는 글은 safeOut()만 거치고, 금액은 종류를 가리지 않고 모두 뺀다
+// - 안전한 쪽으로 실패: 못 읽은 금액이나 뜻을 모르는 숫자가 남아 있으면 null(보내지 않음)
+// 단위: 모두 만 원
+
+/** inc 연봉 · minc 월급 · cash 모은 돈 · mpay 매달 갚을 돈 · debt 기존 빚 · loan 받을 대출 · jeonse 전세 · price 집값 · unk 모름(되묻기) */
+export type AmtK = "inc" | "minc" | "cash" | "mpay" | "debt" | "loan" | "jeonse" | "price" | "unk";
+export interface Amt {
+  k: AmtK; v: number;
+  /** 글 속 자리(앞뒤 낱말까지) */ s: number; e: number;
+  /** 세전 true · 세후 false · 말 안 함 null */ gross: boolean | null;
+  /** 더(+1)·덜(-1), 아니면 0 */ d: -1 | 0 | 1;
+  /** 매달 받거나 내는 돈인데 어느 쪽인지 모름 */ m?: boolean;
+  /** '5억 이상'(최저 가격) */ lo?: boolean;
+}
+
+/** 전각 숫자·쉼표·빈칸 정리 */
+export const norm = (t: string) => t.split("㎡").map((x) => x.normalize("NFKC")).join("㎡").replace(/(\d)\s*m2(?![a-z0-9])/gi, "$1㎡").replace(/(\d),(?=\d{3})/g, "$1").replace(/\s+/g, " ").trim();
+
+const HD: Record<string, number> = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 륙: 6, 칠: 7, 팔: 8, 구: 9 };
+const MUL: Record<string, number> = { 십: 10, 백: 100, 천: 1000 };
+/** 숫자 뒤에 오면 돈이 아닌 단위 */
+const NOT = /^\s*(년|분|시간|시(?![가-힣])|km|킬로|키로|cm|m|미터|㎡|제곱|평|세대|가구|%|프로|퍼센트|층|호|개|명|살|세(?![전후])|인(?!데|\s*데)|월|일|동|단지|차|형|위|번|곳|대\b)/i;
+interface Raw { s: number; e: number; v: number; unit: "억" | "만" | "천" | "원" | "" ; han: boolean }
+
+/** i번째 글자부터 금액 하나를 읽음(1억 5천·일억오천·350만원·7천5백·70000000원). 금액이 아니면 null */
+function amtAt(s: string, i: number): Raw | null {
+  let j = i, tot = 0, sec = 0, cur: number | null = null, eok = false, man = false, any = false, won = false, han = false;
+  for (;;) {
+    const sp = /^\s*/.exec(s.slice(j))![0].length, r = s.slice(j + sp), c = r[0], n = r[1] || "";
+    const m = /^\d+(?:\.\d+)?/.exec(r);
+    if (m) {
+      const af = r.slice(m[0].length);
+      if (cur != null || man || NOT.test(af)) break;
+      if (any && !eok && !/^[백십]/.test(af)) break;             // 7천 | 2억
+      if (eok && /^\s*억/.test(af)) break;                        // 1억 | 2억
+      if (eok && sp && !/^\s*[천백십만]/.test(af) && m[0].length < 3 && !(m[0].length === 1 && /^\s*($|[^\d가-힣]|원|정도|쯤|있|모)/.test(af))) break;
+      cur = +m[0]; j += sp + m[0].length; continue;
+    }
+    if (c in HD && cur == null && !man && (j === i || !sp || (eok && /[천백]/.test(n))) && /[천백십억만]/.test(n) && !(n === "만" && sec === 0 && r[2] !== "원")) { cur = HD[c]; han = true; j += sp + 1; continue; }
+    if (c in MUL && !man) {
+      if (cur == null) {                                          // 천만·백만·(1억) 천
+        if (j !== i && !eok && !(sec > 0 && !sp)) break;
+        if (n !== "만" && !(n in MUL) && !(eok && /^.(\s|$|원|정|쯤|이|있|모)/.test(r + " "))) break;
+        if (j === i) han = true;
+      } else if (NOT.test(r.slice(1))) return null;               // 2천 세대
+      if (sp && han && j !== i && cur != null) break;
+      sec += (cur ?? 1) * MUL[c]; cur = null; any = true; j += sp + 1; continue;
+    }
+    if (c === "여" && /[만억]/.test(n)) { j += sp + 1; continue; }
+    if (c === "만" && !man) {
+      if ((sec === 0 && cur == null) || (sp && han && !/^만\s*원/.test(r))) break;
+      tot += sec + (cur ?? 0); sec = 0; cur = null; man = any = true; j += sp + 1; continue;
+    }
+    if (c === "억" && !eok && !man) {
+      if ((sec === 0 && cur == null) || (sp && han)) break;
+      tot += (sec + (cur ?? 0)) * 1e4; sec = 0; cur = null; eok = any = true; j += sp + 1; continue;
+    }
+    if (c === "반" && eok && !sec && cur == null && !/^반[가-힣]/.test(r.replace(/^반(정도|쯤|이하|있|모|까지|짜리)/, "반"))) { tot += 5000; j += sp + 1; break; }
+    if (c === "원" && j > i && !/^원(룸|하|래|주|미|당|흥)/.test(r)) { won = true; j += sp + 1; break; }
+    break;
+  }
+  if (j === i || (!any && cur == null)) return null;
+  const x = sec + (cur ?? 0);
+  if (eok && !man) tot += x < 10 ? x * 1000 : x;                  // 1억5 = 1억 5천
+  else if (!eok && !man) tot = won ? (any && x >= 1e5 ? x / 1e4 : any ? x : x / 1e4) : x;
+  return { s: i, e: j, v: Math.round(tot * 100) / 100, unit: eok ? "억" : man ? "만" : any ? "천" : won ? "원" : "", han };
+}
+
+const PT = String.raw`(?:은|는|이|가|을|를|도|만|로|으로|에|의|이고|이랑|랑|하고)?`;
+/** 금액 앞에서 찾는 말(가장 가까운 것이 이김) */
+const KEYS: [AmtK | "hh", RegExp][] = [
+  ["debt", /신용\s*대출|마이너스\s*통장|마통|빚|부채|기존\s*대출|남은\s*대출|학자금|카드론|할부/g],
+  ["minc", /월급|월\s*소득|월\s*수입|급여|봉급|월봉/g],
+  ["inc", /연봉|연\s*소득|연\s*수입|소득|수입|벌이|원천징수|성과급|상여|실\s*수령|세전|세후/g],
+  ["cash", /모은|모아|모인|현금|자금|자산|재산|저축|저금|예금|적금|목돈|종잣돈|종자돈|시드|가진|보유|여윳돈|수중|통장|자기\s*자본|퇴직금|증여|지원|(?:내|제|우리|있는)\s*돈|주식|코인|전세금|비상금|잔고/g],
+  ["mpay", /매달|매월|한\s*달|달에|월(?=\s*$)|상환|원리금/g],
+  ["loan", /대출/g],
+  ["jeonse", /전세|월세|보증금|반전세/g],
+  ["price", /집값|매매가?|가격|시세|목표|최대|최고|분양가|비싸도/g],
+  ["hh", /합쳐서?|합산|합해서?|합치면|부부|둘이|맞벌이|와이프|남편|아내|배우자|신랑|신부/g],
+];
+const FILL = String.raw`\s*(?:정도|쯤|가량|안팎|내외|언저리)?\s*(?:은|는|이|가|을|를|도|만|밖에|까지|으로|로|이나|씩)?\s*(?:지금|현재|좀|겨우|이미|다|딱|더|덜)?\s*`;
+const F_LIMIT = /^\s*(정도|대|선)?\s*(이하|이내|미만|아래|밑|안쪽|안(?=[\s에으의인]|$)|짜리|언더|넘지|넘는|이상|초과)/;
+const F_SOFT = /^\s*(정도|까지|선|대|내외|쯤|안팎|근처|언저리)/;
+const F_HOUSE = /^\s*(정도|대|쯤|선)?\s*(의|에|인)?\s*(집|아파트|단지|매물|주택|구축|신축|역세권)/;
+const F_BUY = new RegExp("^" + FILL + "(살\\s|사면|사려|살려|구매|매수|구입)");
+const F_OWN = new RegExp("^" + FILL + "(있|모았|모아|모은|모이|모였|모을|저축|저금|가지고|가진|갖고|들고|보유|쥐고|마련|준비|생기|생겼|생긴|보태|물려|받았|받기로)");
+const F_EARN = new RegExp("^" + FILL + "(벌|받아|받는|받고|받습|받음|버는|버니|법니|들어와|들어오|찍혀|찍히)");
+const F_PAY = new RegExp("^" + FILL + "(갚|상환|낼\\s*수|내면|내는|부담|감당)");
+const F_GET = new RegExp("^" + FILL + "(받|빼면|빼서|빼고|돌려)");
+const F_BORROW = new RegExp("^" + FILL + "(대출|빌리|빌려|빌릴|융자)");
+const F_KEY: [AmtK, RegExp][] = [["minc", /^\s*(짜리\s*)?(월급|급여)/], ["inc", /^\s*(의\s*)?(연봉|연소득|소득|수입)/], ["cash", /^\s*(의\s*)?(현금|저축|자금|자산|예금|적금|종잣돈|시드|목돈)/], ["jeonse", /^\s*(에\s*)?(전세|보증금|월세)/], ["price", /^\s*(에\s*)?(매매|집값|시세)/]];
+const NET = /세후|실\s*수령|손에\s*쥐|통장에\s*(찍|들어)/, GROSS = /세전/;
+const UP = /^\s*(원)?\s*(정도|쯤|만)?\s*(을|를)?\s*(더|추가|보태|올려|올리|늘려|늘리|늘면|높여|얹)/, DOWN = /^\s*(원)?\s*(정도|쯤|만)?\s*(을|를)?\s*(덜|적으면|적다면|줄이|줄여|줄면|낮추|낮춰|깎|내려|모자라|부족|빼면|빠지)/;
+/** 사람 이름 붙은 가구 소득(더함) */
+const FAMILY = /남편|아내|와이프|배우자|신랑|신부|맞벌이|부부/;
+
+export interface MoneyOpt {
+  /** 방금 물어본 값: 단위·앞말 없는 금액도 이 뜻으로 읽음 */ expect?: "cash" | "inc" | "price" | "mpay";
+  /** 지역·집 말이 있어 '5억 정도'를 집값으로 볼 수 있음 */ home?: boolean;
+}
+
+/** 글(norm한 것) 속 금액을 모두 찾아 종류를 붙임 */
+export function readMoney(s: string, o: MoneyOpt = {}): Amt[] {
+  const out: Amt[] = [];
+  let pe = 0; // 앞 금액의 끝
+  for (let i = 0; i < s.length;) {
+    const c = s[i], p = s[i - 1] || " ";
+    const dig = /\d/.test(c) && !/[\d.a-zA-Z]/.test(p), hs = (c in HD || c in MUL);
+    const r = dig || hs ? amtAt(s, i) : null;
+    if (!r) { i++; continue; }
+    const cut = s.slice(pe, i), b0 = cut.slice(Math.max(cut.lastIndexOf(","), cut.lastIndexOf("."), cut.lastIndexOf("?"), cut.lastIndexOf("!"), cut.lastIndexOf(";")) + 1), b = b0.slice(-22), f = s.slice(r.e);
+    // 앞말 찾기: 금액에 가장 가까운 것
+    let key: AmtK | "hh" | null = null, ke = -1, ks = -1, fam = false;
+    for (const [k, re] of KEYS) for (const m of b.matchAll(re)) {
+      if (k === "hh") { fam = true; if (key) continue; }
+      if (m.index! + m[0].length > ke || key === "hh") { key = k; ke = m.index! + m[0].length; ks = m.index!; }
+    }
+    const adj = key != null && b.length - ke <= 7;
+    // 한글로만 쓴 '이천'(이천시)·'사천'·단위 없는 숫자는 바로 앞말·뒷말이 돈일 때만
+    if (r.unit === "" || (r.han && r.unit === "천")) {
+      const own = F_OWN.test(f) || F_EARN.test(f) || /^\s*원/.test(f) || UP.test(f);
+      const near = adj && key !== "price" && key !== "jeonse" && !(key === "hh" && r.unit === "" && !/^(inc|minc)$/.test(out[out.length - 1]?.k ?? "")) && !(key === "loan" && r.han);
+      const ex = !!o.expect && (r.unit === "" ? !NOT.test(f) : /^\s*($|이요|요|이에요|예요|정도|쯤|만|원|있)/.test(f)) && (r.han ? i === 0 || p === " " : true);
+      if ((!near && !own && !ex) || (r.han && r.unit === "천" && /^\s*시(?![가-힣])|^(시|안)/.test(f))) { i = r.e; continue; }
+    }
+    if (hs && /[가-힣]/.test(p) && r.unit === "천" && !adj) { i = r.e; continue; }
+    if (hs && /[가-힣]/.test(p) && !adj && !/(은|는|이|가|을|를|돈|도|서|데|고)$/.test(s.slice(0, i))) { i++; continue; }
+    const near8 = b.slice(-9) + " " + f.slice(0, 9);
+    const gross = GROSS.test(near8) || (GROSS.test(b) && !NET.test(near8)) ? true : NET.test(b) || NET.test(f.slice(0, 12)) ? false : null;
+    const d = /(전세금|보증금)\s*(이|을|은)?\s*$/.test(b) ? 0 : UP.test(f) || /(더|추가로)\s*$/.test(b) ? 1 : DOWN.test(f) ? -1 : 0;
+    const back = /(전세금|보증금)\s*(이|을|은)?\s*$/.test(b) && /^\s*(원)?\s*(을|를)?\s*(빼|돌려|받)/.test(f); // 전세금을 빼면 = 모은 돈
+    const month = /월(?!세)|매달|한\s*달|달에/.test(b);
+    let k: AmtK, v = r.v, mon = false;
+    if (back) k = "cash";
+    else if (r.unit === "" && o.expect && (!adj)) k = o.expect;
+    else if (F_LIMIT.test(f) && !(adj && (key === "cash" || key === "inc" || key === "minc" || key === "jeonse" || key === "loan" || key === "debt" || key === "mpay"))) k = "price";
+    else if (F_HOUSE.test(f) && !(adj && key !== "price" && key !== "hh" && key !== "jeonse")) k = key === "jeonse" && adj ? "jeonse" : "price";
+    else if (F_BORROW.test(f) && !(adj && (key === "cash" || key === "inc" || key === "minc"))) k = "loan";
+    else if (F_PAY.test(f)) k = "mpay";
+    else if (F_EARN.test(f)) k = key === "loan" || key === "debt" ? key : key === "cash" && adj ? "cash" : month || v < 1000 ? "minc" : "inc";
+    else if (F_OWN.test(f)) k = adj && (key === "debt" || key === "loan" || key === "inc" || key === "minc") ? key : /전세\s*$/.test(b) ? "jeonse" : "cash";
+    else if (adj && key && key !== "hh") k = key;
+    else {
+      const fk = F_KEY.find(([, re]) => re.test(f));
+      if (fk) k = fk[0];
+      else if (F_BUY.test(f)) k = "price";
+      else if (fam || key === "hh") k = v >= 3000 && v < 2e4 ? "inc" : v < 1000 ? "minc" : "unk";
+      else if (key && key !== "price" && key !== "loan" && key !== "mpay") k = key;
+      else if (F_SOFT.test(f) && o.home) k = "price";
+      else if (o.expect) k = o.expect;
+      else k = "unk";
+    }
+    // 매달 낱말만 있고 받는지 내는지 모름
+    if (k === "mpay" && adj && key === "mpay" && !F_PAY.test(f) && !/상환|원리금|갚/.test(b)) { k = o.expect === "mpay" ? "mpay" : "unk"; mon = true; }
+    // 단위 없는 숫자: 연봉·월급은 만 원, 모은 돈·집값은 100 미만이면 억(큰 숫자는 원)
+    if (r.unit === "" || r.unit === "원") {
+      if (r.unit === "") {
+        if (v >= 1e6) v /= 1e4;
+        else if ((k === "cash" || k === "price" || k === "loan") && v < 100) v *= 1e4;
+      }
+      if (v < 1 && v !== 0) { i = r.e; pe = r.e; continue; }
+    }
+    if (k === "minc" && v > 1e4) k = "unk";
+    if (k === "inc" && v < 1000 && r.unit !== "억") k = "minc";
+    if (k === "minc" && v >= 3000 && !/월급|월\s*소득|월\s*수입/.test(b)) k = "inc";
+    if (k === "price" && r.unit === "억" && v % 1e4 === 0 && /^\s*대(?=[\s의로인에이]|$)/.test(f)) v += 1e4; // 5억대 = 6억 아래
+    v = Math.round(v * 100) / 100;
+    // 지울 자리: 앞말(가까울 때)부터 뒷말까지
+    const se = r.e + (new RegExp("^\\s*(?:원)?\\s*(?:정도|쯤|가량|대|선|내외|안팎)?\\s*(?:이하|이내|미만|아래|밑|안쪽|안(?=[\\s에으의인]|$)|짜리|까지|이상|초과)?" + PT).exec(f)?.[0].length ?? 0);
+    const o1 = [F_OWN, F_EARN, F_PAY, F_GET].map((re) => re.exec(f)).find(Boolean), own = o1 && [o1[0] + /^[가-힣]*/.exec(f.slice(o1[0].length))![0]];
+    const st = adj && ks >= 0 ? i - (b.length - ks) : i;
+    // '6천~7천': 내 돈은 작은 쪽, 집값은 큰 쪽
+    const prev = out[out.length - 1];
+    if (prev && /^\s*(~|-|에서|부터)\s*$/.test(s.slice(pe, i)) && !d) {
+      if (k === "price" || prev.k === "price") { prev.k = "price"; prev.v = v; }
+      else if (prev.k === "unk" && k === "unk") { prev.k = "price"; prev.v = v; }
+      else if (prev.k === "unk") prev.k = k;
+      prev.e = own ? r.e + own[0].length : se; pe = r.e; i = r.e; continue;
+    }
+    out.push({ k, v, s: st, e: own ? r.e + own[0].length : se, gross, d, ...(mon ? { m: true } : {}), ...(k === "price" && /^\s*(원)?\s*(정도|대)?\s*(이상|초과|넘는)/.test(f) ? { lo: true } : {}) });
+    pe = r.e; i = r.e;
+  }
+  return out;
+}
+export const isFamily = (s: string) => FAMILY.test(s);
+
+/** 금액이 있던 자리를 비움 */
+export function blank(s: string, as: { s: number; e: number }[]): string {
+  let r = s;
+  for (const a of as) r = r.slice(0, a.s) + " ".repeat(Math.max(0, a.e - a.s)) + r.slice(a.e);
+  return r;
+}
+
+declare const safe: unique symbol;
+/** 외부로 보내도 되는 글(safeOut만 만들 수 있음) */
+export type SafeText = string & { [safe]: true };
+/** 숫자 뒤에 이 단위가 있을 때만 보냄(집 조건). 나이·가족 수·날짜·비율은 내 얘기일 수 있어 안 보냄 */
+const OKU = /^\s*(년|분|시간|km|킬로|키로|m(?![a-z])|미터|㎡|제곱|평|세대|층|호선|단지)/i;
+const PRIV = /(연봉|월급|급여|소득|수입|벌이|상여|성과급|실\s*수령|세전|세후|신용\s*등급|신용\s*점수|신용\s*대출|마통|빚|부채|재산|자산|저축|저금|예금|적금|통장|현금|종잣돈|시드|모은\s*돈|대출)[가-힣]*/g;
+/** 외부 AI로 나가는 글은 모두 이 함수를 거친다. 금액·내 돈 낱말을 빼고, 그래도 금액이나 모르는 숫자가 남으면 null */
+export function safeOut(t: string): SafeText | null {
+  const s = norm(t);
+  const as = readMoney(s, { home: true });
+  if (as.some((a) => a.k === "unk")) return null; // 내 돈인지 집값인지 모르면 되묻기가 먼저
+  let r = blank(s, as).replace(PRIV, " ");
+  // 남은 금액: 억·만 원·천만, 한글 숫자, 모르는 숫자
+  r = r.replace(/(몇|수)\s*(십|백|천)?\s*(억|천만|백만|만)\s*원?/g, " ").replace(/억대/g, " ");
+  if (readMoney(r).length) return null;
+  if (/(^|[^기추가-힣])억|[일이삼사오육칠팔구십백천]\s*억|만\s*원|천\s*만|백\s*만|[일이삼사오육칠팔구][천백]\s*(만|원)/.test(r)) return null;
+  if (/(^|\s)(?=\S*[천백십])[일이삼사오육륙칠팔구천백십만억]{2,}/.test(r)) return null; // 한글로 쓴 오천·구백
+  if (/(^|[^가-힣])(한|두|세|네|서너|두세|다섯|여섯|일곱|여덟|아홉|열|몇)\s*(장|개)(?=\s|$|반|정|쯤|이|은|을|모|있|들|으로)/.test(r.replace(/(방|욕실|화장실)\s*[가-힣]{1,2}\s*개/g, "$1")) || /큰\s*거/.test(r)) return null; // 은어 금액: 두 장(=2억)
+  for (const m of r.matchAll(/\d+(?:\.\d+)?/g)) if (!OKU.test(r.slice(m.index! + m[0].length))) return null;
+  r = r.replace(/\s+/g, " ").trim().slice(0, 200);
+  return r ? (r as SafeText) : null;
+}
