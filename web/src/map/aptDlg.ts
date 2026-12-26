@@ -8,6 +8,9 @@ import { BRAND, SYM, findName, inDong, josa, keyOf, likeName, mayName, optLabels
 import type { Foc } from "./aptAns";
 import type { BandK } from "./aptVal";
 import { blank, homeWord, type Amt } from "./money";
+import { todayKST } from "./policy";
+import { leafsOf } from "./aplAns";
+import { askTo, regAll, regAns, type AskTo } from "./jeoDlg";
 import type { Btn, Dlg, Env, Out, Step } from "./dlg";
 
 export interface Wk { n: string; lat: number; lng: number }
@@ -23,16 +26,19 @@ const DESC = /[가-힣](?:은|는|한|운|던|된|인|린|난|른|큰|싼|될|�
 const noLive = (s: string) => s.replace(/사는\s*데(는|에|도)?/g, (m) => " ".repeat(m.length)), desc = (s: string) => DESC.test(noLive(s)); // '그라시움 사는 데 괜찮아'는 그 단지 이야기
 /** 집을 말하는 보통 낱말. 이름 조각이나 줄임말로 맞아도 단지가 아님(이름이 똑같을 때만 단지) */
 const ORDW = /^([가-힣]{0,3}공원|펜트하우스|신도시|[구원]도심|나홀로?|바닷가?|강가|한강변|실거주|투자|[가-힣]{2,5}용|[가-힣]{1,3}집|택지지구?|전원주택|테라스하우스|타운하우스|전월세?|미니|추진|사이|주기|라인|KTX|SRT|GTX|IC|\d+년차|로[얄열][층동]|[가-힣]{1,2}세권|[가-힣]{1,2}뷰|스타필드|이마트|코스트코|스타벅스|다이소|메이저|브랜드|원룸|투룸|쓰리룸)$/i;
-/** near 그 단지 근처 찾기 · go 단지 화면·구·시 화면으로 안내 */
+/** near 그 단지 근처 찾기 · go 전세 위험 신호·규제지역 */
 type Op = "sum" | "cmp" | "add" | "ban" | "near" | "go";
 /** 단지 하나를 가리키는 말: 정해진 것 또는 후보 */
 interface Part { a?: AptRef; n: string; hs?: AptRef[]; /** 같은 이름 · 비슷한 이름 · 동 */ y?: "same" | "like" | "dong" }
 /** 함께 말한 것(단지를 고르는 동안에도 남음) */
-interface Ex { /** 내 돈 넣기 */ m?: boolean; size?: BandK; foc?: Foc; /** 말한 집값(만 원) */ p?: number; /** 답에 한 번 붙일 줄 */ note?: string[]; /** near: 단지 이름을 뺀 나머지 말 */ rest?: string; /** near: 그 단지보다 싼 곳 */ than?: boolean; /** go: 전세 위험 · 규제지역 */ to?: "risk" | "reg"; /** 직장 넣기 */ w?: boolean; /** 어디가 낫다고는 답하지 않음 */ ban?: boolean }
-export type AptAsk = { k: "apt"; op: Op; ps: Part[]; at: number; x?: Ex } | { k: "with" } | { k: "cw" };
-export type AptGoal = { k: "apt" | "cmp"; foc?: Foc; /** 내 돈·직장을 넣겠다고 함 */ m?: boolean; w?: boolean; ban?: boolean; /** 답에 한 번만 쓰고 지움 */ p?: number; note?: string[] };
+interface Ex { /** 내 돈 넣기 */ m?: boolean; size?: BandK; foc?: Foc; /** 말한 집값(만 원) */ p?: number; /** 답에 한 번 붙일 줄 */ note?: string[]; /** near: 단지 이름을 뺀 나머지 말 */ rest?: string; /** near: 그 단지보다 싼 곳 */ than?: boolean; /** go: 전세 위험 신호 · 규제지역 */ to?: AskTo; /** go: 말한 보증금(만 원) */ dep?: number | null; /** 직장 넣기 */ w?: boolean; /** 어디가 낫다고는 답하지 않음 */ ban?: boolean }
+export type AptAsk = { k: "apt"; /** fav·fdel 관심단지에 담기·빼기(favDlg.ts) */ op: Op | "fav" | "fdel"; ps: Part[]; at: number; x?: Ex } | { k: "with" } | { k: "cw" };
+export type AptGoal = { k: "apt" | "cmp"; foc?: Foc; /** 내 돈·직장을 넣겠다고 함 */ m?: boolean; w?: boolean; ban?: boolean; /** 답에 한 번만 쓰고 지움 */ p?: number; note?: string[];
+  /** 전세 위험 신호(dep 말한 보증금) */ jeo?: boolean; dep?: number | null };
 /** 집 찾기로 넘김: rest를 새 말로 읽음. near가 있으면 그 단지의 구·시에서, than이면 그 단지보다 싼 곳만 */
 export interface Near { near: AptRef | null; rest: string; than?: boolean }
+/** 전세보증보험 물음(askDlg.ts가 답함). 말한 단지가 하나로 정해졌으면 ask(수도권인지 알 수 있음) */
+export interface AskApt { ask: AptRef | null }
 /** dlg.ts가 넣어 주는 것(서로 부르는 고리를 피하려고) */
 export interface Help { go: (d: Dlg, e: Env) => Step; take: (d: Dlg, as: Amt[], s: string, e: Env, r: Read) => unknown; other: (s: string, r: Read, d: Dlg) => boolean; /** 대출금(만 원)의 월 상환 글 */ loan: (v: number, e: Env) => string }
 
@@ -64,7 +70,8 @@ const HOUSE = /(^|\s)(집|곳|데|동네|지역|마을)(은|는|이|가|을|를|
 /** 다른 화면에서 답하는 말 */
 const OUT = /청약|분양|특공|가점|보증\s*보험|전세\s*(사기|위험|계약|가\s*위험|.{0,4}안전)|깡통|계약\s*(할|하기|전|서|때)|규제\s*지역|디딤돌|보금자리|GTX/i;
 const RISK = /보증\s*보험|전세\s*(사기|위험|계약|가\s*위험|.{0,4}안전)|깡통|계약\s*(할|하기|전|서|때)/, REG = /규제\s*지역/;
-export const RISK_T = "전세 위험 신호와 계약 확인 목록은 단지 화면에 있어요.", REG_T = "규제지역인지는 구·시 화면에 표시돼요.";
+/** 전세 위험을 보던 중 새 보증금만 말함('그럼 5억이면?') · 다른 단지만 말함('잠실엘스는?') */
+const DEP2 = /^(그럼|그러면|만약|혹시)?\s*(전세\s*(가|금|보증금)?\s*|보증금\s*(이|은)?\s*)?[\d.,억천백만원\s]+(이?면|이라면|은|는|일\s*때|에)?(\s*(괜찮|어때|위험)\S*)?\s*[?!.~]*$/, ALSO = /^(그럼|그러면|혹시)?\s*(은|는|도)?(요)?\s*[?!.~]*$/;
 /** 단지 이름 바로 뒤: 근처 · 말고 · 살고 있는데 */
 const NEAR = /^\s*(의|에|에서)?\s*(바로\s*)?(근처|주변|인근|부근|옆|가까(이|운)|비슷|같은|처럼|만큼|급(으로|의)?(?=\s|$))/, NOTIT = /^\s*(은|는|을|를)?\s*(말고|제외하고|제외한|빼고|아닌|대신)/, OFF = /^\s*(은|는|을|를)?\s*(말고|대신|빼|제외|지우|지워|삭제|아니고|아니라)/, LIVE = /^\s*(에|에서)?\s*(살고|사는데|사는\s*중|사시|살아|살다가|거주)/;
 const LIVE1 = /(^|\s)(에|에서)?\s*(살고|사는데|사는\s*중|사시|살아|살다가|거주)[가-힣]*(\s*(있|중)[가-힣]*)?/, CHEAP = /(^|[^가-힣])(?:(?:좀|조금|훨씬|더)\s*)*(?:싼|저렴한|싸고|싸면서|저렴하고|저렴하면서)(?=\s|$)/;
@@ -289,6 +296,8 @@ function power(w: string[], y: string, h: Hit, e: Env, apt: boolean): number {
   return 3;
 }
 
+/** 그 단지가 관심단지에 있으면 그 칸 */
+const favOf = (a: AptRef, e: Env) => (e.fav ?? []).find((f) => f.i === a.i);
 /** 여러 후보를 물어보는 글 */
 export function aptAskOut(q: AptAsk, d: Dlg, e: Env): Out {
   const info = d.info;
@@ -303,12 +312,13 @@ export function aptAskOut(q: AptAsk, d: Dlg, e: Env): Out {
 }
 
 /** 모은 단지들로 할 일. 정하지 못한 것이 있으면 하나만 되물음 */
-function settle(d: Dlg, op: Op, ps: Part[], e: Env, h: Help, x: Ex = {}): Step | Near {
+function settle(d: Dlg, op: Op | "fav" | "fdel", ps: Part[], e: Env, h: Help, x: Ex = {}): Step | Near {
   const at = ps.findIndex((p) => !p.a);
   if (at >= 0) { const q: AptAsk = { k: "apt", op, ps: ps.map(({ a, n, hs, y }) => ({ a, n, hs, y })), at, x }; d.ask = q; const out = aptAskOut(q, d, e); d.info = []; return { d, out }; }
   const as = uniq(ps.map((p) => p.a!)), foc = x.foc ?? (op === "add" && d.goal?.k === "cmp" ? d.goal.foc : undefined);
   if (op === "near") return { near: as[as.length - 1], rest: x.rest ?? "", ...(x.than ? { than: true } : {}) };
-  if (op === "go") { if (as.length === 1) { d.ap = { ...d.ap, cur: as[0] }; d.goal = { k: "apt" }; } return goOut(d, as, x.to!); }
+  if (op === "go") return goOut(d, as, x, e, h);
+  if (op === "fav" || op === "fdel") { const info = d.info; d.info = []; return { d, out: { k: "fav", g: { q: op === "fav" ? { k: "put", as } : { k: "del", keys: as.flatMap((a) => favOf(a, e)?.key ?? []) } }, x: null, info } }; }
   // 새로 꺼낸 단지면 앞에서 고른 면적은 잊음(같은 단지를 다시 물으면 그대로)
   const cur0 = d.ap.cur, once = { ...(x.m ? { m: true } : {}), ...(x.note ? { note: x.note } : {}) };
   if (op !== "add") d.ap = { ...d.ap, size: x.size ?? (as.length === 1 && cur0 && same(cur0, as[0]) ? d.ap.size : null) };
@@ -327,11 +337,18 @@ function settle(d: Dlg, op: Op, ps: Part[], e: Env, h: Help, x: Ex = {}): Step |
   return h.go(d, e);
 }
 function needMore(d: Dlg, e: Env): Step { const q: AptAsk = { k: "with" }; d.ask = q; d.todo = []; d.plus = 0; const out = aptAskOut(q, d, e); d.info = []; return { d, out }; }
-/** 단지 화면(전세 위험)·구·시 화면(규제지역)으로 안내 */
-function goOut(d: Dlg, as: AptRef[], to: "risk" | "reg"): Step {
-  const li = as.filter((a, k) => as.findIndex((b) => b.li === a.li) === k);
-  return { d, out: { k: "txt", t: to === "risk" ? RISK_T : REG_T, btns: to === "risk" ? as.map((a) => DTL(a, as.length > 1)) : li.map((a) => ({ t: `${a.f} 보기`, nav: "leaf", li: a.li })) } };
+/** 단지의 전세 위험 신호(화면이 값을 받아 jeoAns로)·규제지역 */
+function goOut(d: Dlg, as: AptRef[], x: Ex, e: Env, h: Help): Step {
+  // 새로 꺼낸 단지면 앞에서 고른 면적은 잊음
+  if (as.length === 1) { d.ap = { ...d.ap, size: x.size ?? (d.ap.cur && same(d.ap.cur, as[0]) ? d.ap.size : null), cur: as[0] }; d.goal = { k: "apt" }; }
+  else { d.ap = { ...d.ap, size: x.size ?? d.ap.size, set: as.slice(0, MAXN), cur: null }; d.goal = { k: "cmp" }; }
+  if (x.to === "reg") { const L = leafsOf(e.P), li = [...new Set(as.map((a) => a.li))]; return { d, out: { k: "ask", v: regAns(li, li.map((i) => L[i].f).join("·"), L, e.ask?.d ?? todayKST()) } }; }
+  if (as.length === 1) { d.goal = { k: "apt", jeo: true, dep: x.dep ?? null }; return h.go(d, e); }
+  const info = d.info; d.info = [];
+  return { d, out: { k: "jeo", as: d.ap.set, dep: x.dep ?? null, size: d.ap.size, info } };
 }
+/** 지금 이야기하는 단지: 앞서 말한 뒤 새로 연 단지, 없으면 직전 답의 단지나 보고 있는 단지(apl: 청약 공고를 이야기하던 중이면 보던 단지는 아님) */
+export const curApt = (d: Dlg, e: Env, apl: boolean): AptRef | null => newV(d, e) ?? (d.goal?.k === "apt" ? d.ap.cur : null) ?? (apl || d.goal?.k === "cmp" ? null : e.view ?? null);
 /** 버튼·카드에서 단지를 비교에 넣음 */
 export function putCmp(d0: Dlg, a: AptRef, e: Env, h: Help): Step {
   const d: Dlg = { ...d0, info: [], ask: null, todo: [], left: "" };
@@ -443,10 +460,10 @@ export function dropNames(t: string, ix: Ix | null | undefined, e: Env): { t: st
 }
 
 /** 단지 말이면 다음 단계, 집 찾기로 넘기면 Near, 아니면 null. only: 되묻기에 답하는 중이라 단지를 새로 꺼낸 말만 봄 */
-export function aptStep(d0: Dlg, s0: string, e: Env, h: Help, only = false): Step | Near | null {
+export function aptStep(d0: Dlg, s0: string, e: Env, h: Help, only = false): Step | Near | AskApt | null {
   const s = parkN(s0), d: Dlg = { ...d0, chips: [...d0.chips], todo: [...d0.todo], info: [] }, seen = e.view?.i ?? null, ix = e.ix;
   const r = readSay(s, e.P, d.chips), q = d.ask;
-  const out = (x: Step | Near | null): Step | Near | null => (x && "out" in x ? { d: { ...x.d, ap: { ...x.d.ap, seen } }, out: x.out } : x);
+  const out = (x: Step | Near | AskApt | null): Step | Near | AskApt | null => (x && "out" in x ? { d: { ...x.d, ap: { ...x.d.ap, seen } }, out: x.out } : x);
   const fresh = () => { d.ask = null; d.todo = []; d.left = ""; d.plus = 0; };
   const T = (t: string, ...btns: Btn[]): Step => { fresh(); return { d, out: { k: "txt", t, btns } }; };
   /** 정식 이름을 비운 글: 말의 종류는 여기서 봄 */
@@ -541,15 +558,17 @@ export function aptStep(d0: Dlg, s0: string, e: Env, h: Help, only = false): Ste
   const rg = rr.chips.flatMap((c) => (c.t === "region" ? c.li : []));
   if (rg.length) for (const p of g.ps) if (p.hs) { const m = p.hs.filter((x) => rg.includes(x.li)); if (m.length) { p.hs = m; if (m.length === 1) { p.a = m[0]; p.n = m[0].n; } } }
 
-  // 3) 다른 화면에서 답하는 말: 전세 위험·규제지역은 말한 단지의 화면으로
-  if (OUT.test(s)) {
-    const to = RISK.test(s) ? "risk" : REG.test(s) ? "reg" : null;
-    if (!to || (only && !g.ps.length)) return null;
-    if (g.ps.length) { fresh(); return out(settle(d, "go", g.ps, e, h, { to })); }
-    if (rg.length) return null;
-    const as = d.goal?.k === "cmp" && set.length > 1 ? set : d.goal?.k === "apt" && d.ap.cur ? [d.ap.cur] : e.view ? [e.view] : [];
-    if (!as.length) return null;
-    fresh(); return out(goOut(d, as, to));
+  // 3) 단지의 전세 위험 신호·보증보험·규제지역. 청약·정책대출처럼 단지와 상관없는 말은 여기서 끝
+  const jeo0 = d.goal?.k === "apt" && d.goal.jeo ? d.goal : null, one1 = r.amts.length === 1 && !r.amts[0].d && r.amts[0].v >= 1000 ? r.amts[0].v : null;
+  const rk = askTo(s, r.amts) ?? (jeo0 && !banned && one1 && !g.ps.length && DEP2.test(s) ? { to: "jeo" as const, dep: one1 } : jeo0 && !banned && g.ps.length === 1 && !r.amts.length && ALSO.test(blank(rest, []).replace(/\s+/g, " ").trim()) ? { to: "jeo" as const, dep: jeo0.dep ?? null } : null);
+  if (rk || OUT.test(s)) {
+    if (!rk || (only && !g.ps.length)) return null;
+    const sz = rr.chips.find((c) => c.t === "size") as { v: string } | undefined, x: Ex = { to: rk.to, dep: rk.dep, ...(sz && sz.v !== "all" ? { size: sz.v as BandK } : {}) };
+    const as = g.ps.length ? null : rg.length || (rk.to === "reg" && regAll(s)) ? [] : d.goal?.k === "cmp" && set.length > 1 && !nv ? set : [curApt(d, e, false)].filter((a): a is AptRef => !!a);
+    if (as && !as.length) return null;
+    fresh();
+    if (rk.to === "hug") return { ask: as ? (as.length === 1 ? as[0] : null) : g.ps.length === 1 ? g.ps[0].a ?? null : null };
+    return out(as ? goOut(d, as, x, e, h) : settle(d, "go", g.ps, e, h, x));
   }
 
   // '○○보다'·'○○하고'처럼 이름 하나에 붙은 끝말
@@ -838,3 +857,5 @@ function workOf(r: Read, s: string, e: Env, any = false): Wk | null {
 /** 직장은 한 곳: 찾기 조건의 출퇴근 장소도 같은 곳으로(조건을 새로 만들지는 않음) */
 function setWork(d: Dlg, w: Wk) { d.ap = { ...d.ap, work: w }; d.chips = d.chips.map((c) => (c.t === "cm" ? { ...c, n: w.n, lat: w.lat, lng: w.lng } : c)); }
 function setSize(d: Dlg, r: Read) { const c = r.chips.find((x) => x.t === "size") as { v: string } | undefined; if (c && c.v !== "all") d.ap = { ...d.ap, size: c.v as BandK }; }
+// 관심단지 대화(favDlg.ts)가 같이 쓰는 말 읽기
+export { NODEST, OUT, PUA, alts, curOf, favOf, focOf, known, mark, moneyIn, newV, notFound, parts, setWork, settle };

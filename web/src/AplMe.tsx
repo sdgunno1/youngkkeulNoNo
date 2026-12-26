@@ -1,6 +1,6 @@
 // 내 청약 정보: 한 번 적으면 이 기기(localStorage "ynApl")에만 저장하고, 가점·특별공급 가능성·'내게 맞는 공고' 판정에 쓴다
 // 계산은 map/apl.ts(순수 함수). 서버로 보내지 않는다
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { HBar, More } from "./viz";
 import { ResetBtn } from "./ui";
 import { ME0, score, specials, rank1, areaTxt, depRule, depRuleTxt, depRuleNext, ZONE_TXT, SP_IDX, INC, type AplMe, type Notice, type Sp, type St } from "./map/apl";
@@ -11,11 +11,28 @@ const KEY = "ynApl";
 export function loadMe(): AplMe {
   try { return { ...ME0, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { ...ME0 }; }
 }
+const KS = Object.keys(ME0) as (keyof AplMe)[];
+/** 저장한 내 청약 정보에서 적은 칸만(AI 대화용). 이 화면에서 저장하면 모든 칸이 들어 있으므로, 만 나이를 안 적었으면 처음 값에서 바꾼 칸만 적은 것으로 봄. 적은 적이 없으면 null */
+export function savedMe(): Partial<AplMe> | null {
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY) || "null") as Partial<AplMe> | null;
+    if (!o || typeof o !== "object") return null;
+    const ks = KS.filter((k) => k in o), form = ks.length === KS.length && !(o.age! > 0), p = ks.filter((k) => !form || o[k] !== ME0[k]).map((k) => [k, o[k]]);
+    return p.length ? (Object.fromEntries(p) as Partial<AplMe>) : null;
+  } catch { return null; }
+}
+/** AI 대화에서 들은 칸만 더해 저장(다른 칸은 그대로 둠). 청약 화면이 열려 있으면 다시 읽게 알림 */
+export function saveMe(p: Partial<AplMe>): boolean {
+  try { localStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(KEY) || "{}"), ...p })); } catch { return false; }
+  dispatchEvent(new Event("yn:aplme"));
+  return true;
+}
 /** 모든 칸이 처음 값(ME0)인지 */
-const isMe0 = (m: AplMe) => (Object.keys(ME0) as (keyof AplMe)[]).every((k) => m[k] === ME0[k]);
+const isMe0 = (m: AplMe) => KS.every((k) => m[k] === ME0[k]);
 /** 내 청약 정보 상태(바꾸면 바로 저장, 모두 처음 값이면 저장본을 지움 — 초기화) */
 export function useAplMe(): [AplMe, (p: Partial<AplMe>) => void] {
   const [m, setM] = useState<AplMe>(loadMe);
+  useEffect(() => { const f = () => setM(loadMe()); addEventListener("yn:aplme", f); return () => removeEventListener("yn:aplme", f); }, []);
   const set = (p: Partial<AplMe>) => setM((o) => {
     const n = { ...o, ...p };
     try { if (isMe0(n)) localStorage.removeItem(KEY); else localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* 저장 못 해도 화면은 동작 */ }
@@ -91,11 +108,12 @@ function ScoreBox({ m, d }: { m: AplMe; d?: string }) {
   );
 }
 
-/** 청약 목록 위: 내 정보 입력 + 가점 + 특별공급 가능성 */
-export function MyAplBox({ m, set }: { m: AplMe; set: (p: Partial<AplMe>) => void }) {
+/** 청약 목록 위: 내 정보 입력 + 가점 + 특별공급 가능성. fold: 접어 둠(AI 대화에서 목록을 보러 왔을 때) */
+export function MyAplBox({ m, set, fold }: { m: AplMe; set: (p: Partial<AplMe>) => void; fold?: boolean }) {
   const filled = m.age > 0, d = todayKST(), S48 = val("sp48", d);
-  const [open0] = useState(!filled); // 처음 열 때만 정함(적는 도중 접히지 않게)
-  const [ver, setVer] = useState(0); // 초기화하면 입력칸을 새로 그림(칸마다 적던 글자를 들고 있어서)
+  const [open0] = useState(!filled && !fold); // 처음 열 때만 정함(적는 도중 접히지 않게)
+  const [ver, setVer] = useState(0); // 초기화하거나 AI 대화에서 저장하면 입력칸을 새로 그림(칸마다 적던 글자를 들고 있어서)
+  useEffect(() => { const f = () => setVer((n) => n + 1); addEventListener("yn:aplme", f); return () => removeEventListener("yn:aplme", f); }, []);
   const L = specials(m);
   const okN = L.filter((s) => s.st !== "no").length;
   return (

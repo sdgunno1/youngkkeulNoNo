@@ -40,7 +40,7 @@ export function moneyOf(f: Fact, x: Bud) {
   const n = need({ price: f.p, first: x.first, over85: f.area != null && f.area > val("rural").area, etc: x.etc, pd: f.pd }, lim(f.reg, f.jb, x.rate, x.yrs, x), x.cash, x.rate, x.yrs);
   return { mx, gap, over: gap >= MIN, cash: Math.max(0, n.cash), short: n.short, lack: n.short >= MIN, pay: n.pay, loan: n.loan };
 }
-const asmOf = (x: Bud | null) => (x ? `금리 ${x.rate}%(${(LTYPES.find(([k]) => k === x.ltype) ?? LTYPES[0])[1]}) · ${x.yrs}년 원리금균등 · 생애최초 ${x.first ? "맞음" : "아님"} 가정 · 참고용` : "참고용");
+export const asmOf = (x: Bud | null) => (x ? `금리 ${x.rate}%(${(LTYPES.find(([k]) => k === x.ltype) ?? LTYPES[0])[1]}) · ${x.yrs}년 원리금균등 · 생애최초 ${x.first ? "맞음" : "아님"} 가정 · 참고용` : "참고용");
 const NA = "자료 없음";
 const stnT = (f: Fact) => (f.stn ? { v: f.stn.n, s: `${f.ap ? "≈" : ""}${dist(f.stn.d)}` } : { v: NA });
 const schT = (f: Fact) => (f.es.length ? { v: f.es.join("·") + (f.esN > f.es.length ? " 외" : ""), s: f.sch != null ? `${f.ap ? "≈" : ""}${dist(f.sch)}` : undefined } : { v: NA });

@@ -66,11 +66,11 @@ export function RailSheet({ r }: { r: Rail }) {
 
 /** n: 공고 판정 정보(map/apl.ts noticeOf — 규제 여부·면적·옛 광주/전남) */
 export interface AplRow { i: number; k: string; t: string; name: string; addr: string; hh: number; date: string; pub: boolean; sp: number[] | null; amt: number[]; n: Notice }
-/** grp: 지도에서 같은 자리 묶음 표를 눌러 연 목록(그 자리 공고만) */
-export interface AplList { asOf: string; rows: AplRow[]; grp?: boolean }
+/** grp: 지도에서 같은 자리 묶음 표를 눌러 연 목록(그 자리 공고만) · h: AI 대화에서 찾은 목록의 제목(찾은 그대로 보이게 '내게 맞는 공고만'은 꺼 둠) */
+export interface AplList { asOf: string; rows: AplRow[]; grp?: boolean; h?: string }
 export function AplListSheet({ d }: { d: AplList }) {
   const [m, set] = useAplMe();
-  const [on, setOn] = useState(() => localStorage.getItem("ynAplF") === "1");
+  const [on, setOn] = useNavState("mine", () => !d.h && localStorage.getItem("ynAplF") === "1");
   // '예산 안만'·'사는 지역만' 칩: 공고에 갔다가 뒤로 오면 그대로(navMem.ts)
   const [budOn, setBud] = useNavState("budOn", false);
   const [area, setArea] = useNavState("area", false);
@@ -83,9 +83,9 @@ export function AplListSheet({ d }: { d: AplList }) {
   const shown = on && filled ? rows.filter((o) => o.x!.ok) : rows;
   return (
     <>
-      <Head t="청약·분양" m={d.grp ? `지도 같은 자리 공고 ${d.rows.length}곳 · 청약홈 ${d.asOf}` : `최근 180일 공고 ${d.rows.length}곳 · 청약홈 ${d.asOf}`} />
+      <Head t={d.h ?? "청약·분양"} m={d.h ? `공고 ${d.rows.length}곳 · 청약홈 ${d.asOf}` : d.grp ? `지도 같은 자리 공고 ${d.rows.length}곳 · 청약홈 ${d.asOf}` : `최근 180일 공고 ${d.rows.length}곳 · 청약홈 ${d.asOf}`} />
       <div className="sec" style={top0}>
-        <MyAplBox m={m} set={set} />
+        <MyAplBox m={m} set={set} fold={!!d.h} />
         <label className="tgl" style={{ marginTop: 10 }}>내게 맞는 공고만<input type="checkbox" className="sw" checked={on} onChange={(e) => tgl(e.target.checked)} /></label>
         {on && !filled && <div className="cap">위 '내 청약 가점'에 만 나이부터 적어 주세요(그 전에는 모두 보여 줘요)</div>}
         {on && filled && (m.dep == null || m.head == null || m.win5 == null || m.pays == null) && <div className="cap">'(확인 필요)': 통장에 넣은 돈·납입 횟수·세대주·최근 5년 안 당첨 중 안 적은 칸이 있어요. 적으면 판정해요</div>}

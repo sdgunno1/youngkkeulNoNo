@@ -10,10 +10,12 @@ import { Head, ResetBtn } from "./ui";
 import { More } from "./viz";
 import { FBON } from "./feedback";
 import { budMax, budSaved, lim, type Bud } from "./map/budget";
-import { addAi, addPri, readSay } from "./map/say";
+import { addAi, addPri, leftTxt, readSay } from "./map/say";
+import { keepIn } from "./map/money";
+import { eokT } from "./map/dlg";
 import { need } from "./map/costs";
 import { eok, eokM, dist } from "./map/util";
-import { CHIPS, PRI0, PRI_KEYS, PRI_NAME, RULES, REGION_NA, chipTxt, keyFacts, type Chip, type ChipT, type Hit, type Pri, type PriKey, type Size } from "./map/rank";
+import { CHIPS, JALL, PRI0, PRI_KEYS, PRI_NAME, RULES, REGION_NA, chipTxt, isJ, keyFacts, noClash, srchQ, type Chip, type ChipT, type Hit, type Pri, type PriKey, type Size } from "./map/rank";
 import { QMAX, findPlace, parseChips, type Places } from "./map/ai";
 import { askAi, budTxt, goMap, rankWith, runScope, scopeOf, type RankPre, type Res } from "./rankCore";
 import { useNavState } from "./navMem";
@@ -42,12 +44,14 @@ function load(P: Places | null): { chips: Chip[]; pri: Pri } {
 const save = (chips: Chip[], pri: Pri, P: Places | null) => { try { localStorage.setItem(LS, JSON.stringify({ ...ser(chips, P), pri })); } catch { /* 저장 못 해도 동작 */ } };
 
 /** 값 글자(칩 종류별 단위) */
-const vTxt = (t: ChipT, v: number) => (t === "pmax" ? `${v}억` : t === "cm" ? `${v}분` : t === "age" ? `${v}년` : t === "hh" ? `${v.toLocaleString()}+` : t === "jr" ? `${v}%` : dist(v));
+const vTxt = (t: ChipT, v: number) => (t === "jmax" && v >= JALL ? "상관없음" : t === "pmax" || t === "jmax" ? `${v}억` : t === "cm" ? `${v}분` : t === "age" ? `${v}년` : t === "hh" ? `${v.toLocaleString()}+` : t === "jr" ? `${v}%` : dist(v));
 const SIZE_OPT: [Size, string][] = [["59", "59㎡형"], ["84", "84㎡형"], ["L", "대형"]];
-const ADD_ORDER: Exclude<ChipT, "miss">[] = ["bud", "pmax", "region", "cm", "place", "stn", "sch", "aca", "age", "size", "hh", "jr"];
+const ADD_ORDER: Exclude<ChipT, "miss">[] = ["bud", "pmax", "jmax", "region", "cm", "place", "stn", "sch", "aca", "age", "size", "hh", "jr"];
 const HINT = "ynAiHint";
 /** 우선순위 한 줄: 높은 순 3개(같으면 기본 순서) */
 export const priLine = (pri: Pri) => PRI_KEYS.filter((k) => pri[k] > 0).sort((a, b) => pri[b] - pri[a] || PRI_KEYS.indexOf(a) - PRI_KEYS.indexOf(b)).slice(0, 3).map((k) => PRI_NAME[k]).join(" > ") || "모두 안 봄";
+/** 전세로 찾은 카드의 큰 값: 전세 보증금 중위값과 건수, 그 옆에 전세가율(최근 1년) */
+export const JP = ({ h }: { h: Hit }) => <>{eokT(h.p)} <small>{h.jn}건{h.jr != null && ` · 전세가율 ${h.jr}%`}</small></>;
 /** 예산 판정 글자(내 예산이 켜져 있을 때만) */
 export const fitTxt = (f: Hit["fit"]) => (f === "in" ? "예산 안" : f === "near" ? "예산 근접" : f === "out" ? "예산 초과" : "");
 /** '예산 안' 칩을 사용자가 뺐는지(이 기기 "ynRankNb"). 뺐으면 내 예산이 있어도 다음에 저절로 넣지 않음 */
@@ -93,7 +97,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
     // 내 예산이 없으면 '예산 안'은 거르지 못하므로 칩도 보이지 않게 뺌
     if (!budSaved()) s.chips = s.chips.filter((c) => c.t !== "bud");
     // 내 예산을 저장했으면 '예산 안' 칩을 기본으로 넣음(지도 색칠과 상관없음). 사용자가 뺐으면 내 예산 화면에서 왔을 때만 넣음
-    if (budSaved() && (d.from === "bud" || !nbGet()) && !s.chips.some((c) => c.t === "bud")) s.chips = [{ t: "bud" }, ...s.chips];
+    if (budSaved() && (d.from === "bud" || !nbGet()) && !s.chips.some((c) => c.t === "bud" || c.t === "jmax")) s.chips = [{ t: "bud" }, ...s.chips];
     return s;
   });
   const { chips, pri } = st;
@@ -138,19 +142,23 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
     if (!t || !P) return;
     try { localStorage.setItem(HINT, "1"); } catch { /* 없어도 동작 */ }
     // 앱이 먼저 읽고 못 읽은 말만 AI로(AI 대화와 같은 길). 연봉·모은 돈은 보내지 않음
-    const a = readSay(t, P), unk = a.amts.find((m) => m.k === "unk"), own = a.amts.some((m) => m.k !== "unk" && m.k !== "price");
+    const a = readSay(t, P, [], { j: true }), unk = a.amts.find((m) => m.k === "unk" && !m.j), own = a.amts.some((m) => !m.j && m.k !== "unk" && m.k !== "price");
+    if (a.wol) { setAiNote({ k: "warn", t: "월세로 찾기는 아직 없어요. 전세나 매매 조건으로 써 주세요" }); return; }
+    if (a.js && !isJ(a.chips)) a.chips.push({ t: "jmax", v: JALL }); // '광명 전세': 보증금은 칩을 눌러 고름
     if (unk) { setAiNote({ k: "warn", t: `${eok(unk.v / 1e4)}이 집값이면 '${+(unk.v / 1e4).toFixed(2)}억 이하'처럼 써 주세요. 모은 돈은 내 예산에 적어 주세요` }); return; }
     const mine = own ? " · 연봉·모은 돈은 보내지 않았어요(내 예산에 적으면 써요)" : "";
     /** 조건 바꾸기. 내 예산 칩은 사용자가 켜 둔 설정이라 말에 없어도 남김 */
     const apply = (cs: Chip[], p2: Pri, dropped = 0, tail = "") => {
-      const c1 = cs.filter((c) => c.t !== "bud"), nc = bs && (a.bud || chips.some((c) => c.t === "bud")) ? [{ t: "bud" } as Chip, ...c1] : c1;
+      const c1 = cs.filter((c) => c.t !== "bud"), nc = bs && !isJ(c1) && (a.bud || chips.some((c) => c.t === "bud")) ? [{ t: "bud" } as Chip, ...c1] : c1;
       set(nc, p2); setEdit(null); setAdding(null);
       const miss = nc.filter((c) => c.t === "miss").length;
       setAiNote({ k: "ok", t: `조건 ${nc.length - miss}개로 바꿨어요${miss ? ` · 못 찾은 말 ${miss}개` : ""}${dropped ? ` · 쓸 수 없는 값 ${dropped}개 뺌` : ""}${tail}${mine}` });
     };
     const ap = addPri(pri, a.pri), read = a.chips.some((c) => c.t !== "miss") || Object.keys(a.pri).length > 0 || (a.bud && bs);
-    if (!a.left) {
-      if (read) apply(a.chips, ap); else setAiNote({ k: "warn", t: `조건으로 바꾸지 못했어요. 아래에서 직접 골라 주세요${mine}` });
+    // 가족·건강·청약·전세 이야기가 있으면 못 읽은 말도 보내지 않음
+    if (!a.left || a.js || keepIn(t)) {
+      const x = leftTxt(a.left);
+      if (read) apply(a.chips, ap, 0, x && ` · 못 읽은 말: ${x}`); else setAiNote({ k: "warn", t: `조건으로 바꾸지 못했어요. 아래에서 직접 골라 주세요${mine}` });
       return;
     }
     setAiBusy(true); setAiNote(null);
@@ -171,7 +179,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
     if (t === "bud") { nbSet(false); if (!bs) { call("goTab", "bud"); return; } }
     const def = CHIPS[t];
     const c: Chip = t === "bud" ? { t } : t === "size" ? { t, v: ((S?.size as Size) && S!.size !== "all" ? S!.size : "84") as Size } : ({ t, v: def.opts![1] } as Chip);
-    set([...chips, c]); setEdit(chips.length); setAdding(null);
+    const cs = noClash(chips, c); set([...cs, c]); setEdit(cs.length); setAdding(null);
   };
   const del = (k: number) => { if (chips[k]?.t === "bud") nbSet(true); set(chips.filter((_, j) => j !== k)); setEdit(null); };
   const upd = (k: number, c: Chip) => set(chips.map((x, j) => (j === k ? c : x)));
@@ -207,7 +215,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
           ))}
           <button className="rch add" onClick={() => { setAdding(adding ? null : "menu"); setEdit(null); }}>+ 조건</button>
         </div>
-        {!bs && <div className="cap">내 예산을 정하면 예산 안 단지만 찾아요 <button className="qb hit" onClick={() => call("goTab", "bud")}>내 예산 정하기</button></div>}
+        {!bs && !isJ(chips) && <div className="cap">내 예산을 정하면 예산 안 단지만 찾아요 <button className="qb hit" onClick={() => call("goTab", "bud")}>내 예산 정하기</button></div>}
         {adding === "menu" && (
           <div className="radd">{ADD_ORDER.filter(can).map((t) => <button key={t} onClick={() => addChip(t)}>{CHIPS[t].n}</button>)}</div>
         )}
@@ -242,10 +250,11 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
               : ec.t === "size" ? <Seg items={SIZE_OPT} cur={ec.v} on={(v) => upd(edit!, { t: "size", v: v as Size })} />
               : (
                 <>
-                  <Seg items={[...new Set([...CHIPS[ec.t].opts!, ec.v])].sort((a, b) => a - b).map((v) => [String(v), vTxt(ec.t, v)] as [string, string])}
+                  <Seg items={[...new Set([...CHIPS[ec.t].opts!, ec.v, ...(ec.t === "jmax" ? [JALL] : [])])].sort((a, b) => a - b).map((v) => [String(v), vTxt(ec.t, v)] as [string, string])}
                     cur={String(ec.v)} on={(v) => upd(edit!, { ...ec, v: +v } as Chip)} />
                   {ec.t === "cm" && <div className="cap">{ec.n ? `${ec.n}까지` : S?.work ? `내 직장(${S.work.n.slice(0, 12)})까지` : "내 예산에서 직장을 정하면 쓸 수 있어요"} · 지하철 추정</div>}
                   {ec.t === "hh" && <div className="cap">세대수 자료가 있는 단지만 남아요(자료는 일부 단지만)</div>}
+                  {ec.t === "jmax" && <div className="cap">같은 면적 전세 보증금의 최근 1년 중위값으로 견줘요. 전세가 3건 이상인 단지만 남아요</div>}
                   {ec.t === "jr" && <div className="cap">최근 1년 같은 면적 매매·전세가 각 3건 이상인 단지만 남아요</div>}
                   {ec.t === "aca" && <div className="cap">학원가: 학원 30곳 이상 모인 곳</div>}
                 </>
@@ -265,7 +274,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
 
       <div className="sec rk lean2">
         <div className="rhead">
-          {busy ? <span>찾는 중…</span> : R && ok ? <span>{R.pass.toLocaleString()}곳 · {ok.area} · {sizeTxt}</span>
+          {busy ? <span>찾는 중…</span> : R && ok ? <span>{R.pass.toLocaleString()}곳 · {ok.area} · {sizeTxt}{R.js && " 전세 중위(최근 1년)"}</span>
             : res && "err" in res ? <span className="ferr">{res.err}</span> : <span />}
           {ok?.inView && <button className="qb" disabled={busy} onClick={run}>이 화면에서 다시</button>}
         </div>
@@ -279,18 +288,18 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
         {R && R.hits.length > 0 && (
           <>
             {R.hits.map((h) => {
-              const n = B && bs ? need({ price: h.p, first: B!.first, over85: R.size === "L", etc: B!.etc }, lim(h.r.reg, h.r.jb, undefined, undefined, B), B!.cash, B!.rate, B!.yrs) : null;
+              const n = B && bs && !R.js ? need({ price: h.p, first: B!.first, over85: R.size === "L", etc: B!.etc }, lim(h.r.reg, h.r.jb, undefined, undefined, B), B!.cash, B!.rate, B!.yrs) : null;
               const ft = fitTxt(h.fit);
               return (
                 <div className="rkc" key={h.r.i}>
                   <div className="rkh"><b className="rkr">{h.rank}</b>
                     <span className="rkt">{h.r.name}<small>{h.r.f.split(" ").pop()} {h.r.umd}{h.r.ap ? " · 위치 근사" : ""}</small></span>
-                    <span className="rkp">{eokM(h.p)}</span></div>
+                    <span className="rkp">{R.js ? <JP h={h} /> : eokM(h.p)}</span></div>
                   <div className="rkf">
                     <span>{keyFacts(h).join(" · ")}{ft && <em className={h.fit}>{ft}{n ? ` · 현금 ${eok(Math.max(0, n.cash))}` : ""}</em>}</span>
                     <span className="rka">
                       <button className="qb" onClick={() => goMap(h.r)}>지도</button>
-                      <a className="qb" href={`https://search.naver.com/search.naver?query=${h.r.q}`} target="_blank" rel="noopener noreferrer">매물</a>
+                      <a className="qb" href={`https://search.naver.com/search.naver?query=${srchQ(h.r, R.js)}`} target="_blank" rel="noopener noreferrer">매물</a>
                     </span>
                   </div>
                   <More>
@@ -328,7 +337,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
             학군 = 배정 초등학교({dist(RULES.sch.good)}~{dist(RULES.sch.bad)})와 학원가({dist(RULES.aca.good)}~{dist(RULES.aca.bad)}) 점수의 평균 ·
             녹지 = 구·시 녹지지역 비율 {RULES.green.good}% 이상 1, {RULES.green.bad}% 이하 0 · 생활시설 = 구·시 인구 10만 명당 문화기반시설 {RULES.life.good}곳 이상 1, {RULES.life.bad}곳 이하 0.
             사이는 직선. 단지 값이 없으면 0, 구·시 통계가 없으면 {REGION_NA}. 같은 점수면 가격 낮은 순.
-            거리는 모두 직선(실제 길은 더 길어요). 가격: 고른 면적의 최근 매매 실거래(국토교통부). 필요 현금은 단지 화면의 '필요한 돈'과 같은 계산.
+            거리는 모두 직선(실제 길은 더 길어요). 가격: 고른 면적의 최근 매매 실거래(국토교통부). 전세로 찾으면 같은 면적대(59㎡형 55~65㎡, 84㎡형 80~90㎡, 대형 100㎡ 이상) 최근 1년 전세 보증금의 중위값(3건 이상). 필요 현금은 단지 화면의 '필요한 돈'과 같은 계산.
             큰 사업장: 국민연금공단 가입 사업장 내역, 출퇴근: 지하철 역간 거리로 낸 추정(버스·대기 빠짐), 학원가: 학원 30곳 이상 모인 곳, 녹지·문화시설: 통계청 KOSIS.
             이 목록은 앱 자료로 낸 참고용이며 매물·시세 전망이나 매수 권유가 아니에요. 매물 보기는 네이버 검색으로 연결돼요.
           </div>

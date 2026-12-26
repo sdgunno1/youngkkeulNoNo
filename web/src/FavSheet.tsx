@@ -4,7 +4,7 @@ import { useNavState } from "./navMem";
 import { NewsBox, type NewsV } from "./AptSheet";
 import { useMemos } from "./Memo";
 
-export interface FavItem { i: number; li: number; key: string; name: string; f: string; p: string; news: NewsV | null }
+export interface FavItem { i: number; li: number; key: string; name: string; f: string; p: string; /** 대표가의 전용면적 */ ar: number | null; news: NewsV | null }
 export interface CmpCell { l: string[]; s?: string }
 export interface Cmp {
   size: string; names: string[]; colors: string[];
@@ -34,7 +34,7 @@ export function FavSheet({ list }: { list: FavItem[] }) {
                     <span onClick={() => call("goApt", a.i, a.li)} style={{ flex: 1 }}>{a.name} <small style={{ color: "#888" }}>{a.f}</small>
                       {memos[a.key] && <small className="mtag" title="내 임장 메모 있음">메모{memos[a.key].r ? ` ${memos[a.key].r}점` : ""}</small>}
                       {a.news && a.news.n > 0 && <small className="ntag">새 거래 {a.news.n}건</small>}</span>
-                    <span>{a.p}</span>
+                    <span style={{ textAlign: "right" }}>{a.p}{a.ar != null && <small style={{ display: "block", color: "#888" }}>{a.ar}㎡</small>}</span>
                   </div>
                   {a.news && <div onClick={() => call("goApt", a.i, a.li)}><NewsBox v={a.news} /></div>}
                 </div>

@@ -14,6 +14,7 @@ import { ReTile } from "./tiles";
 import { commuteBase as cmBase, commuteMin, stnNear } from "./commute";
 import { repOf, aptVal, bandVal, areasOf, defFa, pickBand, jTxt } from "./aptVal";
 import { makeIx } from "./aptName";
+import { LOADF, readFavP } from "./favDlg";
 import { DotCanvas, DotM, DOT_COL, dotOpts } from "./dots";
 declare const L: any;
 
@@ -349,12 +350,16 @@ function drawApl(){if(same("apl",S.apl?vsig()+"|"+(APL&&APL.rows?APL.rows.length
   const s=txS();rest.forEach(o=>{if(o.k==="end"){o.bx=aplBox(o,s);if(!hitB(P,o.bx)){P.push(o.bx);_aplBx.push(o.bx);it.push(lb(o));return;}}it.push(dot(o));});
   syncM(gApl,CP,it);}
 // 청약 목록·단지 화면은 React(web/src/MapSheets.tsx)가 그린다. only: 지도에서 묶음 표를 눌렀을 때 그 자리 공고 번호들
-function aplSheet(only){if(!APL||!APL.rows){aplLoad().then(d=>{if(d)aplSheet(only);});return;}const o={on:0,pre:1,ann:2,end:3},pick=Array.isArray(only)?new Set(only):null;
+// h: AI 대화에서 찾은 공고 목록일 때 제목('이번 달 청약')
+function aplSheet(only,h){if(!APL||!APL.rows){aplLoad().then(d=>{if(d)aplSheet(only,h);});return;}const o={on:0,pre:1,ann:2,end:3},pick=Array.isArray(only)?new Set(only):null;
   const rows=APL.rows.map((r,i)=>[r,i,aplSt(r)]).filter(x=>!pick||pick.has(x[1])).sort((a,b)=>o[a[2][0]]-o[b[2][0]]||(a[0][10]||"").localeCompare(b[0][10]||"")*(a[2][0]==="end"?-1:1));
   // k: 기록 칸 열쇠(지도 같은 자리 묶음은 묶음마다 따로 → 전체 목록에서 묶음을 열어도 전체 목록 칸이 덮이지 않음)
-  showR("aplList",{asOf:APL.asOf,grp:!!pick,k:pick?"g"+[...pick].join(","):"",rows:rows.map(([r,i,[k,t]])=>({i,k,t,name:r[1].replace(/\(.*?\)/g,""),addr:r[2].split(" ").slice(0,3).join(" "),hh:r[8]||0,date:(r[10]||"").slice(5).replace("-","."),pub:r[7]==="국민",sp:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[],n:aplN(r)}))},"full");
+  showR("aplList",{asOf:APL.asOf,grp:!!pick,h:pick&&h||undefined,k:pick?"g"+[...pick].join(","):"",rows:rows.map(([r,i,[k,t]])=>({i,k,t,name:r[1].replace(/\(.*?\)/g,""),addr:r[2].split(" ").slice(0,3).join(" "),hh:r[8]||0,date:(r[10]||"").slice(5).replace("-","."),pub:r[7]==="국민",sp:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[],n:aplN(r)}))},"full");
   if(!S.apl){S.apl=true;redraw();}}
 function aplGo(i){const r=APL.rows[i];navHold(()=>{map.setView([r[3],r[4]],14);openApl(i);});}
+// AI 대화가 쓰는 값: 받은 공고 자료(아직이면 null) · 지금 열려 있는 공고 화면의 번호
+const aplData=()=>APL&&APL.rows?APL:null,aplAt=()=>{const e=NAV.L[NAV.i];return e&&e.k==="apl"&&sheet.className&&e.d&&e.d.ix!=null?e.d.ix:null;};
+register({aplLoad,aplData,aplAt});
 // 공고 판정 정보(규제 여부·면적·옛 광주/전남): 공고 주소의 시·군·구를 지도 자료(LEAF, 규제 표시 reg)에서 찾고 규칙은 policy.ts(apl.ts noticeOf). 지도 자료를 받은 뒤에만 기억
 function aplN(r){if(r._n)return r._n;const n=noticeOf({addr:r[2],name:r[1],pub:r[7]==="국민",ann:r[9]||"",ty:(r[16]&&r[16].ty)||[]},leafOf(r[2],LEAF));if(LEAF.length)r._n=n;return n;}
 function spBox(r){const m=r[16];if(!m||!m.sp)return null;const [gen,sp,,,,,,ins]=m.sp,pub=r[7]==="국민",pcx=incPct(),D=!!S.dual;
@@ -364,7 +369,7 @@ function spBox(r){const m=r[16];if(!m||!m.sp)return null;const [gen,sp,,,,,,ins]
   return {gen,sp,amt:m.amt.length?` · 분양가(최고가 기준) ${eokM(m.amt[0])}${m.amt[1]!==m.amt[0]?"~"+eokM(m.amt[1]):""}`:"",pc:pcShow(pcx,R),pcx,hm:S.hm||3,uw:uwOf(S.hm||3),dual:D,pub,ins:ins||0,law,rent:/임대/.test(r[6]||""),
     rows:R,fam:localStorage.getItem("ynBud")!=null?{nw:!!S.nw,first:!!S.first,bb:!!S.bb,k2:!!S.k2}:null};}
 function openApl(i){const r=APL.rows[i],[k,t]=aplSt(r),d=s=>s?s.replace(/-/g,".").slice(2):"-";
-  showR("apl",{name:r[1],k,t,kind:r[6],kind2:r[7]||"",hh:r[8],cap:!!r[15],addr:r[2],ann:d(r[9]),rcpt:`${d(r[10])} ~ ${d(r[11])}`,win:d(r[12]),
+  showR("apl",{ix:i,name:r[1],k,t,kind:r[6],kind2:r[7]||"",hh:r[8],cap:!!r[15],addr:r[2],ann:d(r[9]),rcpt:`${d(r[10])} ~ ${d(r[11])}`,win:d(r[12]),
     move:r[13]?r[13].slice(0,4)+"."+r[13].slice(4):"-",sp:spBox(r),approx:r[5]>1,url:r[14],asOf:APL.asOf,pub:r[7]==="국민",spRaw:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[],n:aplN(r)},"full");}
 // 지도 안내 글(가운데 위 알약): 가격표를 가리지 않게 4초 뒤 숨기고, 글이 바뀔 때만 잠깐 다시 보여 줌
 let _hintT=0;
@@ -581,7 +586,11 @@ function chart(T,fa,J){
   <div class="lg"><span><i style="background:#4c6ef5"></i>매매</span><span><i style="border:1.6px solid #f08c00;background:#fff"></i>직거래</span>${js.length?'<span><i style="background:#20c997"></i>전세</span>':""}<span><svg width="9" height="9" viewBox="0 0 6 6" style="margin-right:3px"><path d="M0,0l6,6m0,-6l-6,6" stroke="#c0392b" stroke-width="1.4"/></svg>해제</span><span>점선 오른쪽 = 최근 1년</span></div>`;
 }
 let _fa=null;  // 단지 화면에서 고른 면적(관심단지 별을 눌러 다시 그릴 때 유지)
-function toggleFav(i){const a=AP[i],k=a.key;if(S.fav.has(k)){S.fav.delete(k);delete NEWS[k];}else{S.fav.add(k);NEWS[k]=nSnap(trs(a),today());}newsSave();localStorage.setItem("ynFav2",JSON.stringify([...S.fav]));newsCount();openApt(a,_fa,true);drawA();}
+/** 전세 위험 신호에 넘기는 값(단지 상세와 AI 대화가 같이 씀): 고른 면적(fa)의 최근 1년 매매가·전세 보증금(만 원), 기간, 수도권 여부 */
+const jeoOf=(l,fa,ok,js)=>({s:ok.map(t=>t.p),j:js.map(t=>t.p),from:META.start.slice(0,4)+"."+META.start.slice(4),to:META.end.slice(0,4)+"."+META.end.slice(4),metro:!!(l.m??1),area:fa==null||fa==="all"?null:+fa});
+/** 별 누르기. o: AI 대화에서 담고 뺄 때(화면은 favDraw가 다시 그림). 이 기기에 저장했으면 true */
+function toggleFav(i,o){const a=AP[i],k=a.key;if(S.fav.has(k))favOff(k);else{S.fav.add(k);NEWS[k]=nSnap(trs(a),today());FP[k]={t:today(),p:repsOf(a)};}newsSave();const ok=favSave();newsCount();if(o)return ok;
+  if(!ok)alertBox("이 기기에 저장하지 못했어요");openApt(a,_fa,true);drawA();return ok;}
 function nearestDev(a){let best=null;RAIL.forEach(r=>r.lines.forEach(l=>l.forEach(p=>{const k=km(a,{lat:p[0],lng:p[1]});if(!best||k<best.d)best={n:r.n,d:k,ic:"철도",lat:p[0],lng:p[1]};})));
   TOWN.forEach(t=>{const k=km(a,t);if(!best||k<best.d)best={n:t.n.replace(/ ?(공공주택지구|도시개발구역|택지개발지구|지구)$/,""),d:k,ic:"택지",lat:t.lat,lng:t.lng};});return best&&best.d<=5?best:null;}
 function focusApt(a){if(!a||a.lat==null)return;const sz=map.getSize(),pt=map.latLngToContainerPoint([a.lat,a.lng]),mob=innerWidth<=820;
@@ -625,8 +634,8 @@ function openApt(a,fa,keep,size,nofocus){
     bud:bigP!=null&&budSaved()?{fc,max:eok(bm),gap:eok(gap),strict:S.mpay>0,pr:bigP/10000,mx:bm}:null,q,
     // 진짜 필요한 돈(React CostBox가 costs.ts로 계산): 대표가(만 원), 규제·지방 여부, 고른 면적(전용㎡, 전체면 null)
     cost:bigP!=null?{p:bigP,reg:l.reg>0,jb:!(l.m??1),area:fa==="all"?null:+fa,pd:isPD(l.s,l.f)}:null,
-    // 전세 위험 신호(React JeonseBox가 map/jeonse.ts로 계산): 최근 1년 같은 면적 매매가·전세 보증금(만 원), 기간, 수도권 여부
-    jeo:{s:ok.map(t=>t.p),j:js.map(t=>t.p),from:META.start.slice(0,4)+"."+META.start.slice(4),to:META.end.slice(0,4)+"."+META.end.slice(4),metro:!!(l.m??1),area:fa==="all"?null:+fa},
+    // 전세 위험 신호(React JeonseBox가 map/jeonse.ts로 계산)
+    jeo:jeoOf(l,fa,ok,js),
     trades:ts.slice(0,40).map(t=>({d:dstr(t.d).slice(2),r:!!t.r,x:!!t.x,a:t.a,fl:t.fl,p:eokM(t.p)})),
     jeonse:js.slice().sort((x,y)=>y.d-x.d).slice(0,30).map(t=>({d:dstr(t.d).slice(2),a:t.a,p:eokM(t.p)})),
     region:indOf(l)},keep?sheet.className||"full":size||"full");
@@ -688,11 +697,11 @@ async function favSheet(){
   const keys=[...S.fav],lis=[...new Set(keys.map(k=>LEAF.findIndex(l=>l.c===k.split("|")[0])).filter(i=>i>=0))];
   await Promise.all(lis.map(loadLeaf));
   const list=keys.map(k=>Object.values(AP).find(a=>a.key===k)).filter(Boolean);
-  list.forEach(a=>{if(!NEWS[a.key])NEWS[a.key]=nSnap(trs(a),today());});newsSave();
+  favRec();
   showR("fav",list.map(favRow),"full");
   newsCount();
 }
-const favRow=a=>{const nw=nDiff(trs(a),NEWS[a.key]);return {i:a.i,li:a.li,key:a.key,name:a.name,f:LEAF[a.li].f,p:eokM(a.rep.all&&a.rep.all.p),news:nw&&(nw.n||nw.cx)?newsView(nw):null};};
+const favRow=a=>{const nw=nDiff(trs(a),NEWS[a.key]);return {i:a.i,li:a.li,key:a.key,name:a.name,f:LEAF[a.li].f,p:eokM(a.rep.all&&a.rep.all.p),ar:a.rep.all?a.rep.all.a:null,news:nw&&(nw.n||nw.cx)?newsView(nw):null};};
 /** 뒤로 가기로 관심단지 목록에 돌아올 때: 그사이 별을 빼거나 넣은 것·새 소식을 본 것을 반영(단지 자료는 이미 받아 둔 것만) */
 const favNow=()=>[...S.fav].map(AP_KEY).filter(Boolean).map(favRow);
 // ── 관심단지 새 소식(이 기기 localStorage "ynNews"에만 기록, 계산은 news.ts) ──
@@ -704,10 +713,21 @@ const newsView=nw=>({n:nw.n,cx:nw.cx,since:nw.since.slice(5).replace("-","."),it
 /** 새 거래가 있는 관심단지 수 → 관심단지 탭 표시(불러온 단지만 셈) */
 function newsCount(){let n=0;S.fav.forEach(k=>{const a=AP_KEY(k);if(!a)return;const nw=nDiff(trs(a),NEWS[k]);if(nw&&nw.n)n++;});if(CHIP.news!==n){CHIP.news=n;railState();}}
 const AP_KEY=k=>Object.values(AP).find(a=>a.key===k);
+// ── 담은 날 대표가(이 기기 localStorage "ynFavP"): {열쇠:{t 적은 날, o:1 담은 날이 아니라 처음 본 날, p:{면적대:[대표가(만 원), 전용면적]}}} ──
+let FP={};try{FP=readFavP(localStorage.getItem("ynFavP"));}catch(e){}
+const FNEW=new Set(); // 본 기록이 없어 이번에 처음 적은 관심단지
+const favLi=k=>LEAF.findIndex(l=>l.c===k.split("|")[0]),favA=k=>(LEAF[favLi(k)]||{apts:[]}).apts.find(a=>a.key===k);
+const repsOf=a=>Object.fromEntries(["59","84","L","etc","all"].filter(b=>a.rep[b]).map(b=>[b,[a.rep[b].p,a.rep[b].a]]));
+/** 관심단지 목록과 담은 날 값을 이 기기에 저장. 저장 칸을 못 쓰는 브라우저면 false(새로 고치기 전까지는 화면에 남음) */
+function favSave(){try{localStorage.setItem("ynFav2",JSON.stringify([...S.fav]));localStorage.setItem("ynFavP",JSON.stringify(FP));return true;}catch(e){return false;}}
+function favOff(k){S.fav.delete(k);delete NEWS[k];delete FP[k];FNEW.delete(k);}
+/** 기록이 없는 관심단지(이 기능 전에 담은 것)만 지금 상태를 적음. 있는 기록은 고치지 않음 */
+function favRec(){let n=0,p=0;S.fav.forEach(k=>{const a=favA(k);if(!a)return;if(!NEWS[k]){NEWS[k]=nSnap(trs(a),today());FNEW.add(k);n++;}if(!FP[k]){FP[k]={t:today(),o:1,p:repsOf(a)};p++;}});
+  if(n)newsSave();if(p)favSave();}
 /** 시작할 때 관심단지 자료를 받아 새 소식을 센다. 기록이 없는 단지(이 기능 전에 담은 것)는 지금 상태를 기록만 함 */
 async function newsScan(){const keys=[...S.fav];if(!keys.length)return;
   await Promise.all([...new Set(keys.map(k=>LEAF.findIndex(l=>l.c===k.split("|")[0])).filter(i=>i>=0))].map(loadLeaf));
-  keys.forEach(k=>{const a=AP_KEY(k);if(a&&!NEWS[k])NEWS[k]=nSnap(trs(a),today());});
+  favRec();
   Object.keys(NEWS).forEach(k=>{if(!S.fav.has(k))delete NEWS[k];});newsSave();newsCount();}
 function newsSeenAll(){S.fav.forEach(k=>{const a=AP_KEY(k);if(a)NEWS[k]=nSnap(trs(a),today());});newsSave();newsCount();favSheet();}
 /** 단지 열쇠(구코드|동|이름)로 단지 열기 — 임장 메모 목록에서 씀 */
@@ -755,9 +775,9 @@ function findClear(){gFind.clearLayers();}
 let ACAQ=null;
 /** pre: 채팅(AI로 찾기)에서 넘긴 조건·우선순위로 채워 열기 */
 function rankSheet(from,pre){setTab("bud");closePop();showR("rank",{from:from||"",pre:pre||undefined},"full");}
-/** 면적 묶음별 최근 매매가와 최근 1년 전세가율(매매·전세 각 3건 이상일 때만) */
+/** 면적 묶음별 최근 매매가, 최근 1년 전세가율(매매·전세 각 3건 이상일 때만)과 전세 보증금 중위값(3건 이상일 때만)·건수 */
 const rkBands=a=>{const o={};["59","84","L","all"].forEach(k=>{const t=a.rep[k],inB=x=>k==="all"||band(x.a)===k,s=a.ok.filter(inB).map(x=>x.p),j=a.J.filter(x=>x.d>=0&&inB(x)).map(x=>x.p);
-  o[k]={p:t?t.p:null,jr:s.length>=3&&j.length>=3?Math.round(med(j)/med(s)*100):null};});return o;};
+  o[k]={p:t?t.p:null,jr:s.length>=3&&j.length>=3?Math.round(med(j)/med(s)*100):null,jm:j.length>=3?med(j):null,jn:j.length};});return o;};
 const rkNear=(a,P,mx)=>{let best=null;P.forEach(p=>{if(Math.abs(p.lat-a.lat)>mx/111)return;const d=km(a,p);if(d<=mx&&(!best||d<best.d))best={n:p.n,d};});return best;};
 /** o.lis: 지역 칩의 구·시 번호(없으면 지금 지도 화면) · o.cmw: 출퇴근 기준 장소(없으면 내 직장) · o.bm: 최대 집값 함수(AI 대화에서 말한 돈, 없으면 저장한 내 예산) */
 async function rankRun(o){o=o||{};
@@ -818,7 +838,41 @@ async function aptFacts(rs,o){await Promise.all([...new Set(rs.map(r=>r.li))].ma
         hh:a.K?a.K[0]:null,park:a.K&&a.K[3]?a.K[3]:null,age:a.age,ap:a.q>1,stn:st?{n:st.n,d:st.d}:null,es:(a.es||[]).slice(0,2),esN:(a.es||[]).length,sch:sc?sc.d:null,
         cm:S.work?commute(a):null,why:!S.work?"":!stnNear(TRANSIT,a)?"근처에 역 없음":!stnNear(TRANSIT,S.work)?"직장 근처에 역 없음":"지하철로 안 이어짐"};});
     return {fs,k,want,work:S.work?S.work.n:null};}finally{S.work=ow;}}
-register({rankSheet,rankRun,rankMark,rankPlaces,aptIxLoad,aptIx,aptView,aptFacts});
+/** 단지들의 전세 위험 신호 값. 보고 있는 단지는 그 화면에서 고른 면적, 대화에서 면적대(o.size)를 말했으면 그 대표 타입, 아니면 상세가 처음 고르는 면적 */
+async function aptJeo(rs,o){await Promise.all([...new Set(rs.map(r=>r.li))].map(loadLeaf));const vw=aptView();
+  const A=rs.map(r=>AP[r.i]);if(A.some(a=>!a))return {err:"단지 자료를 불러오지 못했어요. 잠시 뒤 다시 말해 주세요"};
+  return {fs:A.map(a=>{const r=o.size?a.rep[o.size]:null,fa=r?String(r.a):!o.size&&vw&&vw.i===a.i&&_fa&&_fa!=="all"?String(_fa):defFa(a,S.size),v=aptVal(a,fa);
+    return {n:a.name,...jeoOf(LEAF[a.li],fa,v.ok,v.js),miss:!!o.size&&!r};})};}
+register({rankSheet,rankRun,rankMark,rankPlaces,aptIxLoad,aptIx,aptView,aptFacts,aptJeo});
+// ── AI 대화의 관심단지(말 읽기·답은 favDlg.ts). 새 소식 본 기록(ynNews)은 대화로 봤다고 바꾸지 않음 ──
+/** 담은 순서대로. 단지 자료를 받기 전이면 이름 자료의 번호, 그것도 없으면 음수 · 구·시가 지금 자료에 없으면 li -1 */
+function favRefs(){return [...S.fav].filter(k=>typeof k==="string").map((k,n)=>{const li=favLi(k),l=LEAF[li],a=favA(k);if(a)return {...aptRef(a),key:k};
+  const [,u="",...w]=k.split("|"),nm=unEnt(w.join("|")),r=AIX&&l?AIX.es.find(x=>x.r.li===li&&x.r.u===u&&x.r.n===nm):null;return {i:r?r.r.i:-1000-n,li,n:nm,s:l?l.s:"",f:l?l.f:"",u,key:k};});}
+/** 담은 단지들의 값. o.cm 출퇴근까지 · o.w 대화에서 말한 곳(없으면 내 직장) */
+async function favFacts(o){const lis=[...new Set([...S.fav].map(favLi).filter(i=>i>=0))],got=await Promise.all(lis.map(loadLeaf)),bad=lis.filter((_,n)=>!got[n]);
+  favRec();newsCount();const ow=S.work;if(o.w)S.work=o.w;
+  try{const fs=[],gone=[];let fail=0;for(const r of favRefs()){const a=favA(r.key);if(!a){if(bad.includes(r.li))fail++;else gone.push(r.n);continue;}
+      const l=LEAF[a.li],la=a.T.find(t=>!t.x),cm=o.cm&&S.work?commute(a):null;
+      fs.push({...r,reg:l.reg>0,jb:!(l.m??1),rep:repsOf(a),last:la?dstr(la.d):null,lt:la?{p:la.p,a:la.a,fl:la.fl,r:!!la.r}:null,news:nDiff(trs(a),NEWS[r.key]),first:FNEW.has(r.key),at:FP[r.key]||null,cm,why:cm!=null||!S.work?"":!stnNear(TRANSIT,a)?"근처에 역 없음":!stnNear(TRANSIT,S.work)?"직장 근처에 역 없음":"지하철로 안 이어짐"});}
+    return {fs,gone,fail,work:S.work?S.work.n:null};}finally{S.work=ow;}}
+/** 담거나 뺀 뒤 열려 있는 단지 상세의 별·관심단지 목록을 그 자리에서 다시 그림 */
+function favDraw(){const e=NAV.L[NAV.i],y=SB.scrollTop,z=sheet.className;if(z&&e&&e.k==="apt"&&AP[S.sel])openApt(AP[S.sel],_fa,true);else if(z&&e&&e.k==="fav")showR("fav",favNow(),z,{ui:{...sheetMem.cur}});else{drawA();return;}SB.scrollTop=y;}
+/** 담기. was 이미 담은 이름 · un 되돌릴 것 · saved 이 기기에 저장했는지 */
+async function favPut(rs){await Promise.all([...new Set(rs.map(r=>r.li))].map(loadLeaf));const A=rs.map(r=>AP[r.i]);if(A.some(a=>!a))return {err:LOADF};
+  const xs=[],was=[];let saved=true;A.forEach(a=>{if(S.fav.has(a.key)){was.push(a.name);return;}xs.push({key:a.key,i:a.i,li:a.li,n:a.name,at:S.fav.size});saved=toggleFav(a.i,1);});
+  if(xs.length)favDraw();return {was,un:xs.length?{on:true,xs}:null,saved};}
+/** 빼기. 되돌릴 때 쓸 자리·본 기록·담은 날 값을 함께 돌려줌 */
+async function favDel(ks){const ls=[...S.fav],rs=favRefs().filter(r=>ks.includes(r.key));await Promise.all([...new Set(rs.map(r=>r.li).filter(i=>i>=0))].map(loadLeaf));
+  const xs=rs.filter(r=>S.fav.has(r.key)).map(r=>({key:r.key,i:r.i,li:r.li,n:r.n,at:ls.indexOf(r.key),nw:NEWS[r.key],fp:FP[r.key],nf:FNEW.has(r.key)}));let saved=true;
+  xs.forEach(x=>{const a=favA(x.key);if(a)saved=toggleFav(a.i,1);else{favOff(x.key);newsSave();saved=favSave();newsCount();}});
+  if(xs.length)favDraw();return {was:[],un:xs.length?{on:false,xs}:null,saved};}
+/** 되돌리기: 담은 것은 빼고, 뺀 것은 전 자리에 본 기록·담은 날 값까지 되살림. 그사이 별을 눌러 이미 그 상태인 것은 둠 */
+function favBack(un){const xs=un.xs.filter(x=>S.fav.has(x.key)===un.on);let saved=true;
+  if(un.on)xs.forEach(x=>{const a=favA(x.key);if(a)saved=toggleFav(a.i,1);});
+  else if(xs.length){const ls=[...S.fav];[...xs].sort((a,b)=>a.at-b.at).forEach(x=>{ls.splice(Math.min(x.at,ls.length),0,x.key);if(x.nw)NEWS[x.key]=x.nw;if(x.fp)FP[x.key]=x.fp;if(x.nf)FNEW.add(x.key);});
+    S.fav.clear();ls.forEach(k=>S.fav.add(k));newsSave();saved=favSave();newsCount();}
+  if(xs.length)favDraw();return {n:xs.length,saved};}
+register({favRefs,favFacts,favPut,favDel,favBack});
 function blogSheet(){showR("blog",true,"full");}
 // 하단 탭 화면은 React(web/src/TabBar.tsx)가 그린다. setTab은 선택 표시 신호만, goTab은 탭을 눌렀을 때 할 일
 function setTab(t){dispatchEvent(new CustomEvent("yn:tab",{detail:t}));}

@@ -26,7 +26,7 @@ Promise.all([import("./dlg"), import("./aptName"), import("./aptAns"), import(".
     if (o.k === "apt") return `요약 ${r1(o.a)}${o.size ? " " + o.size : ""}${o.work ? " " + o.work.n : ""}${o.foc ? " #" + o.foc : ""}${o.p ? " 집값" + o.p : ""}`;
     if (o.k === "cmp") return `비교 ${o.as.map((a) => a.n).join("|")}${o.size ? " " + o.size : ""}${o.work ? " " + o.work.n : ""}${o.foc ? " #" + o.foc : ""}${o.ban ? " 권유안함" : ""}`;
     if (o.k === "txt") return q?.k === "apt" ? `고르기 ${q.ps[q.at].y} ${q.ps[q.at].n}` : q ? `묻기 ${q.k}` : `안내 ${(o.btns || []).map((b) => ("say" in b ? "말" : "put" in b ? "넣기" : "apt" in b ? "상세" : b.nav)).join(",")}`;
-    return o.k === "find" ? `찾기 ${cs(d)}` : o.k === "money" ? "계산" : o.k === "ai" ? "AI" : "초기화";
+    return o.k === "find" ? `찾기 ${cs(d)}` : o.k === "money" ? "계산" : o.k === "ai" ? "AI" : o.k === "ask" ? `문답 ${o.v.t}` : o.k === "jeo" ? `전세위험 ${o.as.map(r1).join("|")}` : "초기화";
   };
   const say = (d: Dlg, t: string, e: Env): Step => { let s = D.step(d, t, e); if (s.out.k === "ai") { sent.push(s.out.q); s = D.afterAi(s.d, { ok: true, out: { chips: [], priority: null, unknown: [] } }, s.out.q, e); } return s; };
   const from = (d: Dlg, ts: string[], e: Env = env) => { let s: Step = { d, out: { k: "reset" } }; for (const t of ts) s = say(s.d, t, e); return s; };
@@ -62,7 +62,7 @@ Promise.all([import("./dlg"), import("./aptName"), import("./aptAns"), import(".
   // ── 2. 집 찾기·돈 말을 단지로 잘못 읽지 않음 ──
   const FD: [string, string][] = [
     ["수원 신축", "찾기 age:5 지역:수원시"], ["광명 7억 이하", "찾기 pmax:7 지역:광명시"], ["판교까지 40분 신축", "찾기 age:5 cm:판교역40"], ["역세권 대단지", "찾기 hh:1000 stn:0.5"], ["광명 신축 어때", "찾기 age:5 지역:광명시"], ["래미안 신축 광명에서 찾아줘", "찾기 age:5 지역:광명시"],
-    ["광명 집값 요즘 어때?", "안내 leaf"], ["수원이랑 광명 비교", "안내 fav"], ["래미안이랑 자이 중에 어디가 나아?", "고르기 like 래미안"], ["내 돈으로 얼마까지 살 수 있어?", "묻기 cash"], ["이번 달 수원 청약 뭐 있어?", "안내 apl"],
+    ["광명 집값 요즘 어때?", "안내 leaf"], ["수원이랑 광명 비교", "안내 fav"], ["래미안이랑 자이 중에 어디가 나아?", "고르기 like 래미안"], ["내 돈으로 얼마까지 살 수 있어?", "묻기 cash"], ["이번 달 수원 청약 뭐 있어?", "문답 청약 자료를 받지 못했어요. 잠시 뒤에 다시 말해 주세요."], // 여기에는 공고 자료가 없음. 있을 때는 ask.check.ts
   ];
   for (const [t, w] of FD) if (t !== "래미안이랑 자이 중에 어디가 나아?") eq(`찾기 "${t}"`, run([t]), w);
   const SAME = ["광명 7억 이하 역 가까운 곳", "초등학교 가까운 6억 이하 대단지", "연봉 7000 현금 2억으로 살 수 있는 집", "연봉 6천에 1억 5천 모았는데 어디 살 수 있어?", "직장이 판교인데 40분 안 신축", "전세가율 낮은 곳", "내 예산으로 살 수 있는 집", "광명 전세 3억 이하 찾아줘", "대출 얼마까지 나와?", "디딤돌 대출 받을 수 있어?", "6억짜리 집 사면 한 달에 얼마 갚아?",
@@ -272,8 +272,8 @@ Promise.all([import("./dlg"), import("./aptName"), import("./aptAns"), import(".
   eq("12 단지를 빼고 찾기", full(["철산한신 말고 광명 신축 찾아줘"]), ["찾기 age:5 지역:광명시", [], null, null]);
 
   // ── 8-13. 작은 것 ──
-  const RK = "전세 위험 신호와 계약 확인 목록은 단지 화면에 있어요.";
-  eq("13 전세 위험: 그 단지 상세", [say1(["철산한신 어때", "전세 위험해?"]), txt1(["철산한신 어때", "전세 위험해?"]), say1(["여기 전세 위험해?"], V1), say1(["철산한신 전세 위험해?"]), say1(["전세 위험해?"])], ["안내 상세", [RK, ["단지 상세 보기"]], "안내 상세", "안내 상세", "안내 srch"]);
+  const JK = "전세위험 철산한신@철산동";
+  eq("13 전세 위험: 그 단지의 전세가율(jeoDlg.ts)", [say1(["철산한신 어때", "전세 위험해?"]), say1(["여기 전세 위험해?"], V1), say1(["철산한신 전세 위험해?"]), say1(["전세 위험해?"])], [JK, JK, JK, "문답 어느 단지예요? 이름을 말하면 전세가율을 보여 드려요."]);
   eq("13 신도시 어디가 좋아", [say1(["신도시 어디가 좋아"]), say1(["신도시 어디가 좋아"], env0)], ["안내 dev", "안내 dev"]);
   eq("13 우리집", [say1(["우리집 어때"]), txt1(["우리집 어때"])[0], txt1(["우리 집 어때?"])[0]], ["안내 srch", "어느 단지예요? 이름을 말해 주세요.", "어느 단지예요? 이름을 말해 주세요."]);
   eq("13 무시한 역을 밝힘", [full(["힐스테이트 판교역 어때"]).slice(0, 2), full(["힐스테이트 판교역"]).slice(0, 2)], [["고르기 like 힐스테이트", ["못 읽은 말: 판교역"]], ["고르기 like 힐스테이트", ["못 읽은 말: 판교역"]]]);
