@@ -1,7 +1,8 @@
 """단지 정보(세대수·주차) 매일 이어 받기의 확인. .github/workflows/kapt.yml이 부름
 
 - left  : 아직 안 받은 단지 수(기본정보 + 주차)를 n=숫자로 출력
-- built : 새로 만든 docs/data를 마지막 커밋과 견줌. 단지·거래 수가 달라졌거나 세대수 있는 단지가 줄면 실패
+- built : 새로 만든 docs/data를 마지막 커밋과 견줌. 단지·거래 수가 달라졌거나 세대수·주차 있는 단지가 눈에 띄게(2% 넘게) 줄면 실패
+          (단지 정보가 더 들어오면 이름으로 다시 고르느라(kapt_match.py) 몇 곳은 바뀌거나 비게 됨)
 """
 import io, json, subprocess, sys, tarfile
 from pathlib import Path
@@ -36,7 +37,7 @@ def built():
     old = count(lambda f: tf.extractfile(f).read().decode("utf-8"), [n for n in tf.getnames() if n.startswith("docs/data/apt/") and n.endswith(".json")])
     new = count(lambda f: (R / f).read_text("utf-8"), sorted(p.relative_to(R).as_posix() for p in (R / "docs/data/apt").glob("*.json")))
     print("단지·거래·세대수·주차  전", old, "→ 뒤", new)
-    if new[:2] != old[:2] or new[2] < old[2] or new[3] < old[3]:
+    if new[:2] != old[:2] or new[2] < old[2] * .98 or new[3] < old[3] * .98 - 3:
         sys.exit("자료가 줄거나 달라짐: 올리지 않음")
 
 

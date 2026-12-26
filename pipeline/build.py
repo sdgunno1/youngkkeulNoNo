@@ -11,6 +11,7 @@ import math, csv, json, os, re
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
+import kapt_match
 from transit_graph import attach, graph
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -339,7 +340,7 @@ for p in sorted((IN / "rent").glob("*.csv")) if (IN / "rent").exists() else []:
         d = (date(int(r["dealYear"]), int(r["dealMonth"]), int(r["dealDay"])) - T0).days
         JEON[key] += [d, round(float(r["excluUseAr"]), 2), int(r["deposit"].replace(",", ""))]
 # ── 단지 정보(공동주택관리정보: 세대수·동수·사용승인·주차) — 시군구+법정동+지번으로 맞춤 ──
-KAPT, kstat, EXTRA = {}, defaultdict(int), {}
+KAPT, kstat, EXTRA = defaultdict(list), defaultdict(int), {}
 _kf = IN / "kapt" / "info.json"
 if _kf.exists():
     kinfo = json.loads(_kf.read_text("utf-8"))
@@ -348,14 +349,12 @@ if _kf.exists():
         toks = (v.get("adr") or "").split()
         for i, t in enumerate(toks[:-1]):
             if re.search(r"[동리가로]$", t) and re.match(r"^(산)?\d+(-\d+)?$", toks[i + 1]):
-                KAPT[(kbjd.get(k, "")[:5], t, toks[i + 1])] = v
+                KAPT[(kbjd.get(k, "")[:5], t, toks[i + 1])].append(v)   # 한 지번에 단지가 여럿일 수 있음
                 break
 for key, a in apts.items():
-    hit = None
-    for sg, umd, jb in JIBUN.get(key, ()):
-        hit = KAPT.get((sg, umd, jb)) or KAPT.get((sg, umd, jb.split("-")[0]))
-        if hit:
-            break
+    js = sorted(JIBUN.get(key, ()))                  # 같은 지번 먼저, 하나도 없으면 본번. 고르는 규칙은 kapt_match.py
+    near = [(KAPT[j], True) for j in js if j in KAPT] or [(KAPT[b], False) for b in ((sg, umd, jb.split("-")[0]) for sg, umd, jb in js) if b in KAPT]
+    hit = next(filter(None, (kapt_match.pick(a[0], a[3], c, same) for c, same in near)), None)
     a_k = [hit["hh"], hit["dong"], hit["use"][:6], hit["park"], hit["top"], hit["sale"] or ""] if hit and hit.get("hh") else None
     kstat["맞춤" if a_k else "없음"] += 1
     EXTRA[key] = (JEON.get(key, []), a_k)
