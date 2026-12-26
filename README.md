@@ -47,6 +47,8 @@ docs/       공개 사이트(GitHub Pages) — 빌드 결과물
 6. `fetch_store_academy.py`, `fetch_store_poi.py`: 상가정보의 입시학원·생활시설 위치.
 7. `build.py`: `docs/`를 다시 만들고 커밋합니다.
 
+`.github/workflows/kapt.yml`은 매일 00:20(한국 시간)에 단지 정보(세대수·주차)를 하루 한도 안에서 이어 받아 반영합니다. 다 받으면 건너뜁니다.
+
 `.github/workflows/career.yml`은 매년 6월 10일 학교알리미 졸업생 진로 현황(올해 공시)을 1초에 1번씩 받아 다시 만듭니다.
 
 공공 API는 1초에 1번 이하로 차례대로 부르고, 오류나 한도 응답이 오면 그 자리에서 멈춥니다.
