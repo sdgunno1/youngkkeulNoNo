@@ -2,13 +2,17 @@
 // - 순서: 앱이 직접 읽기(say.ts·money.ts) → 뜻이 갈리거나 꼭 필요한 값이 없으면 하나만 되묻기 → 못 읽은 말만 AI → 찾기 또는 돈 계산
 // - 기억은 화면(React 상태)에만 있다. 저장한 내 예산은 읽기만 하고 고치지 않음(저장은 화면의 버튼)
 // - 연봉·모은 돈은 AI로 보내지 않음(보내는 글은 left를 money.ts safeOut으로 거른 것뿐)
-import { ASKBAN, addAi, addPri, readSay, type Read, type Rm } from "./say";
+import { ASKBAN, NOSAY, OKAY, addAi, addPri, cutW, leftTxt, readSay, type Read, type Rm } from "./say";
 import { findPlace, findRegion, type Places } from "./ai";
 import { isFamily, norm, readMoney, safeOut, type Amt, type SafeText } from "./money";
 import type { Bud } from "./budget";
 import { KINDS, costAns, incTxt, loanAns, maxAns, priceAns, saveAns, type Kind, type Table } from "./dlgMoney";
 import { PRI0, PRI_KEYS, chipTxt, mergeChips, type Chip, type Pri } from "./rank";
-import { eok } from "./util";
+import { band, eok, eokM } from "./util";
+import { AP0, REG_T, RISK_T, aptAskOut, aptStep, dropNames, putCmp, type ApSt, type AptAsk, type AptGoal, type Help, type Near, type Wk } from "./aptDlg";
+import { josa, type AptRef, type Ix } from "./aptName";
+import type { Foc } from "./aptAns";
+import type { BandK } from "./aptVal";
 
 /** 말 속 금액(6.0억 대신 6억) */
 export const eokT = (v: number) => (v >= 1e4 ? `${+(v / 1e4).toFixed(2)}억` : `${v.toLocaleString()}만 원`);
@@ -16,32 +20,39 @@ export const eokT = (v: number) => (v >= 1e4 ? `${+(v / 1e4).toFixed(2)}억` : `
 /** 되묻기 하나. v는 만 원 */
 export type Ask =
   | { k: "amt"; v: number; m?: boolean } | { k: "net"; v: number } | { k: "inc"; why?: "net" } | { k: "cash" }
-  | { k: "region"; n: string; sd: string[] } | { k: "sido"; sd: string } | { k: "bw" } | { k: "work"; n?: string } | { k: "price" };
+  | { k: "region"; n: string; sd: string[] } | { k: "sido"; sd: string } | { k: "bw" } | { k: "work"; n?: string } | { k: "price" } | AptAsk;
 /** 하려던 일. need: 돈 계산 종류, p: 집값(만 원), yr: 몇 년 뒤 */
-export type Goal = { k: "find" } | { k: "money"; q: "max" | "price" | "cost" | "loan" | "save"; p?: number; yr?: number | null };
+export type Goal = { k: "find"; /** 이 단지 대표가보다 싼 곳만 */ than?: AptRef } | { k: "money"; q: "max" | "price" | "cost" | "loan" | "save"; p?: number; yr?: number | null } | AptGoal;
 export interface Dlg {
   chips: Chip[]; pri: Pri;
   /** 대화에서 말한 값(null이면 저장한 내 예산을 씀) */ inc: number | null; cash: number | null; first: boolean | null; mpay: number | null;
   /** 사용자가 '예산 안'을 뺐음 */ noBud: boolean;
   goal: Goal | null; ask: Ask | null; todo: Ask[]; /** 아직 못 읽은 말 */ left: string;
   /** 모은 돈을 모르는 채로 더해 달라고 한 돈 */ plus: number; info: string[];
+  /** 단지 요약·비교 기억 */ ap: ApSt;
 }
-export const DLG0: Dlg = { chips: [], pri: PRI0, inc: null, cash: null, first: null, mpay: null, noBud: false, goal: null, ask: null, todo: [], left: "", plus: 0, info: [] };
-export interface Env { P: Places; /** 저장한 내 예산이 있으면 true */ saved: boolean; /** 내 예산 값(저장본이 없으면 금리·기간 같은 앱 가정만 씀) */ bud: Bud; /** 내 예산의 직장 */ work: string | null }
+export const DLG0: Dlg = { chips: [], pri: PRI0, inc: null, cash: null, first: null, mpay: null, noBud: false, goal: null, ask: null, todo: [], left: "", plus: 0, info: [], ap: AP0 };
+export interface Env { P: Places; /** 저장한 내 예산이 있으면 true */ saved: boolean; /** 내 예산 값(저장본이 없으면 금리·기간 같은 앱 가정만 씀) */ bud: Bud; /** 내 예산의 직장 */ work: string | null;
+  /** 단지 이름 자료(받기 전이면 없음) */ ix?: Ix | null; /** 지금 보고 있는 단지 상세 */ view?: AptRef | null }
 
 /** 버튼: say = 그 말을 보낸 것과 같음, nav = 앱 화면으로 */
-export type Btn = { t: string; say: string } | { t: string; nav: "bud" | "apl" | "fav" | "srch" | "dev" | "pick" | "leaf"; li?: number };
+export type Btn = { t: string; say: string } | { t: string; nav: "bud" | "apl" | "fav" | "srch" | "dev" | "pick" | "leaf"; li?: number }
+  /** 비교에 넣기 */ | { t: string; put: AptRef } /** 단지 상세 보기 */ | { t: string; apt: AptRef };
 export type Out =
   | { k: "txt"; t: string; btns?: Btn[]; info?: string[] }
-  | { k: "find"; info: string[] }
+  /** than: 이 단지 값을 받아 afterThan으로 이어감 · head: 맨 위 한 줄[찾았을 때, 없을 때] */
+  | { k: "find"; info: string[]; than?: AptRef; head?: [string, string] }
   | { k: "money"; a: Table; btns: Btn[]; info: string[] }
+  /** 단지 요약·비교: 값을 받은 뒤 aptAns.ts가 표로 */
+  | { k: "apt"; a: AptRef; size: BandK | null; /** 단지 이야기에서 고른 면적(찾기 조건의 면적이 아님) */ hard: boolean; work: Wk | null; /** 직접 물은 항목(세대수) */ foc?: Foc; /** 말한 집값(만 원) */ p?: number; info: string[] }
+  | { k: "cmp"; as: AptRef[]; size: BandK | null; hard: boolean; work: Wk | null; foc?: Foc; ban?: boolean; info: string[] }
   | { k: "ai"; q: SafeText }
   | { k: "reset" };
 export interface Step { d: Dlg; out: Out }
 
-export const EX = ["내 돈으로 얼마까지 살 수 있어?", "광명 7억 이하 역 가까운 곳", "판교까지 40분 신축", "6억 집 사면 한 달에 얼마 내?"];
+export const EX = ["내 돈으로 얼마까지 살 수 있어?", "광명 7억 이하 역 가까운 곳", "철산한신 어때?", "철산한신이랑 광명푸르지오 비교"];
 const RESET = /^\s*(처음부터(\s*다시)?|다시|초기화|리셋|새로)\s*(시작|할래|하자|해|해줘|해 줘)?\s*[.!]?\s*$/;
-export const HOME = "원하는 집 조건이나 내 돈을 말해 주세요";
+export const HOME = "집 조건, 단지 이름, 내 돈 중에 하나를 말해 주세요";
 
 // ── 지금 쓰는 값 ──
 export const incOf = (d: Dlg, e: Env) => d.inc ?? (e.saved ? e.bud.inc : null);
@@ -63,16 +74,16 @@ function outside(s: string, r: Read, first = false): Out | null {
   const t = (x: string, ...btns: Btn[]): Out => ({ k: "txt", t: x, btns });
   if (/청약(?!\s*통장)|분양|특별\s*공급|특공|가점/.test(s)) return t("청약은 대화로 찾지 못해요. 청약 화면에서 공고와 내 가점을 볼 수 있어요.", { t: "청약 보기", nav: "apl" });
   if (/디딤돌|보금자리|신생아\s*특례|정책\s*대출|버팀목|신혼\s*부부\s*대출/.test(s)) return t("정책대출은 내 예산에서 가구 조건을 고르면 대상과 한도가 나와요.", { t: "내 예산 열기", nav: "bud" });
-  if (/보증\s*보험|전세\s*(사기|위험|계약|가\s*위험|.{0,4}안전)|깡통|계약\s*(할|하기|전|서|때)/.test(s)) return t("전세 위험 신호와 계약 확인 목록은 단지 화면에 있어요.", SRCH);
+  if (/보증\s*보험|전세\s*(사기|위험|계약|가\s*위험|.{0,4}안전)|깡통|계약\s*(할|하기|전|서|때)/.test(s)) return t(RISK_T, SRCH);
   if (/전세\s*(를\s*)?끼|갭\s*(투자)?/.test(s)) return t("전세를 끼고 사는 계산은 아직 없어요. 대출로 살 때 필요한 돈은 계산해 드려요.", { t: "내 돈으로 얼마까지?", say: "내 돈으로 얼마까지 살 수 있어?" });
   const rent = !/(전세|월세|보증금)[^,.]{0,12}(살고|사는데|살아|사는\s*중|만기)/.test(s) && /전세(?!\s*가율|\s*금|\s*가\b|\s*끼)|월세|반전세/.test(s);
   if (rent && !r.amts.some((a) => a.k === "cash" && /전세/.test(s.slice(a.s, a.e)))) return t("전세·월세로 찾기는 아직 없어요. 지금은 매매만 찾아요.", ...(li ? [{ t: `${li.v} 매매로 찾기`, say: `${li.v} 매매로 찾아줘` }] : []));
   if (first) return null;
-  if (/규제\s*지역|투기\s*과열|조정\s*대상/.test(s)) return t("규제지역인지는 구·시 화면에 표시돼요.", ...(li ? [{ t: `${li.v} 보기`, nav: "leaf" as const, li: li.li[0] }] : []));
+  if (/규제\s*지역|투기\s*과열|조정\s*대상/.test(s)) return t(REG_T, ...(li ? [{ t: `${li.v} 보기`, nav: "leaf" as const, li: li.li[0] }] : []));
   if (/GTX|지티엑스|신분당선|호재|개발\s*(계획|지역)|노선|신도시|택지/i.test(s) && !/역세권|근처|가까/.test(s)) return t("철도·택지 계획은 지도에서 볼 수 있어요.", { t: "개발계획 켜기", nav: "dev" });
-  if (/(뭐|무엇|뭘|어떤\s*걸?)\s*(를|을)?\s*(할\s*수|물어|해\s*줄)|누구(야|세요|니)|도움말|사용법|어떻게\s*(써|쓰|사용)/.test(s)) return t("조건에 맞는 단지 찾기와 최대 집값·대출·세금 계산을 해 드려요.", ...EX.slice(0, 2).map((x) => ({ t: x, say: x })));
+  if (/(뭐|무엇|뭘|어떤\s*걸?)\s*(를|을)?\s*(할\s*수|물어|해\s*줄)|누구(야|세요|니)|도움말|사용법|어떻게\s*(써|쓰|사용)/.test(s)) return t("단지 찾기, 단지 요약·비교, 최대 집값·대출·세금 계산을 해 드려요.", ...EX.map((x) => ({ t: x, say: x })));
   if (/관심\s*단지|새\s*거래|찜/.test(s)) return t("관심단지의 새 거래는 관심단지 탭에 모아 두었어요.", { t: "관심단지 열기", nav: "fav" });
-  if (/비교|\bvs\b|중에\s*(어디|어느|뭐|무엇)|(어디|어느|뭐)\S*\s*(더\s*)?(나아|나은|낫)/i.test(s)) return t("단지 비교는 관심단지에 담은 뒤 할 수 있어요.", { t: "관심단지 열기", nav: "fav" }, SRCH);
+  if (/비교|\bvs\b|중에\s*(어디|어느|뭐|무엇)|(어디|어느|뭐)\S*\s*(더\s*)?(나아|나은|낫)/i.test(s)) return t("비교할 단지 이름을 두 곳 이상 말해 주세요. 관심단지에 담아 둔 곳도 비교할 수 있어요.", { t: "관심단지 열기", nav: "fav" }, SRCH);
   if (/(집값|시세|분위기|거래량|흐름)\s*(은|는|이|가)?\s*(요즘|지금|최근)?\s*(어때|어떤|어떻|알려|얼마)|요즘\s*어때/.test(s) && !r.amts.length) return t("시세 흐름은 구·시 화면에서 볼 수 있어요.", ...(li ? [{ t: `${li.v} 시세 보기`, nav: "leaf" as const, li: li.li[0] }] : [SRCH]));
   if (/(이|그|저)\s*(단지|아파트|집)|배정\s*(초|학교)|학교\s*배정|어느\s*초등/.test(s)) return t("단지 하나에 대한 내용은 단지 화면에서 볼 수 있어요.", SRCH);
   if (/얼마나\s*(걸려|걸리)|몇\s*분\s*(걸려|걸리)/.test(s)) {
@@ -195,14 +206,16 @@ function answer(d: Dlg, t: string, e: Env): boolean {
   }
   if (q.k === "amt") {
     if (readMoney(s).length) return false; // 금액을 다시 말하면 새 말로 읽음
+    // 단지 이야기 중이면 어느 쪽이든 그 단지로: 내 돈이면 필요한 돈까지, 집값이면 대표가와 견줌
+    const apt = d.goal?.k === "apt" || d.goal?.k === "cmp" ? d.goal : null, own = () => { if (apt) d.goal = { ...apt, m: true }; };
     if (q.m) {
-      if (/월급|소득|벌|받/.test(s)) { done(); d.todo.unshift({ k: "net", v: q.v }); return true; }
-      if (/갚|상환|내|대출/.test(s)) { d.mpay = q.v; return done(); }
+      if (/월급|소득|벌|받/.test(s)) { own(); done(); d.todo.unshift({ k: "net", v: q.v }); return true; }
+      if (/갚|상환|내|대출/.test(s)) { own(); d.mpay = q.v; return done(); }
       return false;
     }
-    if (/연봉|소득|월급/.test(s)) { done(); if (q.v < 1000 || /월급/.test(s)) d.todo.unshift({ k: "net", v: q.v }); else d.inc = q.v; return true; }
-    if (/모은|현금|있(는|어)|가진|내\s*돈|저축|자금|예산/.test(s)) { d.cash = q.v / 1e4; return done(); }
-    if (/집값|가격|집|매매|이하|시세/.test(s)) { if (d.goal?.k === "money") d.goal = { ...d.goal, q: d.goal.q === "max" ? "price" : d.goal.q, p: q.v }; else d.chips = mergeChips(d.chips, [{ t: "pmax", v: q.v / 1e4 }]); return done(); }
+    if (/연봉|소득|월급/.test(s)) { own(); done(); if (q.v < 1000 || /월급/.test(s)) d.todo.unshift({ k: "net", v: q.v }); else d.inc = q.v; return true; }
+    if (/모은|현금|있(는|어)|가진|내\s*돈|저축|자금|예산/.test(s)) { own(); d.cash = Math.round((q.v / 1e4 + (apt ? d.plus : 0)) * 1e4) / 1e4; if (apt) d.plus = 0; return done(); }
+    if (/집값|가격|집|매매|이하|시세/.test(s)) { if (apt) { if (apt.k === "apt") d.goal = { ...apt, p: q.v }; } else if (d.goal?.k === "money") d.goal = { ...d.goal, q: d.goal.q === "max" ? "price" : d.goal.q, p: q.v }; else d.chips = mergeChips(d.chips, [{ t: "pmax", v: q.v / 1e4 }]); return done(); }
     return false;
   }
   if (q.k === "region" || q.k === "sido") {
@@ -237,7 +250,8 @@ export function askOut(q: Ask, d: Dlg, e: Env): Out {
   const b = (t: string, say = t): Btn => ({ t, say });
   const T = (t: string, ...btns: Btn[]): Out => ({ k: "txt", t, btns, info: d.info });
   switch (q.k) {
-    case "amt": return q.m ? T(`월 ${eokW(q.v)}은 어떤 돈이에요?`, b("월급"), b("매달 갚을 수 있는 돈")) : T(`${eokW(q.v)}은 어떤 돈이에요?`, ...(q.v >= 5e3 ? [b("모은 돈"), b("집값")] : [b("모은 돈")]), ...(q.v >= 1000 && q.v <= 3e4 ? [b("연봉")] : q.v < 1000 ? [b("월급")] : []));
+    case "apt": case "with": case "cw": return aptAskOut(q, d, e);
+    case "amt": return q.m ? T(`월 ${eokW(q.v)}은 어떤 돈이에요?`, b("월급"), b("매달 갚을 수 있는 돈")) : T(`${eokW(q.v)}은 어떤 돈이에요?`, ...(q.v >= 5e3 ? [b("모은 돈"), b("집값")] : [b("모은 돈")]), ...(q.v >= 1e4 && (d.goal?.k === "apt" || d.goal?.k === "cmp") ? [] : q.v >= 1000 && q.v <= 3e4 ? [b("연봉")] : q.v < 1000 ? [b("월급")] : []));
     case "net": return T(`월급 ${eokW(q.v)}은 세전이에요, 세후예요?`, b("세전"), b("세후"));
     case "inc": return T(q.why === "net" ? "세후 금액은 세전으로 정확히 바꿀 수 없어요. 세전 연봉은 얼마예요?" : "세전 연봉(가구 합계)은 얼마예요?", b("4천만 원"), b("6천만 원"), b("8천만 원"), b("1억 원"));
     case "cash": return T("모은 돈은 얼마예요?", b("5천만 원"), b("1억 원"), b("2억 원"), b("3억 원"));
@@ -255,6 +269,18 @@ function go(d: Dlg, e: Env): Step {
   const ask = (q: Ask): Step => { d.ask = q; const out = askOut(q, d, e); d.info = []; return { d, out }; };
   if (d.todo.length) return ask(d.todo[0]);
   const g = d.goal ?? { k: "find" as const };
+  if (g.k === "apt" || g.k === "cmp") {
+    d.left = "";
+    if ((g.m || d.plus) && cashOf(d, e) == null) return ask({ k: "cash" });
+    if (g.m && incOf(d, e) == null) return ask({ k: "inc" });
+    const c = d.chips.find((x) => x.t === "cm") as Extract<Chip, { t: "cm" }> | undefined, work = d.ap.work ?? (c?.n ? { n: c.n, lat: c.lat!, lng: c.lng! } : null), sc = d.chips.find((x) => x.t === "size") as { v: string } | undefined, size = d.ap.size ?? (sc && sc.v !== "all" ? (sc.v as BandK) : null), hard = !!d.ap.size;
+    if (g.w && !work && !e.work) return ask({ k: "cw" });
+    // 말한 집값·안내 줄·직접 물은 항목은 이번 답에만
+    const { p, note, ...was } = g, say = [...info(), ...(note ?? [])];
+    d.goal = g.k === "apt" ? { ...was, foc: undefined } : was;
+    if (g.k === "cmp") d.ap = { ...d.ap, nset: true };
+    return { d, out: g.k === "apt" ? { k: "apt", a: d.ap.cur!, size, hard, work, ...(g.foc ? { foc: g.foc } : {}), ...(p ? { p } : {}), info: say } : { k: "cmp", as: d.ap.set, size, hard, work, foc: g.foc, ban: g.ban, info: say } };
+  }
   if (g.k === "money") {
     d.left = "";
     const inc = incOf(d, e), cash = cashOf(d, e), li = (d.chips.find((c) => c.t === "region") as { li: number[] } | undefined)?.li[0], rj = li != null ? e.P.rj?.[li] : undefined;
@@ -271,26 +297,53 @@ function go(d: Dlg, e: Env): Step {
     const a = g.q === "max" ? maxAns(x) : g.q === "save" ? saveAns(g.p!, g.yr ?? null, x, ks[0]) : priceAns(g.p!, x, ks, cash != null, big);
     return { d, out: { k: "money", a, btns: [find], info: info() } };
   }
+  const than = g.k === "find" ? g.than : undefined;
   if (d.plus && !d.chips.some((c) => c.t === "bud")) d.chips = [...d.chips, { t: "bud" }];
   // 찾기: 말한 돈이 있으면 '예산 안'으로(가격을 따로 말했거나 뺐으면 아님)
-  if ((d.inc != null || d.cash != null) && !d.noBud && !d.chips.some((c) => c.t === "bud" || c.t === "pmax")) d.chips = [...d.chips, { t: "bud" }];
-  if (d.left) { const q = safeOut(d.left); if (q) return { d, out: { k: "ai", q } }; d.info.push(/\d/.test(d.left) ? `숫자 뜻을 몰라 뺐어요: ${d.left.slice(0, 20)}` : `못 읽은 말: ${d.left.slice(0, 20)}`); d.left = ""; }
+  if ((d.inc != null || d.cash != null) && !d.noBud && !than && !d.chips.some((c) => c.t === "bud" || c.t === "pmax")) d.chips = [...d.chips, { t: "bud" }];
+  if (d.left) { const x = dropNames(d.left, e.ix, e); if (x.no.length) { d.left = x.t; d.info.push(`못 읽은 말: ${cutW(x.no.join(" "))}`); } } // 단지 이름은 보내지 않음
+  if (d.left) { const q = safeOut(d.left); if (q) return { d, out: { k: "ai", q } }; if (/\d/.test(d.left)) d.info.push(`숫자 뜻을 몰라 뺐어요: ${cutW(d.left)}`); else noRead(d, d.left); d.left = ""; }
   const cm = d.chips.find((c) => c.t === "cm") as Extract<Chip, { t: "cm" }> | undefined;
   if (d.chips.some((c) => c.t === "bud")) { if (cashOf(d, e) == null) return ask({ k: "cash" }); if (incOf(d, e) == null) return ask({ k: "inc" }); }
-  if (cm && !cm.n && !e.work) return ask({ k: "work" });
+  if (cm && !cm.n && d.ap.work) { const w = d.ap.work; d.chips = d.chips.map((c) => (c === cm ? { ...cm, n: w.n, lat: w.lat, lng: w.lng } : c)); } // 비교에서 말한 직장
+  else if (cm && !cm.n && !e.work) return ask({ k: "work" });
   if (!d.chips.length && PRI_KEYS.every((k) => d.pri[k] === PRI0[k])) {
     const x = info(); d.goal = null;
     return { d, out: { k: "txt", t: x.length ? `${x.join(". ")}. ${HOME}.` : `${HOME}.`, btns: EX.slice(0, 2).map((y) => ({ t: y, say: y })) } };
   }
-  return { d, out: { k: "find", info: info() } };
+  d.ap = { ...d.ap, nset: false };
+  return { d, out: { k: "find", info: info(), ...(than ? { than } : {}) } };
 }
+/** '못 읽은 말' 한 줄(잘린 조각뿐이면 넣지 않음) */
+function noRead(d: Dlg, t: string) { const x = leftTxt(t); if (x) d.info.push(`못 읽은 말: ${x}`); }
+/** '○○보다 싼 곳': 그 단지 값(aptFacts)을 받은 뒤 가격·면적 조건을 넣어 찾음. sz 지금 찾는 면적 */
+export function afterThan(d0: Dlg, a: AptRef, v: { p: number | null; area: number | null }, sz: string, info: string[]): Step {
+  const d: Dlg = { ...d0, chips: [...d0.chips], info: [] };
+  if (v.p == null) return { d, out: { k: "txt", t: `${a.n}${josa(a.n, "은", "는")} 거래가 없어 값을 견줄 수 없어요.`, info } };
+  // 단지의 면적대가 찾는 면적과 다르면 같은 면적대끼리 견줌
+  const k = v.area == null ? "etc" : band(v.area), dif = k !== "etc" && k !== sz, w = k === "etc" ? (v.area != null ? `${v.area}㎡ ` : "") : dif ? `${k === "L" ? "대형" : k + "㎡형"} ` : "";
+  putChips(d, { chips: [{ t: "pmax", v: Math.floor((v.p - 1) / 100) / 100 }, ...(dif ? [{ t: "size", v: k } as Chip] : [])], addR: false, cmD: 0 });
+  const at = d.chips.flatMap((c) => (c.t === "region" ? [c.v] : [])).join("·"), p = eokM(v.p);
+  return { d, out: { k: "find", info, head: [`${a.n}(${w}${p})보다 싼 ${at ? at + " " : ""}단지예요`, `${a.n} ${w}대표가는 ${p}이에요`] } };
+}
+
+const HELP: Help = { go, take: takeMoney, other: (s, r, d) => !!moneyGoal(s, r, d) || !!outside(s, r), loan: (v, e) => `대출 ${eokT(v)}이면 월 ${loanAns(v, e.bud).rows[0][1]} 갚아요` };
+/** 단지를 비교에 넣기(버튼) */
+export const addCmp = (d: Dlg, a: AptRef, e: Env): Step => putCmp(d, a, e, HELP);
 
 /** 새 말 하나 */
 export function step(d0: Dlg, t: string, e: Env): Step {
-  const s = norm(t), d: Dlg = { ...d0, chips: [...d0.chips], todo: [...d0.todo], info: [] };
+  const s = norm(t), d: Dlg = { ...d0, chips: [...d0.chips], todo: [...d0.todo], info: [], ap: { ...d0.ap, seen: e.view?.i ?? null } };
   if (RESET.test(s)) return { d: DLG0, out: { k: "reset" } };
+  // 단지 요약·비교 말이면 여기서 끝(외부 AI 없음). 돈을 되묻는 중이면 단지를 새로 꺼낸 말만. '○○ 근처 신축'이면 이름을 뺀 말로 찾기
+  const own = d.ask?.k === "apt" || d.ask?.k === "with" || d.ask?.k === "cw";
+  const ap = aptStep(d0, s, e, HELP, !!d.ask && !own), near = (x: Near) => { d.todo = []; d.plus = 0; return talk(d, d0, norm(x.rest), e, x.near, x.than); };
+  if (ap) return "out" in ap ? ap : near(ap);
+  if (own) { d.ask = null; d.todo = []; d.plus = 0; }
   if (d.ask && !ASKBAN.test(s)) {
-    const nx = readSay(s, e.P, d.chips);
+    const nx = readSay(s, e.P, d.chips), g = d.goal;
+    // 단지 이야기 중 돈을 말하기 싫거나 모르면 돈을 빼고 그 단지로
+    if ((g?.k === "apt" || g?.k === "cmp") && ["cash", "inc", "net", "amt"].includes(d.ask.k) && !nx.amts.length && (NOSAY.test(s) || (d.ask.k !== "net" && uncertain(s)))) { d.ask = null; d.todo = []; d.plus = 0; d.goal = { ...g, m: undefined }; return go(d, e); }
     // 되물은 것과 다른 말을 새로 꺼내면(지역·조건·다른 질문) 그 말로
     const q = d.ask, other = (q.k === "cash" || q.k === "inc") && nx.chips.some((c) => c.t !== "miss" && c.t !== "cm" && c.t !== "pmax") || nx.rm.length > 0 && q.k !== "work";
     if (answer(d, s, e)) { if (other) { putChips(d, nx); } return go(d, e); }
@@ -299,11 +352,23 @@ export function step(d0: Dlg, t: string, e: Env): Step {
       return { d, out: o.k === "txt" ? { ...o, t: (uncertain(s) ? "대략이어도 괜찮아요. " : "잘 못 알아들었어요. ") + o.t } : o };
     }
     d.ask = null; d.todo = []; d.plus = 0;
+    const a2 = aptStep(d, s, e, HELP);
+    if (a2) return "out" in a2 ? a2 : near(a2);
   }
+  return talk(d, d0, s, e, null);
+}
+/** 집 찾기·돈 계산. near: 이 단지의 구·시에서 찾기 · than: 그 단지보다 싼 곳만 */
+function talk(d: Dlg, d0: Dlg, s: string, e: Env, near: AptRef | null, than = false): Step {
   d.ask = null;
   if (ASKBAN.test(s)) return { d, out: { k: "txt", t: "집값 전망이나 살지 말지는 답하지 않아요. 조건에 맞는 단지와 필요한 돈은 찾아 드려요.", btns: [{ t: "내 돈으로 얼마까지?", say: "내 돈으로 얼마까지 살 수 있어?" }] } };
   if (/^(고마워|고맙|감사|땡큐|수고)/.test(s)) return { d: d0, out: { k: "txt", t: "또 궁금하면 말해 주세요." } };
-  const r = readSay(s, e.P, d.chips);
+  if (OKAY.test(s)) return { d: d0, out: { k: "txt", t: "네, 또 궁금하면 말해 주세요." } };
+  const wk = d.ap.work, r = readSay(s, e.P, wk && !d.chips.some((c) => c.t === "cm") ? [...d.chips, { t: "cm", v: 60, ...wk }] : d.chips);
+  if (near && !r.chips.some((c) => c.t === "region" || (than && c.t === "place")) && !r.sido && !r.amb) {
+    d.chips = d.chips.filter((c) => c.t !== "place"); r.addR = false;
+    r.chips.push({ t: "region", v: near.f, li: [near.li] });
+    if (!than) d.info.push(`${near.n}${josa(near.n, "이", "가")} 있는 ${near.f}에서 찾았어요`);
+  }
   const o1 = outside(s, r, true); if (o1) return { d, out: o1 };
   const mg = moneyGoal(s, r, d);
   if (!mg) { const o = outside(s, r); if (o) return { d, out: o }; }
@@ -330,7 +395,7 @@ export function step(d0: Dlg, t: string, e: Env): Step {
   if (last?.k === "money" && last.p && !wants && r.chips.length === 1 && r.chips[0].t === "pmax" && r.amts.length === 1) { d.goal = { ...last, p: r.amts[0].v }; return go(d, e); }
 
   // 찾기
-  d.goal = { k: "find" };
+  d.goal = { k: "find", ...(than && near ? { than: near } : {}) };
   const no = remove(d, r.rm);
   const m = takeMoney(d, r.amts, s, e, r);
   if (r.bud || m.own) d.noBud = false;
@@ -372,7 +437,7 @@ export function afterAi(d0: Dlg, res: { ok: boolean; out?: unknown; why?: string
   if (!res.ok) {
     const why = res.why === "limit" ? "오늘 AI 사용량이 다 찼어요" : res.why === "busy" ? "지금 AI 요청이 많아요" : res.why === "off" ? "지금은 AI를 쓸 수 없어요" : "AI 답을 받지 못했어요";
     if (!has) { d.goal = null; return { d, out: { k: "txt", t: `${why}. 지역·가격처럼 짧게 말하거나 조건을 직접 골라 주세요.`, btns: [{ t: "조건 직접 고르기", nav: "pick" }] } }; }
-    d.info.push(`${why}. 못 읽은 말: ${left.slice(0, 20)}`);
+    const x = leftTxt(left); d.info.push(x ? `${why}. 못 읽은 말: ${x}` : why);
     return go(d, e);
   }
   const a = addAi([], res.out, q, e.P);
@@ -381,7 +446,7 @@ export function afterAi(d0: Dlg, res: { ok: boolean; out?: unknown; why?: string
   if (a) d.pri = addPri(d.pri, a.pri);
   if (!real.length && !pk && !has) { d.goal = null; return { d, out: { k: "txt", t: miss.length ? `${miss.join("·")} 조건은 앱 자료로 못 찾아요. ${HOME}.` : `잘 못 알아들었어요. ${HOME}.`, btns: EX.slice(0, 2).map((x) => ({ t: x, say: x })) } }; }
   if (miss.length) d.info.push(`${miss.join("·")} 조건은 앱 자료로 못 찾아요`);
-  else if (!real.length && !pk) d.info.push(`못 읽은 말: ${left.slice(0, 20)}`);
+  else if (!real.length && !pk) noRead(d, left);
   d.chips = mergeChips(d.chips, real);
   return go(d, e);
 }

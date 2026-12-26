@@ -157,6 +157,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
     askAi(a.left).then((r) => {
       setAiBusy(false);
       if (!r.ok && read) { apply(a.chips, ap, 0, ` · 못 읽은 말: ${a.left.slice(0, 20)}`); return; }
+      if (r.why === "name") { setAiNote({ k: "warn", t: "조건으로 바꾸지 못했어요. 단지 이름 말고 지역·가격·면적으로 써 주세요" }); return; }
       if (r.why === "hold") { setAiNote({ k: "warn", t: "숫자 뜻을 몰라 보내지 않았어요. '7억 이하', '40분'처럼 단위를 붙여 주세요" }); return; }
       if (!r.ok) { setAiNote({ k: "warn", t: r.why === "limit" ? "오늘 말로 쓰기 사용량이 다 찼어요. 아래에서 조건을 골라 주세요" : r.why === "busy" ? "지금 말로 쓰기 요청이 많아요. 잠시 뒤 다시 보내거나 아래에서 조건을 골라 주세요" : "지금은 말로 쓰기를 쓸 수 없어요. 아래에서 조건을 골라 주세요" }); return; }
       const p = addAi(a.chips, r.out, a.left, P);

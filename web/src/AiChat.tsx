@@ -11,10 +11,14 @@ import { eokM } from "./map/util";
 import { budSaved, type Bud } from "./map/budget";
 import { CHIPS, PRI_KEYS, chipTxt, keyFacts, type Chip, type Pri, type Ranked, type RRow, type Size } from "./map/rank";
 import { QMAX, type Places } from "./map/ai";
-import { DLG0, EX, afterAi, altsOf, budOf, cashOf, eokT, incOf, setChips, setMoney, step, unsaved, type Alt, type Btn, type Dlg, type Env, type Step } from "./map/dlg";
+import { DLG0, EX, addCmp, afterAi, afterThan, altsOf, budOf, cashOf, eokT, incOf, setChips, setMoney, step, unsaved, type Alt, type Btn, type Dlg, type Env, type Step } from "./map/dlg";
 import type { Table } from "./map/dlgMoney";
+import { aptAns, cmpAns, type AptView, type CmpView, type Facts, type Row } from "./map/aptAns";
+import { wantsIx } from "./map/aptDlg";
+import type { AptRef, Ix } from "./map/aptName";
+import { norm } from "./map/money";
 import { BUD0 } from "./map/state";
-import { askAi, budTxt, countWith, goMap, markFit, rankWith, runScope, type RunRes } from "./rankCore";
+import { askAi, budTxt, countWith, markFit, rankWith, runScope, type RunRes } from "./rankCore";
 import { fitTxt, priLine } from "./RankSheet";
 
 type Msg =
@@ -22,8 +26,12 @@ type Msg =
   | { k: "hi" }
   | { k: "txt"; t: string; btns?: Btn[]; info?: string[] }
   | { k: "money"; a: Table; btns: Btn[]; info: string[] }
+  /** 단지 요약 */ | { k: "apt"; v: AptView; a: AptRef; fa: string | null; btns: Btn[]; info: string[] }
+  /** 단지 비교. o: 비교 화면에 넘길 면적·직장 */ | { k: "cmp"; v: CmpView; as: AptRef[]; o: { size?: string; work?: { n: string; lat: number; lng: number } }; btns: Btn[]; info: string[]; ban?: boolean }
   | { k: "res"; info: string[]; R: Ranked | null; run?: RunRes; pri?: Pri; alts: Alt[]; /** 대안을 센 범위 */ altIn: string; err?: string };
 
+/** 방금 넣은 말풍선이 그려진 뒤 이어 감(계산이 길어도 보낸 말이 먼저 보임). 화면이 가려져 그리지 않으면 0.1초 뒤 */
+const painted = () => new Promise<void>((r) => { const t = setTimeout(r, 100); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); })); });
 const mob = () => matchMedia("(max-width:820px)").matches;
 const sheetOpen = () => /peek|full/.test(document.getElementById("sheet")?.className || "");
 /** 결과가 이보다 적으면 대안을 보여 줌 */
@@ -71,6 +79,14 @@ const Tbl = ({ a }: { a: Table }) => (
     {a.note && <p className="as">{a.note}</p>}
     <p className="as">{a.asm} · 참고용</p>
   </>
+);
+
+/** 단지 요약·비교표. 단지가 둘 이상이면 맨 위에 이름 */
+const Facts1 = ({ rows, names }: { rows: Row[]; names?: string[] }) => (
+  <table className={`atb ${names ? `acm c${names.length}` : "aap"}`}>
+    {names && <thead><tr><th />{names.map((n, k) => <th key={k} scope="col">{n}</th>)}</tr></thead>}
+    <tbody>{rows.map((r) => <tr key={r.t}><th scope="row">{r.t}</th>{r.c.map((c, k) => <td key={k}><b>{c.v}</b>{c.s && " "}{c.s && <small>{c.s}</small>}</td>)}</tr>)}</tbody>
+  </table>
 );
 
 export function AiChat() {
@@ -125,7 +141,7 @@ export function AiChat() {
     if (!b) return;
     if (reSy.current != null) { b.scrollTop = reSy.current; reSy.current = null; return; }
     const bs = b.querySelectorAll<HTMLElement>(".am-bot:not(.typing)"), last = bs[bs.length - 1];
-    if (toTop.current && last) { b.scrollTop = last.offsetTop - 8; toTop.current = false; } else b.scrollTop = b.scrollHeight;
+    if (toTop.current && last) { b.scrollTop = last.offsetTop - b.offsetTop - 8; toTop.current = false; } else b.scrollTop = b.scrollHeight;
   }, [msgs.length, busy, open]);
 
   const add = (...m: Msg[]) => setMsgs((o) => [...o, ...m]);
@@ -144,11 +160,12 @@ export function AiChat() {
     const P = yn ? (call("rankPlaces") as Places) : null;
     if (!P || !P.lv.length || !P.st.length || !S) return null;
     const saved = budSaved(), b = saved ? S : BUD0;
-    return { P, saved, work: S.work?.n ?? null, bud: { inc: b.inc, cash: b.cash, first: b.first, mpay: b.mpay, rate: b.rate, yrs: b.yrs, etc: b.etc, ltype: b.ltype } };
+    return { P, saved, work: S.work?.n ?? null, ix: call("aptIx") as Ix | null, view: call("aptView") as AptRef | null, bud: { inc: b.inc, cash: b.cash, first: b.first, mpay: b.mpay, rate: b.rate, yrs: b.yrs, etc: b.etc, ltype: b.ltype } };
   };
 
-  /** 받은 단지 자료로 거르고 결과 메시지로. 적으면 같은 자료로 대안을 셈(새로 받지 않음) */
-  const show = (run: RunRes, d: Dlg, x: Bud | null, info: string[]) => {
+  const e0 = (li: number) => (call("rankPlaces") as Places).lv.find((l) => l[0] === li)?.[1] ?? "";
+  /** 받은 단지 자료로 거르고 결과 메시지로. 적으면 같은 자료로 대안을 셈(새로 받지 않음). head: 맨 위 한 줄[찾았을 때, 없을 때] */
+  const show = (run: RunRes, d: Dlg, x: Bud | null, info: string[], head?: [string, string]) => {
     let S1 = S!, R = rankWith(run.rows, d.chips, d.pri, S1, 10, x);
     // 면적을 말하지 않았고 지금 면적(예 84㎡형)으로 0곳이면 59㎡형 → 모든 면적으로 한 번 더(알림 붙임)
     if (!R.hits.length && !d.chips.some((c) => c.t === "size") && S1.size !== "all") {
@@ -160,12 +177,16 @@ export function AiChat() {
         break;
       }
     }
+    if (head) info = [head[R.hits.length ? 0 : 1], ...info];
     const alts = R.pass < FEW ? altsOf(d.chips, R.pass, x?.cash ?? null, (cs, add) => countWith(run.rows, cs, S1, x && add ? { ...x, cash: x.cash + add } : x)) : [];
     const n = new Set(run.rows.map((r) => r.li)).size, part = !d.chips.some((c) => c.t === "region");
     top10(R);
+    put({ ...dr.current, ap: { ...dr.current.ap, list: R.hits.map(({ r }) => ({ i: r.i, li: r.li, n: r.name, f: r.f, u: r.umd, s: e0(r.li) })) } }); // '1번 어때'가 가리킬 곳
     bot({ k: "res", info, R, run, pri: PRI_KEYS.some((k) => d.pri[k] !== DLG0.pri[k]) ? d.pri : undefined, alts, altIn: part ? `지금 찾은 구·시 ${n}곳 안에서 센 수예요` : "" });
   };
 
+  /** 단지 값(지도 자료). 못 받으면 err */
+  const factsOf = (as: AptRef[], o: unknown) => Promise.resolve(call("aptFacts", as, o)).catch(() => ({ err: "단지 자료를 불러오지 못했어요" })) as Promise<Facts | { err: string }>;
   /** 할 일 하나를 끝까지: AI를 부르거나 찾거나 답을 보여 줌 */
   const act = async (s: Step, e: Env) => {
     if (s.out.k === "ai") { put(s.d); const q = s.out.q; s = afterAi(s.d, await askAi(q), q, e); }
@@ -173,21 +194,48 @@ export function AiChat() {
     put(s.d);
     if (o.k === "reset") { call("findClear"); bot({ k: "txt", t: "처음부터 다시 할게요. 원하는 집 조건이나 내 돈을 말해 주세요." }); }
     else if (o.k === "txt" || o.k === "money") bot(o);
+    else if (o.k === "apt" || o.k === "cmp") {
+      const as = o.k === "apt" ? [o.a] : o.as, x = budOf(s.d, e);
+      const F = await factsOf(as, { size: o.size ?? S!.size, hard: o.hard, work: o.work, cmp: o.k === "cmp" });
+      if ("err" in F) { bot({ k: "txt", t: F.err }); return; }
+      const need: Btn[] = [...(x ? [] : [{ t: "내 돈 넣기", say: "내 돈 넣기" }]), ...(F.work ? [] : [{ t: "직장 넣기", say: "직장 넣기" }])];
+      if (o.k === "apt") bot({ k: "apt", v: aptAns(F, x, { p: o.p, foc: o.foc }), a: o.a, fa: F.fs[0].fa, btns: [{ t: "비교에 넣기", put: o.a }, ...need], info: o.info });
+      else bot({ k: "cmp", v: cmpAns(F, x, o.foc), as, o: { size: F.k ?? undefined, work: o.work ?? undefined }, btns: [...(o.foc ? [{ t: "전체 비교", say: "전체 비교" }] : []), ...need], info: o.info, ban: o.ban });
+    }
     else if (o.k === "find") {
+      let head: [string, string] | undefined;
+      if (o.than) { // '○○보다 싼 곳': 그 단지 대표가를 받아 가격 조건으로
+        const sz = (s.d.chips.find((c) => c.t === "size") as { v: string } | undefined)?.v ?? S!.size, F = await factsOf([o.than], { size: sz, hard: false, work: null, cmp: false });
+        if ("err" in F) { bot({ k: "txt", t: F.err }); return; }
+        s = afterThan(s.d, o.than, F.fs[0], sz, o.info); put(s.d);
+        if (s.out.k !== "find") { if (s.out.k === "txt") bot(s.out); return; }
+        head = s.out.head;
+      }
       const x = budOf(s.d, e), r = await runScope(s.d.chips, S, x);
-      if (!r || "err" in r) bot({ k: "res", info: o.info, R: null, alts: [], altIn: "", err: r ? r.err : "자료를 불러오지 못했어요" }); else show(r, s.d, x, o.info);
+      if (!r || "err" in r) bot({ k: "res", info: o.info, R: null, alts: [], altIn: "", err: r ? r.err : "자료를 불러오지 못했어요" }); else show(r, s.d, x, o.info, head);
     }
   };
   /** me: 내 말풍선 글, f: 다음 할 일 */
-  const turn = async (me: string, f: (d: Dlg, e: Env) => Step) => {
+  const turn = async (me: string, f: (d: Dlg, e: Env) => Step, say = false) => {
     if (busy) return;
     add({ k: "me", t: me });
-    const e = envOf();
+    let e = envOf();
     if (!e) { bot({ k: "txt", t: "지도 자료를 불러오는 중이에요. 잠시 뒤 다시 보내 주세요." }); return; }
     setBusy(true);
-    try { await act(f(dr.current, e), e); } finally { setBusy(false); }
+    await painted();
+    try {
+      // 단지 이름이 있을 만한 말이면 이름 자료(지도 검색과 같은 파일)를 처음 한 번 받음
+      if (!e.ix && say && wantsIx(norm(me), e, dr.current)) {
+        if (!(await call("aptIxLoad"))) { bot({ k: "txt", t: "단지 이름 자료를 불러오지 못했어요. 잠시 뒤 다시 보내 주세요." }); return; }
+        e = envOf() ?? e;
+      }
+      let s = f(dr.current, e);
+      // 이름 자료 없이 못 읽은 말이 남으면 받아서 한 번 더 읽음(단지 이름일 수 있음)
+      if (s.out.k === "ai" && !e.ix && (await call("aptIxLoad"))) { e = envOf() ?? e; s = f(dr.current, e); }
+      await act(s, e);
+    } finally { setBusy(false); }
   };
-  const send = (raw: string) => { const t = raw.trim().slice(0, QMAX); if (!t || busy) return; setQ(""); turn(t, (d, e) => step(d, t, e)); };
+  const send = (raw: string) => { const t = raw.trim().slice(0, QMAX); if (!t || busy) return; setQ(""); turn(t, (d, e) => step(d, t, e), true); };
   /** 대안: 센 자료 그대로 다시 거름(버튼에 적은 수와 같게) */
   const alt = (a: Alt, run: RunRes) => {
     const e = envOf(); if (busy || !e) return;
@@ -212,17 +260,23 @@ export function AiChat() {
     leave();
     if (b.nav === "apl") call("aplSheet"); else if (b.nav === "leaf") call("goLeaf", b.li); else call("goTab", b.nav);
   };
-  const Btns = ({ bs }: { bs: Btn[] }) => <>{bs.map((b) => <button key={b.t} className="qb" disabled={busy && "say" in b} onClick={() => ("say" in b ? send(b.say) : nav(b))}>{b.t}</button>)}</>;
+  const Btns = ({ bs }: { bs: Btn[] }) => <>{bs.map((b) => <button key={b.t} className="qb" disabled={busy && !("nav" in b || "apt" in b)} onClick={() => ("say" in b ? send(b.say) : "put" in b ? turn(`${b.put.n} 비교에 넣기`, (d, e) => addCmp(d, b.put, e)) : "apt" in b ? toApt(b.apt, null) : nav(b))}>{b.t}</button>)}</>;
   /** 휴대폰: 대화 창을 내리고 단지로. PC: 창은 두고, 단지가 창 왼쪽 지도에 보이게 한 번 더 옮김(단지 화면이 먼저 옮긴 뒤) */
-  const toMap = (r: RRow) => {
-    if (mob()) { leave(); goMap(r); return; }
-    Promise.resolve(goMap(r)).then(() => setTimeout(() => {
+  const toMap = (r: Pick<RRow, "i" | "li"> & { name?: string; f: string; umd?: string }, ref?: AptRef, fa?: string | null) => {
+    // 방금 연 단지를 '이 단지'로 기억
+    const a = ref ?? dr.current.ap.list.find((x) => x.i === r.i); if (a) put({ ...dr.current, ap: { ...dr.current.ap, cur: a, seen: a.i } });
+    const go = () => call("goApt", r.i, r.li, { map: true, fa: fa ?? undefined });
+    if (mob()) { leave(); go(); return; }
+    Promise.resolve(go()).then(() => setTimeout(() => {
       const m = window.YN?.map, box = document.querySelector(".aic")?.getBoundingClientRect(), mr = document.getElementById("map")?.getBoundingClientRect();
       if (!m || !box || !mr) return;
-      const pt = m.latLngToContainerPoint([r.lat, r.lng]), x = (box.left - mr.left) / 2;
+      const p = window.YN?.AP[r.i]; if (!p) return;
+      const pt = m.latLngToContainerPoint([p.lat, p.lng]), x = (box.left - mr.left) / 2;
       if (pt.x > box.left - mr.left - 40) m.panBy([pt.x - x, 0]);
     }, 450));
   };
+  /** 단지 상세를 크게. PC는 대화창이 옆에 남음 */
+  const toApt = (a: AptRef, fa: string | null) => { put({ ...dr.current, ap: { ...dr.current.ap, cur: a, seen: a.i } }); leave(); call("goApt", a.i, a.li, { fa: fa ?? undefined }); };
   const showAll = (R: Ranked) => {
     const rows = R.hits.map((h) => h.r);
     if (mob()) { setOpen(false); markFit(rows, [[40, 120], [40, 150]]); } else markFit(rows, [[80, 90], [(sheetOpen() ? 440 : 0) + 420, 40]]);
@@ -240,7 +294,7 @@ export function AiChat() {
     if (m.k === "me") return <div key={i} className="am-me">{m.t}</div>;
     if (m.k === "hi") return (
       <div key={i} className="am-bot">
-        <p>맞는 단지를 찾고, 살 수 있는 집값을 계산해 드려요.</p>
+        <p>단지를 찾고 비교하고, 살 수 있는 집값을 계산해 드려요.</p>
         <div className="aex">{EX.map((x) => <button key={x} className="qb" disabled={busy} onClick={() => send(x)}>{x}</button>)}</div>
       </div>
     );
@@ -257,6 +311,37 @@ export function AiChat() {
         <Tbl a={m.a} />
         {i === last && dlg.goal?.k === "money" && dlg.goal.q !== "cost" && dlg.goal.q !== "loan" && conds(i, true)}
         {i === last && <div className="aact"><Btns bs={m.btns} /><Save i={i} /></div>}
+      </div>
+    );
+    if (m.k === "apt") return (
+      <div key={i} className="am-bot">
+        {infos(m.info)}
+        <p className="at">{m.v.t}</p><p className="as">{m.v.s}</p>
+        {infos(m.v.info)}
+        <Facts1 rows={m.v.rows} />
+        <p className="as">{m.v.asm}</p>
+        {i === last && env && budOf(dlg, env) && conds(i, true)}
+        <div className="aact">
+          <button className="qb" onClick={() => toApt(m.a, m.fa)}>단지 상세 보기</button>
+          <button className="qb" onClick={() => toMap({ i: m.a.i, li: m.a.li, f: m.a.f }, m.a, m.fa)}>지도</button>
+          {i === last && <><Btns bs={m.btns} /><Save i={i} /></>}
+        </div>
+      </div>
+    );
+    if (m.k === "cmp") return (
+      <div key={i} className="am-bot">
+        {infos(m.info)}
+        {m.ban && <p>어디가 낫다고는 답하지 않아요. 차이는 이래요.</p>}
+        <p className="at">{m.v.t}</p>
+        {infos(m.v.info)}
+        {m.v.rows.length > 0 && <Facts1 rows={m.v.rows} names={m.v.names} />}
+        {m.v.diff.map((t, k) => <p key={k}>{t}</p>)}
+        <p className="as">{m.v.asm}</p>
+        {i === last && env && budOf(dlg, env) && conds(i, true)}
+        <div className="aact">
+          <button className="qb" onClick={() => { leave(); call("cmpSheet", m.as.map((a) => a.i), m.o); }}>비교 화면</button>
+          {i === last && <><Btns bs={m.btns} /><Save i={i} /></>}
+        </div>
       </div>
     );
     const R = m.R, run = m.run;

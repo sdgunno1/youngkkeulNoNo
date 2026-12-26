@@ -23,6 +23,8 @@ export const med = (a: number[]): number | null => {
 };
 export const esc = (t: unknown): string =>
   String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+/** 자료 이름에 글자로 남은 HTML 표기(&amp; &lt; &gt;)를 풂. 꺾쇠는 위 getJ처럼 전각으로 바꿔 지도 이름표에 HTML로 넣어도 태그가 되지 않게 함 */
+export const unEnt = (t: string): string => (t.includes("&") ? t.replace(/&lt;/g, "＜").replace(/&gt;/g, "＞").replace(/&amp;/g, "&") : t);
 export interface LatLng { lat: number; lng: number }
 /** 두 점 사이 직선거리(km) */
 export const km = (a: LatLng, b: LatLng): number => {

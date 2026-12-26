@@ -40,9 +40,23 @@ function cleanAssets(): Plugin {
   };
 }
 
+/** iOS 16.4 전 아이폰은 뒤돌아보기 정규식((?<= (?<!)이 하나만 있어도 앱 전체가 안 뜬다. 번들에 있으면 빌드를 멈춤 */
+function oldIphone(): Plugin {
+  return {
+    name: "yn-old-iphone",
+    apply: "build",
+    generateBundle(_, out) {
+      for (const [f, c] of Object.entries(out)) {
+        const m = c.type === "chunk" ? /\(\?<[=!].{0,40}/.exec(c.code) : null;
+        if (m) this.error(`${f}: 옛 아이폰에서 앱이 안 뜨는 정규식이 있음 → ${m[0]}`);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
-  plugins: [react(), placeholders(), cleanAssets()],
+  plugins: [react(), placeholders(), cleanAssets(), oldIphone()],
   publicDir: false,
   build: { outDir: "../docs", emptyOutDir: false, assetsDir: "assets", sourcemap: false },
   server: { port: 5173 },

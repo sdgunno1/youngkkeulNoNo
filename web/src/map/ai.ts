@@ -14,6 +14,18 @@ export const QMAX = 200;
 export const BAN = ["오를", "오른다", "오르", "상승", "투자가치", "투자 가치", "추천합니다", "추천해", "추천드", "사세요", "사야", "확실", "보장", "유망", "전망", "매수", "매도"];
 
 const norm = (s: string) => s.replace(/\s+/g, "").replace(/\(주\)|주식회사|㈜/g, "").toLowerCase();
+const cut = (x: string) => x.replace(/(시|구|군)$/, "");
+/** 정리한 이름 표(장소 목록마다 한 번 만듦): 한 문장을 읽는 동안 같은 목록에서 수십 번 찾음 */
+interface Idx { lv: { l: Places["lv"][number]; c: string[]; k: string[] }[]; st: Map<string, Places["st"]>; jb: Map<string, Places["jb"]> }
+const IDX = new WeakMap<Places, Idx>();
+function idxOf(P: Places): Idx {
+  const was = IDX.get(P);
+  if (was) return was;
+  const by = <T extends [string, number, number]>(xs: T[]) => { const m = new Map<string, T[]>(); for (const x of xs) { const k = norm(x[0]), a = m.get(k); if (a) a.push(x); else m.set(k, [x]); } return m; };
+  const o: Idx = { st: by(P.st), jb: by(P.jb), lv: P.lv.map((l) => { const [, , n, f] = l, c = [n, f, f.includes(" ") ? f.split(" ")[0] : ""].filter(Boolean).map(norm); return { l, c, k: c.filter((x) => cut(x) !== x).map(cut) }; }) };
+  IDX.set(P, o);
+  return o;
+}
 // 시·도 이름(정식·옛·짧은·'○○시' → 지금 짧은 이름)은 sido.ts의 SIDO_OF(자료 빌드 pipeline/sido.py와 같은 표)
 /** 그냥 '광주'는 옛 광주광역시(지금 전남광주통합특별시의 동·서·남·북·광산구). 경기 광주시는 '경기 광주'·'광주시'로 써야 함 */
 const GWANGJU = new Set(["광주", "광주광역시"]);
@@ -29,14 +41,7 @@ export function findRegion(name: string, P: Places, amb?: string[]): { v: string
     const g = P.lv.filter(([, ls, n]) => ls === "전남광주" && /구$/.test(n));
     if (g.length) return { v: "광주(5개 구)", li: g.map((x) => x[0]) };
   }
-  const cut = (x: string) => x.replace(/(시|구|군)$/, "");
-  const hit = (lv: Places["lv"][number]) => {
-    const [, ls, n, f] = lv, city = f.includes(" ") ? f.split(" ")[0] : "";
-    if (sd && ls !== sd) return false;
-    const c = [n, f, city].filter(Boolean).map(norm);
-    return c.includes(q) || (q.length >= 2 && c.some((x) => cut(x) === q && x !== q));
-  };
-  const m = P.lv.filter(hit);
+  const m = idxOf(P).lv.filter(({ l, c, k }) => (!sd || l[1] === sd) && (c.includes(q) || (q.length >= 2 && k.includes(q)))).map((x) => x.l);
   if (amb) amb.push(...new Set(m.map((x) => x[1])));
   if (!m.length || new Set(m.map((x) => x[1])).size > 1) return null;
   const city = new Set(m.map((x) => x[3].split(" ")[0]));
@@ -48,10 +53,10 @@ export function findPlace(name: string, P: Places): { n: string; lat: number; ln
   const q = norm(name);
   if (!q) return null;
   const qs = q.replace(/역$/, "");
-  const st = P.st.filter((x) => norm(x[0]) === qs);
+  const ix = idxOf(P), st = ix.st.get(qs) ?? [];
   if (st.length === 1) return { n: st[0][0] + "역", lat: st[0][1], lng: st[0][2] };
   if (st.length > 1) return null;
-  const jb = P.jb.filter((x) => norm(x[0]) === q);
+  const jb = ix.jb.get(q) ?? [];
   const loc = new Set(jb.map((x) => x[1].toFixed(3) + "," + x[2].toFixed(3)));
   if (jb.length && loc.size === 1) return { n: jb[0][0].replace(/\(주\)|주식회사|㈜/g, "").trim(), lat: jb[0][1], lng: jb[0][2] };
   return null;

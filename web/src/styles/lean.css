@@ -373,3 +373,8 @@ table.cmp td:first-child,table.cmp th:first-child{position:sticky;left:0;backgro
 .aed{margin:0 0 10px}.aalt{margin-top:10px}.aic .rka{gap:6px}
 .am-bot .at{font-weight:600;margin:0 0 6px}
 .atb{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 6px}.atb th{font-weight:500;color:var(--g3);text-align:left;padding:6px 0;white-space:nowrap}.atb td,.atb thead th+th{text-align:right;padding:6px 0 6px 6px}.atb tbody tr{border-top:1px solid var(--g1)}.atb tbody tr:first-child td{font-weight:700;color:var(--t1)}
+/* AI 대화의 단지 요약·비교표(2026-12-25): 390px에서 4곳까지 넘치지 않게 폭을 나눔 */
+.aap td{text-align:left;padding:6px 0 6px 12px;width:100%}.aap td b,.acm td b{font-weight:600;color:var(--t1)}.aap td small{margin-left:6px;font-weight:400;color:var(--g3);font-size:11.5px}
+.acm{table-layout:fixed}.acm th:first-child{width:74px}.acm thead th+th{color:var(--t1);font-weight:600;white-space:normal;word-break:break-all;vertical-align:bottom;line-height:1.35}.acm td{vertical-align:top;overflow-wrap:anywhere;line-height:1.35}.acm td small{display:block;color:var(--g3);font-size:11px;word-break:keep-all}
+.acm.c4{font-size:11.5px}.acm.c4 th:first-child{width:62px}.acm.c4 td,.acm.c4 thead th+th{padding-left:4px}.acm.c4 td small{font-size:10.5px}
+.atb.aap tbody tr:first-child td b{font-weight:700}.atb.acm tbody tr:first-child td{font-weight:400}

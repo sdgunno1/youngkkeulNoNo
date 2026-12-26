@@ -4,6 +4,9 @@ import { call } from "./bridge";
 import { FBON, fbPost } from "./feedback";
 import { budMax, budSaved, type Bud } from "./map/budget";
 import { safeOut } from "./map/money";
+import { dropNames } from "./map/aptDlg";
+import type { Ix } from "./map/aptName";
+import type { Env } from "./map/dlg";
 import { clientId } from "./map/visit";
 import { PRI0, filter, rank, type Chip, type Opt, type Pri, type Ranked, type RRow, type Size } from "./map/rank";
 import type { State } from "./map/state";
@@ -16,14 +19,24 @@ export type Res = RunRes | { err: string } | null;
 /** 채팅에서 '자세히 조정'으로 넘기는 조건·우선순위 */
 export interface RankPre { chips: Chip[]; pri: Pri; /** 대화에서 말한 돈(저장 안 한 내 예산). 없으면 저장한 내 예산 */ x?: Bud }
 
-/** 말로 쓴 조건을 외부 AI로 보내는 하나뿐인 길(20초 넘으면 실패로). 글은 여기서 반드시 safeOut을 거치고, 금액이나 모르는 숫자가 남으면 보내지 않음(why: "hold"). 모든 AI 요청에 남용 막기용 무작위 번호 c(map/visit.ts clientId)를 붙임 —
+/** 말로 쓴 조건을 외부 AI로 보내는 하나뿐인 길(20초 넘으면 실패로). 글은 여기서 반드시 safeOut을 거치고, 집 조건 낱말만 나감. 금액이나 모르는 숫자가 남으면 보내지 않음(why: "hold").
+ *  단지 이름도 여기서 뺌(dropNames): 이름 자료(지도 검색과 같은 파일)를 받은 뒤 거르고, 못 받으면 보내지 않음(why: "err"). 뺀 뒤 뜻 있는 말이 안 남아도 보내지 않음(why: "name"). 모든 AI 요청에 남용 막기용 무작위 번호 c(map/visit.ts clientId)를 붙임 —
  *  스크립트는 IP를 못 봐서 이 번호로 브라우저별 하루 상한을 셈 */
-export function askAi(text: string): Promise<{ ok: boolean; out?: unknown; why?: string }> {
-  const q = safeOut(text);
-  if (!q) return Promise.resolve({ ok: false, why: "hold" });
-  if (!FBON) return Promise.resolve({ ok: false, why: "off" });
-  const t = new Promise<{ ok: boolean; why: string }>((r) => setTimeout(() => r({ ok: false, why: "err" }), 20000));
-  return Promise.race([fbPost({ t: "ai", k: "chips", q, c: clientId() }).then((r) => (r && r.ok ? { ok: true, out: r.out } : { ok: false, why: (r && r.why) || "err" })).catch(() => ({ ok: false, why: "err" })), t]);
+export async function askAi(text: string): Promise<{ ok: boolean; out?: unknown; why?: string }> {
+  const q0 = safeOut(text), no = (why: string) => ({ ok: false, why });
+  if (!q0) return no(/\d/.test(text) ? "hold" : "name"); // name: 단지 이름·내 이야기뿐이라 보낼 집 조건이 없음
+  let late = false, k: ReturnType<typeof setTimeout> | undefined;
+  const t = new Promise<{ ok: boolean; why: string }>((r) => { k = setTimeout(() => { late = true; r(no("err")); }, 20000); });
+  const send = async () => {
+    const ix = ((await call("aptIxLoad")) ? call("aptIx") : null) as Ix | null | undefined, P = call("rankPlaces") as Places | undefined;
+    if (!ix || !P || late) return no("err");
+    const q = safeOut(dropNames(q0, ix, { P, ix } as Env).t);
+    if (!q) return no("name");
+    if (!FBON) return no("off");
+    const r = await fbPost({ t: "ai", k: "chips", q, c: clientId() });
+    return r && r.ok ? { ok: true, out: r.out } : no((r && r.why) || "err");
+  };
+  try { return await Promise.race([send().catch(() => no("err")), t]); } finally { clearTimeout(k); }
 }
 
 /** 범위: 지역 칩의 구·시 번호, 출퇴근 칩의 장소. key가 바뀌면 단지 값을 다시 만듦 */

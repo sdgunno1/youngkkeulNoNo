@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { call } from "./bridge";
 import { Icon } from "./viz";
 import { CK, CKV, clean, merge, readAll, toFile, type Memo, type Memos } from "./map/memo";
+import { unEnt } from "./map/util";
 
 const KEY = "ynMemo";
 const today = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
@@ -108,7 +109,7 @@ export function MemoList() {
             const m = all[k], bad = Object.values(m.c).filter((v) => v === 3).length;
             return (
               <div key={k} onClick={() => call("goKey", k)}>
-                <span>{m.name} <small style={{ color: "#888" }}>{m.f} {m.umd}</small>
+                <span>{unEnt(m.name)} <small style={{ color: "#888" }}>{m.f} {m.umd}</small>
                   {m.t && <small className="mt">{m.t.length > 60 ? m.t.slice(0, 60) + "…" : m.t}</small>}</span>
                 <span style={{ textAlign: "right", whiteSpace: "nowrap" }}>{m.r ? <Stars r={m.r} /> : "-"}<small className="mt mr">{[m.vd ? m.vd.slice(2).replace(/-/g, ".") + " 방문" : "", bad ? `아쉬움 ${bad}` : ""].filter(Boolean).join(" · ")}</small></span>
               </div>
