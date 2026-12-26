@@ -9,6 +9,7 @@ import { MemoBox } from "./Memo";
 import { JeonseBox, type JeoIn } from "./JeonseBox";
 import { Dot, Icon } from "./viz";
 import { useScrollHint } from "./scrollHint";
+import { shareApt } from "./share";
 
 /** 내 예산 대비: 대표가 막대 + 내 최대 집값 표시선 */
 function BudGauge({ b, big }: { b: NonNullable<Apt["bud"]>; big: string }) {
@@ -44,7 +45,8 @@ export function NewsBox({ v }: { v: NewsV }) {
 
 export interface Chip { ic: string; t: string; tip: string; go: { school?: string; la?: number; lo?: number; n?: string } }
 export interface Apt {
-  i: number; key: string; news: NewsV | null; name: string; grade: string; f: string; umd: string; age: number | null; reg: boolean; approx: boolean; nopos?: boolean; lead?: string | null; fav: boolean;
+  /** s 시·도 · go 열면서 바로 보일 칸(바로 열기 링크) */
+  i: number; key: string; s: string; go: "cost" | "jeonse" | null; news: NewsV | null; name: string; grade: string; f: string; umd: string; age: number | null; reg: boolean; approx: boolean; nopos?: boolean; lead?: string | null; fav: boolean;
   sizes: string[]; fa: string; big: string; lastSub: string; lastT?: string; med: string; cnt: number; chart: string;
   peak: { v: string; s: string } | null; jr: string; jSub: string;
   K: { hh: number; dong: number; ym: string; fl: number; park: number; kind: string } | null;
@@ -68,13 +70,22 @@ export function AptSheet({ a }: { a: Apt }) {
   // 다른 단지로 바뀌면 다시 접음(같은 단지에서 면적 탭만 바꾸면 그대로)
   const [cur, setCur] = useState(a.i);
   if (cur !== a.i) { setCur(a.i); setMore(false); }
-  // 필요한 돈 칸으로 내림. 시트 머리(.sh, 목록에서 왔으면 뒤로 막대 .sback도)가 위에 붙어 있어(sticky) 그 높이만큼 덜 내려 칸 제목이 머리 밑에 가리지 않게
-  const costMore = () => { setMore(true); setTimeout(() => {
-    const el = costRef.current, sb = document.getElementById("sbody");
+  // 필요한 돈(jeo면 전세 위험 신호를 펼쳐) 칸으로 내림. 시트 머리(.sh, 목록에서 왔으면 뒤로 막대 .sback도)가 위에 붙어 있어(sticky) 그 높이만큼 덜 내려 칸 제목이 머리 밑에 가리지 않게
+  const toSec = (jeo: boolean, behavior: ScrollBehavior) => { setMore(true); setTimeout(() => {
+    const box = costRef.current, dt = jeo ? box?.querySelector<HTMLDetailsElement>("details.jeo") : null, el = dt ?? box, sb = document.getElementById("sbody");
     if (!el || !sb) return;
-    const hd = (sb.querySelector<HTMLElement>(":scope > .sh")?.offsetHeight ?? 0) + (sb.querySelector<HTMLElement>(":scope > .sback")?.offsetHeight ?? 0);
-    sb.scrollTo({ top: sb.scrollTop + el.getBoundingClientRect().top - sb.getBoundingClientRect().top - hd, behavior: "smooth" });
+    if (dt) dt.open = true;
+    const put = () => {
+      const hd = (sb.querySelector<HTMLElement>(":scope > .sh")?.offsetHeight ?? 0) + (sb.querySelector<HTMLElement>(":scope > .sback")?.offsetHeight ?? 0);
+      sb.scrollTo({ top: sb.scrollTop + el.getBoundingClientRect().top - sb.getBoundingClientRect().top - hd, behavior });
+    };
+    put();
+    // 링크로 처음 온 브라우저는 글꼴을 늦게 받아 줄 높이가 바뀜 → 그사이 스크롤하지 않았으면 한 번 더 맞춤(40px 안: 높이가 바뀔 때 브라우저가 스스로 옮긴 만큼)
+    const y = sb.scrollTop;
+    if (behavior === "auto") document.fonts?.ready.then(() => { if (Math.abs(sb.scrollTop - y) < 40) put(); });
   }, 30); };
+  // 바로 열기 링크: 정해 둔 칸이 보이는 위치로 엶(가격 자료가 없어 필요한 돈을 못 내는 단지는 맨 위 그대로)
+  useEffect(() => { if (a.go === "jeonse" || (a.go && a.cost)) toSec(a.go === "jeonse", "auto"); }, [a]);
   useEffect(() => {
     // 시트가 닫히면(#sheet 클래스가 비면) 접음
     const sh = document.getElementById("sheet");
@@ -86,7 +97,7 @@ export function AptSheet({ a }: { a: Apt }) {
   const go = (c: Chip) => (c.go.school ? call("goSchool", c.go.school) : call("goPlace", c.go.la, c.go.lo, c.go.n, c.ic));
   return (
     <>
-      <div className="sh">
+      <div className="sh sh3">
         <h2>{a.name}</h2>
         <div className="meta">
           <span dangerouslySetInnerHTML={{ __html: a.grade }} /> {a.f} {a.umd} · {a.age ? `${a.age}년차` : ""}
@@ -96,6 +107,7 @@ export function AptSheet({ a }: { a: Apt }) {
         </div>
         {a.lead && <div className="leadl">👑 {a.lead}</div>}
         <div className="act">
+          <button onClick={() => shareApt(a)} aria-label="이 단지 공유"><Icon n="share" s={17} /></button>
           <button onClick={() => call("toggleFav", a.i)} aria-label={a.fav ? "관심단지에서 빼기" : "관심단지에 넣기"} aria-pressed={a.fav} className={a.fav ? "favon" : ""}><Icon n="star" s={17} fill={a.fav} /></button>
           <button onClick={() => call("hideSheet")} aria-label="닫기">✕</button>
         </div>
@@ -126,7 +138,7 @@ export function AptSheet({ a }: { a: Apt }) {
             <span key={k} className="ic" title={c.tip} onClick={() => go(c)}><em className="kd">{c.ic}</em>{c.t}</span>
           ))}
         </div>
-        {a.cost && <CostLine c={a.cost} onMore={costMore} />}
+        {a.cost && <CostLine c={a.cost} onMore={() => toSec(false, "smooth")} />}
         <button className="morebtn" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "접기 ▴" : "더 보기 ▾"}
           {!more && <small>필요한 돈 자세히 · 전세 위험 · 임장 메모 · 매물 · 실거래 내역</small>}</button>
       </div>

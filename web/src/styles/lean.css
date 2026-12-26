@@ -319,6 +319,9 @@ details.more.basis>summary{font-weight:400;color:var(--t2);font-size:12px}.am-bo
 #app.nocore .onb{display:none}
 /* 검색 자료를 못 받았을 때 */
 #sres .serr{cursor:default;color:#842029}
+/* 바로 열기 링크(#go=…·#apt=…): 검색칸 한 줄 · 링크의 화면이 열릴 때까지 처음 안내를 숨김 */
+#sres .sask{cursor:default}
+#app.link .onb{display:none}
 #sres .serr button{margin-left:6px;border:1px solid #e3a5ac;background:#fff;color:#842029;border-radius:8px;padding:2px 9px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 /* 임장 메모 목록: 끊을 곳 없는 긴 글(주소 등)도 줄을 바꿔 별점·방문일이 밀려나지 않게 */
 .mlist>div>span:first-child{min-width:0;overflow-wrap:anywhere}
@@ -334,8 +337,9 @@ table.cmp td:first-child,table.cmp th:first-child{position:sticky;left:0;backgro
 .fab button{word-break:keep-all;white-space:nowrap;padding:0}
 /* 단지 면적 탭: 얇은 스크롤바 */
 .tabs{scrollbar-width:thin;scrollbar-color:#c5cad3 transparent}
-/* 시트 제목이 오른쪽 ☆·✕ 버튼(34px 두 개 + 간격) 밑으로 들어가지 않게 */
+/* 시트 제목이 오른쪽 ☆·✕ 버튼(34px 두 개 + 간격) 밑으로 들어가지 않게. sh3: 단지 화면(공유 버튼까지 세 개). 긴 영문 이름은 중간에서 줄을 바꾸고, 지역 줄은 버튼 아래에서 시작 */
 .sh h2{margin-right:90px}
+.sh3 h2{margin:0 130px 6px 0;overflow-wrap:anywhere}
 /* 시트 머리(제목·☆·✕)는 내용을 끝까지 내려도 위에 남음(✕를 늘 누를 수 있게). 비교표 첫 칸(z-index 1)보다 위 */
 #sbody>.sh{position:sticky;top:0;z-index:3;background:var(--paper,#fff)}
 /* 가로로 넘치는 줄(단지 면적 탭·위쪽 칩): 밀어서 더 볼 게 남은 쪽 끝을 흐리게(scrollHint.ts가 data-fade를 붙임) */

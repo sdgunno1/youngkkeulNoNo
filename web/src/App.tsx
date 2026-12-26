@@ -23,6 +23,7 @@ function listenAdmin() {
 export function App() {
   useEffect(listenSchoolPop, []);
   useEffect(listenAdmin, []);
+  useEffect(() => { call("linkUi"); }, []); // 블로그 글·공유 링크(#go=…·#apt=…)는 화면이 붙은 뒤 지도 코드가 엶
   return (
     <>
       <SearchBox />

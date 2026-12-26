@@ -96,7 +96,8 @@ export function IdeaSheet() {
   );
 }
 
-type Adm = { stats: { total: number; today: number }; visits: [string, number][]; ideas: [number, string, string, string, string, string][] };
+/** visits 한 줄: 날짜, 방문 수, 그중 블로그 글로 온 수, 공유 링크로 온 수(뒤의 둘은 새 앱스 스크립트부터 줌) */
+type Adm = { stats: { total: number; today: number }; visits: [string, number, number?, number?][]; ideas: [number, string, string, string, string, string][] };
 
 export function AdminSheet() {
   const [data, setData] = useState<Adm | null>(null);
@@ -147,6 +148,11 @@ export function AdminSheet() {
       </>
     );
   const o = data, mx = Math.max(1, ...o.visits.map((v) => v[1]));
+  /** 링크로 온 방문이 있던 날만, 최근 7일치를 작은 글씨 한 줄로 */
+  const via = (t: string, k: 2 | 3) => {
+    const r = o.visits.filter((v) => v[k]).slice(-7).reverse();
+    return r.length > 0 && <div className="cap">{t}: {r.map((v) => `${v[0].slice(5).replace("-", ".")} ${v[k]}회`).join(" · ")}</div>;
+  };
   return (
     <>
       <div className="sh">
@@ -157,10 +163,11 @@ export function AdminSheet() {
       <div className="sec" style={{ borderTop: 0 }}>
         <h4>날짜별 방문 (최근 60일)</h4>
         <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 70 }}>
-          {o.visits.length ? o.visits.map(([d, n]) => (
-            <i key={d} title={`${d} · ${n}회`} style={{ flex: 1, background: "#7c4dff", borderRadius: "2px 2px 0 0", height: `${Math.max(2, (n / mx) * 100)}%` }} />
+          {o.visits.length ? o.visits.map(([d, n, b, h]) => (
+            <i key={d} title={`${d} · ${n}회${b ? ` · 블로그 ${b}` : ""}${h ? ` · 공유 ${h}` : ""}`} style={{ flex: 1, background: "#7c4dff", borderRadius: "2px 2px 0 0", height: `${Math.max(2, (n / mx) * 100)}%` }} />
           )) : <span className="src">아직 기록이 없어요</span>}
         </div>
+        {via("블로그 글에서", 2)}{via("공유 링크에서", 3)}
       </div>
       <div className="sec">
         <h4>제안 (최근 것부터)</h4>

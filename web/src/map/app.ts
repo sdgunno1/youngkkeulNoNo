@@ -9,6 +9,7 @@ import { budget, budMax, budSaved, incPct, renderBud } from "./budget";
 import { spIncome, pcShow, noticeOf, leafOf } from "./apl";
 import { uwOf, isPD, val as polVal } from "./policy";
 import { visitPing } from "./visit";
+import { readLink } from "./link";
 import { snap as nSnap, diff as nDiff, dpTxt, readAll as nRead } from "./news";
 import { ReTile } from "./tiles";
 import { commuteBase as cmBase, commuteMin, stnNear } from "./commute";
@@ -161,7 +162,9 @@ const LAYERS={price:["시세","실거래 중위가"],grade:["급지","84㎡형 �
 // ── 개선 제안·관리자(운영자 구글 시트에 저장, 개인정보 받지 않음) ──
 // 관리자 화면·개선 제안 화면은 React(web/src/InfoSheets.tsx)가 그린다. 로그인하면 2시간짜리 서명 토큰만 이 창 sessionStorage("ynTok")에 두고 비밀번호는 보관하지 않음(토큰을 안 주는 옛 스크립트일 때만 예전처럼 아이디·비밀번호를 sessionStorage에)
 function admSheet(){showR("adm",true,"full");}
-visitPing();
+// 바로 열기 링크(블로그 글·공유, 여는 일은 아래 linkGo). 열기 전에 지도가 움직여도 주소를 덮어쓰지 않게 여기에 먼저 둠
+let LINK=readLink(location.hash),_ui=false,_go=null;if(LINK)$("#app").classList.add("link");
+visitPing(LINK&&LINK.from);
 function ideaSheet(){setTab("info");showR("idea",true,"full");}
 const selName=()=>S.sel!=null&&AP[S.sel]?AP[S.sel].name:"";
 // 내 위치: 브라우저에서만 쓰고 어디에도 보내거나 저장하지 않음
@@ -352,11 +355,11 @@ function drawApl(){if(same("apl",S.apl?vsig()+"|"+(APL&&APL.rows?APL.rows.length
   const s=txS();rest.forEach(o=>{if(o.k==="end"){o.bx=aplBox(o,s);if(!hitB(P,o.bx)){P.push(o.bx);_aplBx.push(o.bx);it.push(lb(o));return;}}it.push(dot(o));});
   syncM(gApl,CP,it);}
 // 청약 목록·단지 화면은 React(web/src/MapSheets.tsx)가 그린다. only: 지도에서 묶음 표를 눌렀을 때 그 자리 공고 번호들
-// h: AI 대화에서 찾은 공고 목록일 때 제목('이번 달 청약')
-function aplSheet(only,h){if(!APL||!APL.rows){aplLoad().then(d=>{if(d)aplSheet(only,h);});return;}const o={on:0,pre:1,ann:2,end:3},pick=Array.isArray(only)?new Set(only):null;
+// h: AI 대화에서 찾은 공고 목록일 때 제목('이번 달 청약') · me: '내 청약 가점' 칸을 펼쳐 둠(바로 열기)
+function aplSheet(only,h,me){if(!APL||!APL.rows){aplLoad().then(d=>{if(d)aplSheet(only,h,me);});return;}const o={on:0,pre:1,ann:2,end:3},pick=Array.isArray(only)?new Set(only):null;
   const rows=APL.rows.map((r,i)=>[r,i,aplSt(r)]).filter(x=>!pick||pick.has(x[1])).sort((a,b)=>o[a[2][0]]-o[b[2][0]]||(a[0][10]||"").localeCompare(b[0][10]||"")*(a[2][0]==="end"?-1:1));
   // k: 기록 칸 열쇠(지도 같은 자리 묶음은 묶음마다 따로 → 전체 목록에서 묶음을 열어도 전체 목록 칸이 덮이지 않음)
-  showR("aplList",{asOf:APL.asOf,grp:!!pick,h:pick&&h||undefined,k:pick?"g"+[...pick].join(","):"",rows:rows.map(([r,i,[k,t]])=>({i,k,t,name:r[1].replace(/\(.*?\)/g,""),addr:r[2].split(" ").slice(0,3).join(" "),hh:r[8]||0,date:(r[10]||"").slice(5).replace("-","."),pub:r[7]==="국민",sp:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[],n:aplN(r)}))},"full");
+  showR("aplList",{asOf:APL.asOf,grp:!!pick,h:pick&&h||undefined,me:!!me,k:pick?"g"+[...pick].join(","):"",rows:rows.map(([r,i,[k,t]])=>({i,k,t,name:r[1].replace(/\(.*?\)/g,""),addr:r[2].split(" ").slice(0,3).join(" "),hh:r[8]||0,date:(r[10]||"").slice(5).replace("-","."),pub:r[7]==="국민",sp:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[],n:aplN(r)}))},"full");
   if(!S.apl){S.apl=true;redraw();}}
 function aplGo(i){const r=APL.rows[i];navHold(()=>{map.setView([r[3],r[4]],14);openApl(i);});}
 // AI 대화가 쓰는 값: 받은 공고 자료(아직이면 null) · 지금 열려 있는 공고 화면의 번호
@@ -387,7 +390,7 @@ function redraw(){
   // 나머지 층(생활시설·상업지역 포함)은 한가할 때 차례로. 새로 움직이기 시작하면(movestart) 남은 차례는 버림
   qStop();_q=[drawDev,drawLU,drawApl,drawAca,drawStn,drawJob,drawSch,drawReg,drawPoi,setZone];_qh=ric(qRun);
 }
-let _rq=0;const redrawSoon=()=>{if(_rq)return;_rq=requestAnimationFrame(()=>{_rq=0;redraw();});};map.on("moveend",redrawSoon);setTimeout(setZone,0);map.on("moveend",()=>{const c=map.getCenter();history.replaceState(history.state,"",`#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}${S.dev?",dev":""}`);});
+let _rq=0;const redrawSoon=()=>{if(_rq)return;_rq=requestAnimationFrame(()=>{_rq=0;redraw();});};map.on("moveend",redrawSoon);setTimeout(setZone,0);map.on("moveend",()=>{if(LINK)return;const c=map.getCenter();history.replaceState(history.state,"",`#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}${S.dev?",dev":""}`);});
 
 // ── 생활시설(소상공인시장진흥공단 상가정보) — 크게 확대(16단계~)했을 때만 ──
 const gPoi=L.layerGroup().addTo(map),CPo=new Map(),PT={};let PIX=null;
@@ -445,6 +448,7 @@ function tAca(){S.aca=!S.aca;drawAca();openPop("near");}
 function tApl(){S.apl=!S.apl;redraw();openPop("near");}  // 가격표가 청약 이름표 자리를 비우거나 되찾게 전체를 다시 그림
 window.YN={S,map,SIZES,AGES,PC,SCH_DT,prTxt,CHIP,AP,fn:API};dispatchEvent(new Event("yn:ready"));
 map.on("click",closePop);
+map.on("click",()=>{const e=NAV.L[NAV.i];if(e&&e.ov&&e.ov.go)ovSet("srch",null);});  // 바로 열기로 연 검색칸 안내는 지도를 누르면 접음
 
 // ── 시트 ──
 const sheet=$("#sheet"),SB=$("#sbody");
@@ -482,9 +486,9 @@ function navSig(){dispatchEvent(new CustomEvent("yn:nav",{detail:{back:NAV.i>0,f
 // 대화창·검색 목록에서 넘어가는 중(NAV.leave)이면 같은 화면이라도 새 칸(뒤로 가면 대화창·검색 목록으로). 다른 길로 떠나면 그 칸의 겹친 창 표시는 지움
 function navRec(k,d,size){if(NAV.busy||NAV.i<0)return;const key=navKey(k,d),cur=NAV.L[NAV.i],lv=NAV.leave;NAV.leave=false;
   const e={key,k,d,size:size||"full",sel:S.sel,fa:_fa,tab:k==null?"map":_tab,v:navView()};
-  if(cur&&cur.key===key&&!lv){if(cur.ov)e.ov=cur.ov;NAV.L[NAV.i]=e;return;}
-  if(cur&&!lv)delete cur.ov;
-  NAV.L.splice(NAV.i+1);NAV.L.push(e);NAV.i=NAV.L.length-1;history.pushState(navSt(),"",location.href);navSig();}
+  if(cur&&cur.key===key&&!lv){if(cur.ov)e.ov=cur.ov;if(cur.go)e.go=cur.go;NAV.L[NAV.i]=e;return;}
+  if(cur&&cur.ov&&!lv){if(cur.ov.go)ovSet("srch",null);else delete cur.ov;}  // go: 바로 열기로 연 검색칸(ovOpen)은 접기만 하고, 뒤로 오면 다시 엶
+  NAV.L.splice(NAV.i+1);NAV.L.push(e);NAV.i=NAV.L.length-1;if(k==="leaf")e.go=_go;goSet(e.go);history.pushState(navSt(),"",location.href);navSig();}
 // 지도 위치를 먼저 맞춘 뒤 화면을 그림(지도 화면 기준으로 다시 찾는 목록이 그때 화면으로 찾게). 떠나는 칸의 상태는 먼저 적어 둠
 function navGo(i){const e=NAV.L[i];if(!e)return;const f=NAV.L[NAV.i];navSave();NAV.i=i;NAV.busy=true;NAV.leave=false;
   try{closePop();
@@ -496,7 +500,7 @@ function navGo(i){const e=NAV.L[i];if(!e)return;const f=NAV.L[NAV.i];navSave();N
     setTab(e.tab);
   }finally{NAV.busy=false;}
   if(f&&f!==e&&f.ov&&!(e.ov&&e.ov.t===f.ov.t))ovSet(f.ov.t,null);if(e.ov)ovSet(e.ov.t,e.ov);
-  navSig();}
+  goSet(e.go||(e.ov&&e.ov.go));navSig();}
 function navInit(){NAV.L=[{key:"map",k:null,size:"",sel:null,tab:"map",v:navView()}];NAV.i=0;history.replaceState(navSt(),"",location.href);navSig();}
 map.on("moveend",()=>{const e=NAV.L[NAV.i];if(e&&!NAV.busy&&!NAV.hold)e.v=navView();});
 /** 떠나기 직전 지금 칸(시트가 열려 있을 때)의 화면 상태: 스크롤·펼친 칸·React 화면 값·시트 높이(반만 열었으면 반으로 돌아옴) */
@@ -519,13 +523,36 @@ function navBackTo(k,d){if(NAV.i<0)return null;
 function navBackN(n){n=Math.max(1,Math.min(+n||1,NAV.i));if(NAV.i>0)history.go(-n);}
 // AI 대화창·검색 목록(ov): 단지·추천으로 넘어갈 때 지금 칸에 적어 둠. 대화창은 휴대폰에서 단지를 열 때·자세히 조정을 누를 때 닫힘
 const ovSet=(t,o)=>dispatchEvent(new CustomEvent(t==="chat"?"yn:chat":"yn:srch",{detail:o}));
-function chatLeave(sy){const e=NAV.L[NAV.i];if(e){e.ov={t:"chat",sy:+sy||0};NAV.leave=true;}ovSet("chat",null);}
-function srchLeave(q,sy){const e=NAV.L[NAV.i];if(e){e.ov={t:"srch",q:String(q||"").slice(0,40),sy:+sy||0};NAV.leave=true;}}
-/** 사용자가 대화창·검색 목록을 직접 닫으면 지금 칸의 표시를 지움(뒤로 와도 다시 열지 않게) */
-function ovClear(t){const e=NAV.L[NAV.i];if(e&&e.ov&&e.ov.t===t)delete e.ov;}
+function ovMark(o){const e=NAV.L[NAV.i];if(e){e.ov=e.ov&&e.ov.t===o.t?{...e.ov,...o}:o;NAV.leave=true;}}
+function chatLeave(sy){ovMark({t:"chat",sy:+sy||0});ovSet("chat",null);}
+function srchLeave(q,sy){ovMark({t:"srch",q:String(q||"").slice(0,40),sy:+sy||0});}
+/** 사용자가 대화창·검색 목록을 직접 닫으면 지금 칸의 표시를 지움(뒤로 와도 다시 열지 않게). 바로 열기로 만든 대화창 칸(lk)은 떠나서 바로 앞 지도 칸으로 */
+function ovClear(t){const e=NAV.L[NAV.i],o=e&&e.ov;if(!o||o.t!==t||o.go)return;if(o.lk){NAV.L[NAV.i-1].v=navView();history.back();}else delete e.ov;}
+/** 바로 열기: 지도 위에 대화창·검색칸을 새 칸으로 엶(뒤로 가면 닫히고 지도) */
+function ovOpen(o){NAV.leave=true;navRec(null);NAV.L[NAV.i].ov=o;ovSet(o.t,o);goSet(o.go);}
 addEventListener("popstate",ev=>{const st=ev.state;
+  if(!st&&linkGo(1))return;  // 앱을 연 채로 주소만 바로 열기 링크로 바뀜
   if(st&&st.navId===NAV.id&&NAV.L[st.nav])navGo(st.nav);
   else if(NAV.i>=0){NAV.L=NAV.L.slice(0,1);hideSheet();NAV.i=0;history.replaceState(navSt(),"",location.href);navSig();}});
+// ── 바로 열기: 블로그 글·공유 링크의 주소 끝 #go=…·#apt=…(읽기는 link.ts) ──
+// 지도 자료를 받고(navInit) React 화면이 붙은 뒤(linkUi) 한 번 열고, 새로 고침·공유 때 다시 열리지 않게 주소에서 지움.
+// 늘 지도 칸 위에 새 칸으로 열어 뒤로 가면 지도. 처음 안내(Onboard)는 그 화면이 열릴 때까지, 링크로 연 대화창·검색칸은 떠날 때까지 숨김(#app.link)
+/** 다음에 여는 단지 화면에서 바로 보일 칸("cost"·"jeonse"). 단지나 다른 화면을 열면 지움(구·시 화면은 거쳐 갈 수 있음) */
+function goSet(v){_go=v||null;const e=NAV.L[NAV.i];$("#app").classList.toggle("link",!!(LINK||_go||(e&&e.ov&&e.ov.lk)));}
+function linkUi(){_ui=true;linkGo();}
+/** ev: 앱을 연 채로 주소가 바뀌면(popstate·hashchange) 다시 읽음. 링크면 true */
+function linkGo(ev){if(ev){const n=readLink(location.hash);if(!n)return false;LINK=n;goSet(null);if(n.from)visitPing(n.from);}
+  const l=LINK;if(!l||!_ui||NAV.i<0)return !!l;
+  LINK=null;history.replaceState(history.state,"",location.pathname+location.search);
+  // 주소가 바뀌며 브라우저가 만든 기록(상태 없음)은 새 지도 칸으로 삼음
+  if((history.state||{}).navId!==NAV.id){navSave();NAV.L.splice(NAV.i+1);NAV.L.push({key:"map",k:null,size:"",sel:null,tab:"map",v:navView()});NAV.i++;NAV.leave=false;history.replaceState(navSt(),"",location.href);navSig();}
+  closePop();ovSet("chat",null);ovSet("srch",null);hideSheet();
+  const g=l.go,go=g==="cost"||g==="jeonse"?g:null,end=()=>goSet(_go);
+  if(l.apt)goKey(l.apt,go).finally(end);
+  else if(g==="gajeom")aplLoad().then(d=>{if(d)aplSheet(null,"",true);}).finally(end);
+  else{if(g==="budget")goTab("bud");else if(g==="ai")ovOpen({t:"chat",sy:0,lk:1});else if(go)ovOpen({t:"srch",q:"",sy:0,go});end();}
+  return true;}
+addEventListener("hashchange",()=>{linkGo(1);});
 function navBack(){if(NAV.i>0)history.back();}
 function navFwd(){if(NAV.i<NAV.L.length-1)history.forward();}
 $("#grab").onclick=()=>{sheet.className=sheet.className==="full"?"peek":"full";};
@@ -573,7 +600,7 @@ async function goApt(i,li,o){if(!AP[i]&&li!=null)await loadLeaf(li);const a=AP[i
   // (예전: 단지를 가운데 두고 80ms 뒤 panBy → 확대 애니메이션이 끝나며 덮여서 단지가 시트 경계에 걸림)
   // 옮기는 동안은 목록 칸의 지도 위치를 그대로 둠(navHold) → 뒤로 가면 목록과 그때 지도로 한 번에 돌아옴
   navHold(()=>{if(o&&o.map)setTab("map");const sz=map.getSize(),tg=innerWidth<=820?L.point(sz.x/2,sz.y*.27):L.point((sz.x-440)/2,sz.y/2);
-    map.setView(a.q===3?[a.lat,a.lng]:map.unproject(map.project([a.lat,a.lng],15).subtract(tg).add(sz.divideBy(2)),15),15);openApt(a,o&&o.fa,false,o&&o.map?"peek":"full",true);});}
+    map.setView(a.q===3?[a.lat,a.lng]:map.unproject(map.project([a.lat,a.lng],15).subtract(tg).add(sz.divideBy(2)),15),15);openApt(a,o&&o.fa,false,o&&o.map?"peek":"full",true,o&&o.go);});}
 function chart(T,fa,J){
   const W=340,H=160,pl=38,pb=18,ts=T.filter(t=>fa==="all"||String(t.a)===fa),js=(J||[]).filter(t=>fa==="all"||String(t.a)===fa);if(!ts.length)return "";
   const ps=ts.map(t=>t.p).concat(js.map(t=>t.p)),lo=Math.min(...ps)*.95,hi=Math.max(...ps)*1.05,x=d=>pl+(W-pl-6)*(d-HD0)/(365-HD0),y=p=>6+(H-pb-6)*(1-(p-lo)/(hi-lo||1));
@@ -598,7 +625,8 @@ function focusApt(a){if(!a||a.lat==null)return;const sz=map.getSize(),pt=map.lat
 const gHL=L.layerGroup().addTo(map);let _hlI=null;
 function hlApt(a){if(_hlI===a.i)return;_hlI=a.i;gHL.clearLayers();if(a.q===3)return;
   L.marker([a.lat,a.lng],{interactive:false,keyboard:false,zIndexOffset:9000,icon:L.divIcon({className:"",html:'<div class="hlring"><i></i><i></i></div>',iconSize:[0,0]})}).addTo(gHL);}
-function openApt(a,fa,keep,size,nofocus){
+/** go: 화면에서 바로 보일 칸("cost"·"jeonse", 없으면 바로 열기 링크가 정해 둔 _go) */
+function openApt(a,fa,keep,size,nofocus,go){if(!keep&&size!=="peek")go=go||_go;
   if(S.sel!==a.i)gPl.clearLayers();S.sel=a.i;hlApt(a);if(!keep&&!nofocus&&a.q!==3)setTimeout(()=>focusApt(a),80);const l=LEAF[a.li],{areas,keys}=areasOf(a);
   // 면적 탭 = 전용면적 타입(84.97㎡·84.95㎡ 등, 같은 84㎡형 안의 A·B·C 타입). 처음엔 지도 대표가를 낸 타입
   const rb=S.size!=="all"&&a.rep[S.size];
@@ -622,7 +650,7 @@ function openApt(a,fa,keep,size,nofocus){
   // 관심단지 새 소식: 처음 그릴 때 계산해 두고(면적 탭을 바꿔도 유지) 본 것으로 기록
   if(_nwI!==a.i){_nwI=a.i;_nwV=null;if(S.fav.has(a.key)){const nw=nDiff(trs(a),NEWS[a.key]);_nwV=nw&&(nw.n||nw.cx)?newsView(nw):null;NEWS[a.key]=nSnap(trs(a),today());newsSave();newsCount();}}
   // 화면은 React(web/src/AptSheet.tsx)가 그린다. 여기서는 보여 줄 값만 만들어 넘김
-  showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,approx:a.q>1,nopos:a.q===3,lead:a.lead?`${a.umd.split(" ").pop()} ㎡당 실거래가 1위 · ${a.lead.of}곳 중 · ㎡당 ${a.lead.v.toLocaleString()}만 원(최근 1년 중위 · 거래 ${a.lead.n}건)`:null,fav:S.fav.has(a.key),key:a.key,news:_nwV,sizes:tabs.sort((x,y)=>+x-+y),fa:String(fa),
+  showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,approx:a.q>1,nopos:a.q===3,lead:a.lead?`${a.umd.split(" ").pop()} ㎡당 실거래가 1위 · ${a.lead.of}곳 중 · ㎡당 ${a.lead.v.toLocaleString()}만 원(최근 1년 중위 · 거래 ${a.lead.n}건)`:null,s:l.s,go:go||null,fav:S.fav.has(a.key),key:a.key,news:_nwV,sizes:tabs.sort((x,y)=>+x-+y),fa:String(fa),
     big:bigP!=null?eokM(bigP):"-",lastSub:rp?repTxt(rp):last?dstr(last.d).slice(2)+" · "+last.fl+"층":"",
     lastT:rp&&last?`마지막 거래 ${eokM(last.p)} (${dstr(last.d).slice(2)} · ${last.fl}층${last.r?" · 직거래":""})`:"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa,a.J),
     peak:pk&&last?{v:drop===0?"최고가":drop+"%",s:`최고 ${eokM(pk.p)} (${dstr(pk.d).slice(2,7)})`}:null,
@@ -728,8 +756,8 @@ async function newsScan(){const keys=[...S.fav];if(!keys.length)return;
   favRec();
   Object.keys(NEWS).forEach(k=>{if(!S.fav.has(k))delete NEWS[k];});newsSave();newsCount();}
 function newsSeenAll(){S.fav.forEach(k=>{const a=AP_KEY(k);if(a)NEWS[k]=nSnap(trs(a),today());});newsSave();newsCount();favSheet();}
-/** 단지 열쇠(구코드|동|이름)로 단지 열기 — 임장 메모 목록에서 씀 */
-async function goKey(k){const li=LEAF.findIndex(l=>l.c===String(k).split("|")[0]);if(li<0)return alertBox("단지를 찾지 못했어요");await loadLeaf(li);const a=AP_KEY(k);if(!a)return alertBox("지금 자료에 없는 단지예요");goApt(a.i,li);}
+/** 단지 열쇠(구코드|동|이름)로 단지 열기 — 임장 메모 목록·바로 열기 링크에서 씀 */
+async function goKey(k,go){const li=LEAF.findIndex(l=>l.c===String(k).split("|")[0]);if(li<0)return alertBox("단지를 찾지 못했어요");if(!await loadLeaf(li))return alertBox("단지 자료를 불러오지 못했어요");const a=AP_KEY(k);if(!a)return alertBox("지금 자료에 없는 단지예요");goApt(a.i,li,go?{go}:undefined);}
 // ── 조건 겹쳐 찾기: 화면은 React(web/src/FindSheet.tsx), 거르기는 find.ts. 여기서는 지금 지도 화면 안 단지의 값만 만든다 ──
 // 한 번에 찾는 구·시는 지도 화면 FMAX곳·출퇴근 범위 CMAX곳까지: 구·시 단지 파일이 평균 약 180KB(큰 곳 약 730KB, 255곳 합계 약 45MB)이고
 // 받은 뒤 단지마다 대표가·출퇴근·배정 학교를 계산해서, 휴대폰에서 한 번에 너무 많이 받지 않게 함
@@ -908,11 +936,12 @@ getJ("data/core.json").then(c=>{initCore(c);grade();{const m=location.hash.match
   const ft=$("#foot");if(ft)ft.textContent=`실거래 ${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)} · 사이트 갱신 ${META.built}`;
   // 규제지역 목록 글(index.html #regsrc)은 policy.ts reg에서 만듦(지도 자료 reg 표시와 같은 목록인지는 policy.check.ts가 확인)
   const rg=$("#regsrc");if(rg){const R=polVal("reg"),by={};for(const [s,f,d] of R.areas){const a=by[s]=by[s]||{all:"",L:[],d:[]};a.d.push(d);if(f==="*")a.all=d;else a.L.push(...f.split("|"));}
-    rg.textContent=`규제지역(투기과열지구·조정대상지역): ${Object.entries(by).map(([s,a])=>a.all?`${s} 전역(${a.all}부터)`:`${s} ${a.L.length}곳(${a.L.join("·")}, ${[...new Set(a.d)].join("·")} 지정)`).join(", ")}. 국토교통부 발표 기준(${R.asOf} 확인).`;}})
+    rg.textContent=`규제지역(투기과열지구·조정대상지역): ${Object.entries(by).map(([s,a])=>a.all?`${s} 전역(${a.all}부터)`:`${s} ${a.L.length}곳(${a.L.join("·")}, ${[...new Set(a.d)].join("·")} 지정)`).join(", ")}. 국토교통부 발표 기준(${R.asOf} 확인).`;}
+  setTimeout(linkGo,0);})
  .catch(e=>{console.error(e);$("#app").classList.add("nocore");failNote("core","지도 자료를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요",()=>location.reload());});
 
 // React 부품이 call("이름")으로 부르는 함수
-register({fLead,navBack,navFwd,navBackN,chatLeave,srchLeave,ovClear,admSheet,alertBox,aplGo,aplSheet,budChanged,budSheet,closePop,cmpSheet,cycleSize,fAge,fCM,fFit,fHH,fReset,fSize,favSheet,goApt,goLeaf,goMe,
+register({fLead,navBack,navFwd,navBackN,chatLeave,srchLeave,ovClear,linkUi,admSheet,alertBox,aplGo,aplSheet,budChanged,budSheet,closePop,cmpSheet,cycleSize,fAge,fCM,fFit,fHH,fReset,fSize,favSheet,goApt,goLeaf,goMe,
   goPlace,goSchool,goTab,hideSheet,flowHold,ideaSheet,openAptI,openApt,openPop,openTown,openRail,openApl,railState,redraw,searchFind,searchRetry,selName,setDev,setGrade,setTab,setWork,viewArea,
   tAca,tApl,tPoi,tZone,tg,th,tn,toggleFav,tp,workFind,openLeaf,openJob,schPop,loadLeaf,setLayer,setZoneOn,newsSeenAll,newsScan,goKey,findSheet,findRun,findMark,findClear,workSheet});
 

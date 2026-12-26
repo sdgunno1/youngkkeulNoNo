@@ -19,7 +19,7 @@
  *  - TOKEN_SECRET: 관리자 토큰 서명 열쇠(32자 이상 무작위). setupTokenSecret()이 만들고, 없으면 첫 로그인 때 스스로 만든다.
  *    모든 토큰을 바로 끊으려면 편집기에서 rotateTokenSecret()을 실행한다.
  *  - CF_TOKEN, CF_ACCOUNT: 말로 조건 쓰기(AI, 선택). 아래 'AI' 참고.
- *  - d_날짜·i_날짜·ai_날짜·vs_날짜·total: 스크립트가 쓰는 카운터(손대지 않음). 예전 잠금용 fail·lock_until은 스크립트가 지운다.
+ *  - d_날짜·i_날짜·ai_날짜·vs_날짜·vb_날짜·vh_날짜·total: 스크립트가 쓰는 카운터(손대지 않음). 예전 잠금용 fail·lock_until은 스크립트가 지운다.
  *
  * 관리자 화면(앱 주소 끝에 #admin):
  *  - 로그인에 성공하면 2시간짜리 서명 토큰(HMAC-SHA256)을 주고, 그 뒤 관리자 요청은 비밀번호 대신 토큰으로 한다.
@@ -28,12 +28,12 @@
  *
  * 남용 막기: 분당 전체 상한과 브라우저별 느슨한 상한(CacheService 카운터, 세는 동안만 LockService 잠금).
  *  - 앱스 스크립트는 IP를 볼 수 없어서, 앱이 만든 무작위 번호 c(한국 날짜마다 새로 만듦)로 브라우저를 나눈다.
- *    c는 해시로만 쓴다: 캐시 열쇠(최대 6시간), 방문 중복 확인용 짧은 해시는 그날 스크립트 속성(vs_날짜)에만 두고 다음 날 지운다.
- *  - 방문은 c마다 한국 날짜로 하루 한 번만 센다. c 없는 요청(옛 화면)도 받되 분당 전체 상한·하루 상한만 적용한다.
+ *    c는 해시로만 쓴다: 캐시 열쇠(최대 6시간), 방문 중복 확인용 짧은 해시는 그날 스크립트 속성(vs_·vb_·vh_날짜)에만 두고 다음 날 지운다.
+ *  - 방문은 c마다 한국 날짜로 하루 한 번만 센다. 블로그 글·공유 링크로 온 방문(s)도 c마다 하루 한 번씩 따로 센다(전체 수는 그대로). c 없는 요청(옛 화면)도 받되 분당 전체 상한·하루 상한만 적용한다.
  *  - 캐시는 구글이 먼저 비울 수 있어 분당·브라우저별 상한은 '느슨한' 상한이다. 하루 상한(제안·AI·방문)은 스크립트 속성으로 센다.
  *  - 상한에 걸린 요청은 스크립트 속성을 읽지 않고 돌려보낸다(속성 읽기·쓰기 하루 할당량 보호).
  *
- * 저장하는 것: 날짜별 방문 수, 제안 글(종류·내용·보던 화면·시각). IP·이름·연락처 등 개인정보는 받지 않는다.
+ * 저장하는 것: 날짜별 방문 수(그중 블로그 글·공유 링크로 온 수), 제안 글(종류·내용·보던 화면·시각). 들어온 주소·리퍼러는 받지 않는다. IP·이름·연락처 등 개인정보는 받지 않는다.
  *
  * '내 조건으로 찾기'의 말로 조건 쓰기(AI, 선택):
  *  - [프로젝트 설정] → [스크립트 속성]에 CF_TOKEN(클라우드플레어 API 토큰, Workers AI 권한), CF_ACCOUNT(계정 ID)를 넣으면 켜진다(5분 안 반영).
@@ -42,7 +42,7 @@
  *    지시문(프롬프트)은 여기서 만들어 붙이므로 다른 용도의 대화로 쓸 수 없다.
  *  - 하루 AI_MAX_PER_DAY번까지만(스크립트 속성 ai_날짜 카운터). 사용자가 쓴 글은 시트·속성 어디에도 저장하지 않는다.
  */
-const VERSION = "2026-12-24-r2b";   // 배포 확인용({"t":"ver"}). 코드를 바꾸면 같이 바꾼다
+const VERSION = "2026-12-27-r3";   // 배포 확인용({"t":"ver"}). 코드를 바꾸면 같이 바꾼다
 const MAX_TEXT = 1000;
 const MAX_BODY = 8000;           // 요청 본문 최대 글자 수(정상 요청은 2천 자 안)
 const MAX_IDEAS_PER_DAY = 300;   // 하루 제안 상한(자동 도배 막기)
@@ -59,6 +59,9 @@ const LOGIN_DELAY_MS = 500, LOGIN_DELAY_MAX_MS = 4000;   // 최근 실패 f번�
 const LOGIN_FAIL_WINDOW_S = 900;                         // 최근 실패: 마지막 실패에서 15분 동안 셈
 const SEEN_MAX_CHARS = 8000;                             // 방문 중복 확인 해시(8자씩) 최대 길이(속성 값 한도 9KB 안)
 const IDEA_HEAD = ["시각", "종류", "내용", "보던 화면", "처리"];
+const VISIT_HEAD = ["날짜", "방문 수(브라우저당 하루 1회)", "블로그 글로 온 수", "공유 링크로 온 수"];
+// 방문 신호의 s(정해 둔 두 값만): 그날 속성 앞글자(값 "수:해시8자…")와 '방문' 시트 열
+const SRC = { blog: { k: "vb_", col: 3 }, share: { k: "vh_", col: 4 } };
 const BUSY_LOGIN = "로그인 시도가 많아요. 1분쯤 뒤 다시 해 주세요";
 
 // 시트 수식 주입 막기: = + - @ 로 시작하는 글은 앞에 ' 를 붙여 글자로만 저장
@@ -81,15 +84,15 @@ function today_() {
   return Utilities.formatDate(new Date(), "Asia/Seoul", "yyyy-MM-dd");
 }
 
-// 날짜 카운터(d_ 방문 · i_ 제안 · ai_ AI 호출, 키 끝이 yyyy-MM-dd) 중 30일보다 오래된 것과 지난날의 방문 중복 확인 해시(vs_)를 지움.
+// 날짜 카운터(d_ 방문 · i_ 제안 · ai_ AI 호출, 키 끝이 yyyy-MM-dd) 중 30일보다 오래된 것과 지난날의 방문 중복 확인 해시(vs_·vb_·vh_)를 지움.
 // 그날 첫 카운터를 만들 때(잠금 안에서) 한 번 부른다. 방문 기록은 '방문' 시트에 따로 남아 관리자 화면은 그 시트를 읽으므로 영향 없음.
 // 예전 관리자 잠금 속성(fail, lock_until)도 더는 쓰지 않으므로 지운다. 다른 속성(ADMIN_ID, ADMIN_PW, TOKEN_SECRET, total, CF_*)은 건드리지 않음
 const KEEP_DAYS = 30;
 function prune_(p) {
   const cut = Utilities.formatDate(new Date(Date.now() - KEEP_DAYS * 864e5), "Asia/Seoul", "yyyy-MM-dd"), day = today_();
   Object.keys(p.getProperties()).forEach(k => {
-    const m = /^(d|i|ai|vs)_(\d{4}-\d{2}-\d{2})$/.exec(k);
-    if ((m && m[2] < (m[1] === "vs" ? day : cut)) || k === "fail" || k === "lock_until") p.deleteProperty(k);
+    const m = /^(d|i|ai|vs|vb|vh)_(\d{4}-\d{2}-\d{2})$/.exec(k);
+    if ((m && m[2] < (m[1][0] === "v" ? day : cut)) || k === "fail" || k === "lock_until") p.deleteProperty(k);
   });
 }
 
@@ -150,31 +153,47 @@ function rate_(kind, h) {
 }
 
 // ── 방문 ──
-// {t:"visit", c} 방문 1회: c마다 한국 날짜로 하루 한 번만 셈(앱도 브라우저당 하루 1번만 보냄). c가 없으면(옛 화면) 그냥 셈
+// {t:"visit", c, s} 방문 1회: c마다 한국 날짜로 하루 한 번만 셈(앱도 브라우저당 하루 1번만 보냄). c가 없으면(옛 화면) 그냥 셈
+// s: "blog"(블로그 글의 링크) · "share"(공유 링크). c가 있을 때만 받고, 오늘 이미 센 브라우저면 전체 수는 두고 그 열만 하루 한 번 늘림
 function visit_(d) {
   const h = ckey_(d), day = today_(), c = cache_(), vk = h ? "vd:" + day + ":" + h : "";
-  if (vk && c.get(vk)) return { ok: true, dup: true };
+  const src = h && (d.s === "blog" || d.s === "share") ? SRC[d.s] : null, bk = src ? "vd:" + src.k + day + ":" + h : "";
+  if (vk && c.get(vk) && (!src || c.get(bk))) return { ok: true, dup: true };
   if (c.get("vfull:" + day)) return { ok: false, why: "limit" };
   if (over_("visit")) return { ok: false, why: "busy" };
   return locked_(() => {
     if (!rate_("visit", "")) return { ok: false, why: "busy" };
     const p = PropertiesService.getScriptProperties(), all = p.getProperties();
     // 캐시가 비워져도 그날 한 번만 세도록 짧은 해시(8자)를 그날 속성에 이어 붙여 둠(약 1,000곳까지, 넘으면 캐시로만 확인)
-    const sk = "vs_" + day, seen = String(all[sk] || ""), h8 = h ? sha_("v\u0000" + day + "\u0000" + h).slice(0, 8) : "";
-    if (h8 && has8_(seen, h8)) { c.put(vk, "1", ttlDay_()); return { ok: true, dup: true }; }
-    const n0 = Number(all["d_" + day] || 0);
+    const seen = String(all["vs_" + day] || ""), h8 = h ? sha_("v\u0000" + day + "\u0000" + h).slice(0, 8) : "";
+    const dup = !!h8 && (!!c.get(vk) || has8_(seen, h8));   // 오늘 이미 센 브라우저
+    const sv = /^(\d+):(.*)$/.exec((src && all[src.k + day]) || "") || ["", "0", ""];   // [ , 오늘 그 길로 온 수, 해시들]
+    const sn = !src || c.get(bk) || has8_(sv[2], h8) ? 0 : Number(sv[1]) + 1;             // 0이면 그 열은 늘리지 않음
+    const mark = () => { if (vk) c.put(vk, "1", ttlDay_()); if (src) c.put(bk, "1", ttlDay_()); };
+    if (dup && !sn) { mark(); return { ok: true, dup: true }; }
+    const n0 = Number(all["d_" + day] || 0), upd = {};
     if (n0 >= MAX_VISITS_PER_DAY) { c.put("vfull:" + day, "1", ttlDay_()); return { ok: false, why: "limit" }; }
-    const n = n0 + 1, tot = Number(all.total || 0) + 1, upd = { ["d_" + day]: String(n), total: String(tot) };
-    if (h8 && seen.length + 8 <= SEEN_MAX_CHARS) upd[sk] = seen + h8;
+    const n = dup ? n0 : n0 + 1, tot = Number(all.total || 0) + (dup ? 0 : 1);
+    if (!dup) {
+      upd["d_" + day] = String(n);
+      upd.total = String(tot);
+      if (h8 && seen.length + 8 <= SEEN_MAX_CHARS) upd["vs_" + day] = seen + h8;
+    }
+    if (sn) upd[src.k + day] = sn + ":" + (sv[2].length + 8 <= SEEN_MAX_CHARS ? sv[2] + h8 : sv[2]);
     p.setProperties(upd);
-    if (n === 1) prune_(p);
-    if (vk) c.put(vk, "1", ttlDay_());
-    c.put("stats:" + day, JSON.stringify({ total: tot, today: n }), 60);
-    const sh = sheet_("방문", ["날짜", "방문 수(브라우저당 하루 1회)"]);
-    const last = sh.getLastRow();
-    if (last > 1 && Utilities.formatDate(new Date(sh.getRange(last, 1).getValue()), "Asia/Seoul", "yyyy-MM-dd") === day) sh.getRange(last, 2).setValue(n);
-    else sh.appendRow([day, n]);
-    return { ok: true, total: tot, today: n };
+    if (!dup && n === 1) prune_(p);
+    mark();
+    if (!dup) c.put("stats:" + day, JSON.stringify({ total: tot, today: n }), 60);
+    const sh = sheet_("방문", VISIT_HEAD);
+    let row = sh.getLastRow();
+    if (row > 1 && Utilities.formatDate(new Date(sh.getRange(row, 1).getValue()), "Asia/Seoul", "yyyy-MM-dd") === day) { if (!dup) sh.getRange(row, 2).setValue(n); }
+    else { sh.appendRow([day, n]); row = sh.getLastRow(); }
+    if (sn) {
+      if (sh.getMaxColumns() < src.col) sh.insertColumnsAfter(sh.getMaxColumns(), src.col - sh.getMaxColumns());
+      if (sn === 1 && !sh.getRange(1, src.col).getValue()) sh.getRange(1, src.col).setValue(VISIT_HEAD[src.col - 1]);   // 두 열이던 시트: 제목만 더함(지난 기록은 그대로)
+      sh.getRange(row, src.col).setValue(sn);
+    }
+    return dup ? { ok: true, dup: true } : { ok: true, total: tot, today: n };
   }, { ok: false, why: "busy" });
 }
 function has8_(s, h) {
@@ -340,7 +359,8 @@ function rotateTokenSecret() {
 function adminData_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const v = ss.getSheetByName("방문"), i = ss.getSheetByName("제안");
-  const visits = v && v.getLastRow() > 1 ? v.getRange(2, 1, v.getLastRow() - 1, 2).getValues().slice(-60).map(r => [Utilities.formatDate(new Date(r[0]), "Asia/Seoul", "yyyy-MM-dd"), r[1]]) : [];
+  // 한 줄: [날짜, 방문 수, 블로그 글로 온 수, 공유 링크로 온 수](뒤의 두 값은 기록이 없으면 0. 옛 화면은 앞의 두 값만 씀)
+  const visits = v && v.getLastRow() > 1 ? v.getRange(2, 1, v.getLastRow() - 1, Math.min(4, v.getMaxColumns())).getValues().slice(-60).map(r => [Utilities.formatDate(new Date(r[0]), "Asia/Seoul", "yyyy-MM-dd"), r[1], Number(r[2] || 0), Number(r[3] || 0)]) : [];
   const ideas = i && i.getLastRow() > 1 ? i.getRange(2, 1, i.getLastRow() - 1, 5).getValues().map((r, k) => [k + 2, Utilities.formatDate(new Date(r[0]), "Asia/Seoul", "yyyy-MM-dd HH:mm"), r[1], r[2], r[3], r[4]]).reverse().slice(0, 200) : [];
   return { ok: true, stats: stats_(), visits: visits, ideas: ideas };
 }
@@ -434,7 +454,7 @@ function ai_(d) {
   try { return aiCall_(k === "chips" ? AI_CHIPS_SYS : AI_SUM_SYS, user, maxTok); } catch (e) { return { ok: false, why: "err" }; }
 }
 
-// {t:"ver"} 배포 확인(저장 없음) · {t:"visit", c} · {t:"idea", k, m, v, hp, c} · {t:"ai", ...} · {t:"admin", ...}
+// {t:"ver"} 배포 확인(저장 없음) · {t:"visit", c, s} · {t:"idea", k, m, v, hp, c} · {t:"ai", ...} · {t:"admin", ...}
 // c(브라우저 무작위 번호)는 없어도 된다(옛 화면). 모든 답은 JSON(오류 페이지를 내지 않음)
 function doPost(e) {
   try {

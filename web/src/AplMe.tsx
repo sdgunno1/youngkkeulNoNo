@@ -108,10 +108,10 @@ function ScoreBox({ m, d }: { m: AplMe; d?: string }) {
   );
 }
 
-/** 청약 목록 위: 내 정보 입력 + 가점 + 특별공급 가능성. fold: 접어 둠(AI 대화에서 목록을 보러 왔을 때) */
-export function MyAplBox({ m, set, fold }: { m: AplMe; set: (p: Partial<AplMe>) => void; fold?: boolean }) {
+/** 청약 목록 위: 내 정보 입력 + 가점 + 특별공급 가능성. fold: 접어 둠(AI 대화에서 목록을 보러 왔을 때) · open: 이미 적었어도 펼침(바로 열기 링크) */
+export function MyAplBox({ m, set, fold, open }: { m: AplMe; set: (p: Partial<AplMe>) => void; fold?: boolean; open?: boolean }) {
   const filled = m.age > 0, d = todayKST(), S48 = val("sp48", d);
-  const [open0] = useState(!filled && !fold); // 처음 열 때만 정함(적는 도중 접히지 않게)
+  const [open0] = useState(open || (!filled && !fold)); // 처음 열 때만 정함(적는 도중 접히지 않게)
   const [ver, setVer] = useState(0); // 초기화하거나 AI 대화에서 저장하면 입력칸을 새로 그림(칸마다 적던 글자를 들고 있어서)
   useEffect(() => { const f = () => setVer((n) => n + 1); addEventListener("yn:aplme", f); return () => removeEventListener("yn:aplme", f); }, []);
   const L = specials(m);

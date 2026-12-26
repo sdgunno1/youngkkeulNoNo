@@ -1,5 +1,6 @@
 // 방문 수 세기: 공개 사이트에서 브라우저당 하루 1번. 관리자 브라우저·자동 확인용(헤드리스) 브라우저는 세지 않음
 import { FBON, fbPost } from "../feedback";
+import type { From } from "./link";
 
 const kstDay = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);   // 한국 날짜(UTC+9)
 let memCid = "";
@@ -18,9 +19,17 @@ export function clientId(): string {
   return id;
 }
 
-export function visitPing() {
+/** s: 블로그 글의 링크(blog)나 공유 링크(share)로 왔을 때만 그 표시를 붙임(들어온 주소·리퍼러는 보내지 않음).
+ *  오늘 이미 센 브라우저가 링크로 다시 오면 그 표시로 하루 한 번 더 보내고, 전체 수는 앱스 스크립트가 c를 보고 늘리지 않음 */
+export function visitPing(s?: From | null) {
   if (!FBON || location.hostname !== "sdgunno1.github.io" || /Headless/.test(navigator.userAgent) || navigator.webdriver) return;
   const d = kstDay();   // 한국 날짜로 하루를 셈
-  try { if (localStorage.ynAdmin === "1" || localStorage.ynVd === d) return; localStorage.ynVd = d; } catch (e) { /* 저장 못 하면 그냥 셈 */ }
-  setTimeout(() => fbPost({ t: "visit", c: clientId() }).catch(() => {}), 3000);
+  try {
+    if (localStorage.ynAdmin === "1") return;
+    const vs = String(localStorage.ynVs || ""), done = vs.startsWith(d) ? vs : d;   // 오늘 센 표시들("2026-12-27.blog.share")
+    if (localStorage.ynVd === d && (!s || done.includes("." + s))) return;
+    localStorage.ynVd = d;
+    if (s) localStorage.ynVs = done + "." + s;
+  } catch (e) { /* 저장 못 하면 그냥 셈 */ }
+  setTimeout(() => fbPost(s ? { t: "visit", c: clientId(), s } : { t: "visit", c: clientId() }).catch(() => {}), 3000);
 }
