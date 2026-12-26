@@ -6,7 +6,7 @@
 - 시군구 목록은 LIST_MAX_AGE일이 지나면 다시 받아 새 단지를 더한다(매달 실행에서 한 번씩, 오래된 순).
   다시 받기는 이번 실행 호출 상한의 1/LIST_SHARE까지만 쓰고, 예전 목록과 합친다(빈 응답·일시 오류로 단지가 빠지지 않게).
   새로 나타난 단지는 기본정보·주차를 다른 단지보다 먼저 받는다(세대수가 바로 채워지게).
-- 이미 받은 단지는 다시 묻지 않는다(사용승인 1년 안 단지·새 단지만 다시 받음). 하루 한도에 걸리면 멈추고 다음 실행 때 이어서 받는다.
+- 이미 받은 단지는 다시 묻지 않는다(사용승인 1년 안 단지만, 받은 지 LIST_MAX_AGE일이 지났을 때 다시 받음). 하루 한도에 걸리면 멈추고 다음 실행 때 이어서 받는다.
 - 키: 환경변수 DATA_GO_KR_KEY. 순차 호출, 1.1초 간격(1초에 1번 안).
 사용: python pipeline/fetch_kapt.py [최대호출수]
 """
@@ -78,11 +78,14 @@ def main():
     asof = json.loads(af.read_text("utf-8")) if af.exists() else {}
     today = datetime.date.today()
 
-    def age(c):   # 목록을 받은 지 며칠(모르면 아주 오래됨)
+    def days(d):   # 받은 날부터 며칠(모르면 아주 오래됨)
         try:
-            return (today - datetime.date.fromisoformat(asof[c])).days
-        except (KeyError, TypeError, ValueError):
+            return (today - datetime.date.fromisoformat(d)).days
+        except (TypeError, ValueError):
             return 10 ** 6
+
+    def age(c):   # 목록을 받은 지 며칠
+        return days(asof.get(c))
     stop, fresh, nref = None, [], 0
     try:
         # 처음 받는 시군구 먼저, 그다음 받은 지 LIST_MAX_AGE일 넘은 시군구를 오래된 순으로(이쪽은 호출 상한의 1/LIST_SHARE까지)
@@ -114,15 +117,18 @@ def main():
         print(f"시군구 목록 다시 받기 {nref}곳 · 새로 나타난 단지 {len(fresh)}곳", flush=True)
         num = lambda v: int(float(v)) if str(v or "").replace(".", "", 1).isdigit() else 0
         # 1차: 기본정보(세대수 등) — 모든 단지
-        want = {k for v in lst.values() for k, _, _ in v if k not in info or info[k].get("new")}
-        todo = [k for k in dict.fromkeys(fresh) if k in want] + sorted(want - set(fresh))   # 새로 나타난 단지 먼저
+        # 사용승인 1년 안 단지(new)는 값이 바뀔 수 있어 다시 받되, 받은 지 LIST_MAX_AGE일이 지난 것만(매일 돌아도 같은 단지를 또 받지 않게)
+        again = {k for k, v in info.items() if v.get("new") and days(v.get("got")) >= LIST_MAX_AGE}
+        want = {k for v in lst.values() for k, _, _ in v if k not in info} | again
+        todo = [k for k in dict.fromkeys(fresh) if k in want] + sorted(want - again - set(fresh)) + sorted(again)   # 새로 나타난 단지 → 처음 받는 단지 → 다시 받을 단지
+        todo = list(dict.fromkeys(todo))
         print(f"단지 {sum(len(v) for v in lst.values())}곳, 기본정보 받을 곳 {len(todo)}", flush=True)
         for n, k in enumerate(todo):
             a = get("AptBasisInfoServiceV6/getAphusBassInfoV6", kaptCode=k).get("item") or {}
             ud = a.get("kaptUsedate") or ""
             info[k] = {"n": a.get("kaptName"), "adr": a.get("kaptAddr"), "hh": num(a.get("kaptdaCnt")), "dong": num(a.get("kaptDongCnt")),
                        "use": ud, "top": num(a.get("kaptTopFloor")), "sale": a.get("codeSaleNm"), "heat": a.get("codeHeatNm"),
-                       "park": info.get(k, {}).get("park"), "new": bool(ud) and ud >= time.strftime("%Y%m%d", time.localtime(time.time() - 365 * 864e2))}
+                       "park": info.get(k, {}).get("park"), "got": today.isoformat(), "new": bool(ud) and ud >= time.strftime("%Y%m%d", time.localtime(time.time() - 365 * 864e2))}
             if n % 300 == 299:
                 save("info.json", info)
                 print(f"  기본 {n + 1}/{len(todo)}", flush=True)
