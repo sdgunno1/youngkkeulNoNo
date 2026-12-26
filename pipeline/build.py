@@ -11,6 +11,7 @@ import math, csv, json, os, re
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
+from transit_graph import attach, graph
 
 ROOT = Path(__file__).resolve().parent.parent
 IN = ROOT / "input"
@@ -561,6 +562,7 @@ if nps:
 print("큰 사업장(1,000명+):", len(JOBS), JOB_YM, [j[0] + f"({j[1]})" for j in JOBS[:12]])
 # ── 운행 중 지하철·전철(OSM) ──
 TRANSIT = {"lines": [], "stations": []}
+STOPS = []   # 노선(TRANSIT["lines"] 순서)마다 정차역 번호 순서(지하철 그래프용)
 METRO = {"부산": (35.15, 129.06), "대구": (35.87, 128.60), "광주": (35.15, 126.85), "대전": (36.35, 127.38), "울산": (35.54, 129.31)}
 tp2 = IN / "osm" / "osm_transit.json"
 if tp2.exists():
@@ -588,10 +590,12 @@ if tp2.exists():
     for l in tj["lines"]:
         if re.search(r"셔틀|차량기지|월미|^AM$", l["n"]):
             continue
-        groups = defaultdict(list)
+        groups, seqs = defaultdict(list), defaultdict(list)
         for w in l["ways"]:
             if w:
                 groups[metro_of(w) if l["n"].isdigit() else ""].append(w)
+        for q in l["stops"]:
+            seqs[metro_of([p[1:] for p in q]) if l["n"].isdigit() else ""].append(q)
         for city in sorted(groups, key=lambda c: (c != "수도권", list(METRO).index(c) if c in METRO else -1)):
             if (city, l["n"]) in LSKIP:
                 continue
@@ -609,8 +613,9 @@ if tp2.exists():
                 if keep[-1] != w[-1]:
                     keep.append(w[-1])
                 ways.append(keep)
-            TRANSIT["lines"].append({"n": nm, "c": col, "w": ways})
+            TRANSIT["lines"].append({"n": nm, "c": col, "w": ways}); STOPS.append(seqs[city])
     TRANSIT["stations"] = [[s["n"], s["lat"], s["lng"]] for s in tj["stations"]]
+    STOPS = attach(TRANSIT["stations"], STOPS, [l["n"] for l in TRANSIT["lines"]])   # 목록에 없는 역은 여기서 보태짐
     # 같은 이름 역(예: 신분당선 판교·장항선 판교): 수도권 역은 이름 그대로, 나머지는 '이름(시·도)'. 수도권에 둘 이상이면 모두 '(시·도)'
     _cnt = Counter(x[0] for x in TRANSIT["stations"])
     def _sido(la, lo):
@@ -622,6 +627,14 @@ if tp2.exists():
         for x, v in zip(grp, sd):
             if not (v in SUDO and nsudo == 1):
                 x[0] = f"{nm}({v})"
+    # 시·도까지 같은데 멀리 떨어진 역(부산 1호선 좌천·동해선 좌천, 26km): 노선 이름으로 가름. 이름이 같으면 갈아타는 역으로 보기 때문
+    _at = {}
+    for i, x in enumerate(TRANSIT["stations"]):
+        _at.setdefault(x[0], []).append(i)
+    for nm, v in _at.items():
+        if len(v) > 1 and any(km(*TRANSIT["stations"][v[0]][1:3], *TRANSIT["stations"][i][1:3]) > 1 for i in v):
+            for i in v:
+                TRANSIT["stations"][i][0] = re.sub(r"\(.*", "", nm) + "(%s)" % next((TRANSIT["lines"][li]["n"] for li, rs in enumerate(STOPS) if any(i in r for r in rs)), "철도")
     print("같은 이름 역 구분:", sum(1 for v in _cnt.values() if v > 1), "개 이름")
 print("운행 노선:", len(TRANSIT["lines"]), "역:", len(TRANSIT["stations"]))
 # ── 철도 개발호재 노선(OSM) ──
@@ -815,34 +828,8 @@ if _af.exists():
             miss += tot; continue
         ACAD.append([round(pos[0][0], 5), round(pos[0][1], 5), tot, ex, dong, pos[1]])
     print(f"학원가: 동 {len(ACAD)}곳 위치, 위치 못 찾은 학원 {miss}곳")
-# 지하철 그래프(출퇴근 시간 추정용): 역을 지나는 노선(150m 안) → 같은 노선 가까운 역끼리 연결
-_g = defaultdict(set)
-for li_, ln in enumerate(TRANSIT["lines"]):
-    for w in ln["w"]:
-        for q in w:
-            _g[(round(q[0] * 100), round(q[1] * 100))].add(li_)
-def _kmq(a, b):
-    return math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 88.2)
-SL = []
-for st in TRANSIT["stations"]:
-    k = (round(st[1] * 100), round(st[2] * 100)); cand = set()
-    for dx in (-1, 0, 1):
-        for dy in (-1, 0, 1):
-            cand |= _g.get((k[0] + dx, k[1] + dy), set())
-    SL.append(sorted(li_ for li_ in cand if any(_kmq((st[1], st[2]), q) < .15 for w in TRANSIT["lines"][li_]["w"] for q in w)))
-SPEED = {"GTX-A": 80, "신분당선": 50, "공항철도": 55, "서해선": 45, "경의중앙선": 40, "경춘선": 45, "수인분당선": 36}
-EDGES = set()
-for li_, ln in enumerate(TRANSIT["lines"]):
-    ids = [i for i, x in enumerate(SL) if li_ in x]
-    for i in ids:
-        si = TRANSIT["stations"][i]
-        near = sorted((_kmq((si[1], si[2]), (TRANSIT["stations"][j][1], TRANSIT["stations"][j][2])), j) for j in ids if j != i)[:2]
-        for dk, j in near:
-            if dk <= 8:
-                EDGES.add((min(i, j), max(i, j), li_, round(dk * 1.15 / SPEED.get(ln["n"], 33) * 60 + .7, 1)))
-TRANSIT["sl"] = SL
-TRANSIT["g"] = sorted(EDGES)
-print("지하철 그래프: 역", sum(1 for x in SL if x), "연결", len(EDGES))
+# 지하철 그래프(출퇴근 시간 추정용): 노선별 정차역 순서 → 역마다 서는 노선(sl)·이웃 역 연결(g). 시간식은 transit_graph.py
+TRANSIT["sl"], TRANSIT["g"] = graph(TRANSIT["stations"], STOPS, [l["n"] for l in TRANSIT["lines"]])
 META = {"t0": T0.isoformat(), "start": START_YM, "end": END_YM, "hist": HIST_YM, "months": MONTHS, "migYm": MIG_YM, "supAsOf": SUP.get("asOf", ""), "acadAsOf": ACAD_AS, "jobYm": JOB_YM, "schDt": SCH_DT, "regAsOf": REG_AS_OF,
         "built": datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d"), "nApt": len(APT), "nTrade": nt, "careerYr": globals().get("META_CAREER", ""),
         "ind": IND_SRC, "town": TOWN_SRC}

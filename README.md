@@ -24,7 +24,7 @@ input/      공공데이터·OSM 가공본(빌드 재료)
   rail/     철도 개통 목표(공식 출처 URL), 제5차 국가철도망(안) 시·종점
   school/   학교 위치·학구도 연계·초등학교 통학구역(경계)
   town/     택지정보 지구정보·지구경계
-  osm/      OpenStreetMap 가공본(행정경계, 단지명 위치, 철도·지하철)
+  osm/      OpenStreetMap 가공본(행정경계, 단지명 위치, 철도·지하철 — osm_transit.json의 stops는 노선별 정차역 순서, 출퇴근 시간 계산용)
 pipeline/   수집·빌드 스크립트
 web/        화면(React·TypeScript·Vite) — 빌드하면 docs/index.html, docs/assets/
 docs/       공개 사이트(GitHub Pages) — 빌드 결과물
