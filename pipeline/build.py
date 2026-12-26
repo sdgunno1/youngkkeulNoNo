@@ -128,6 +128,7 @@ LI = {l["c"]: i for i, l in enumerate(LEAF)}
 # 단지별 거래 묶기
 apts = {}
 JIBUN = {}
+GU = defaultdict(Counter)                    # 단지가 신고된 구: 구 코드가 잘못 신고된 거래가 드물게 있어 거래가 많은 쪽으로 정함
 for p in sorted((IN / "molit").glob("*.csv")):
     code = p.name[:5]
     if code not in LI or not (HIST_YM <= p.stem.split("_")[1] <= END_YM):
@@ -140,6 +141,7 @@ for p in sorted((IN / "molit").glob("*.csv")):
                 by = int(r["buildYear"]) if r["buildYear"].isdigit() else 0
                 a = apts[key] = [r["aptNm"].strip(), LI[code], r["umdNm"].strip(), by, []]
                 JIBUN[key] = set()
+            GU[key][code] += 1
             if r.get("jibun"):
                 JIBUN[key].add((r["sggCd"], r["umdNm"].strip(), r["jibun"].strip()))
             d = (date(int(r["dealYear"]), int(r["dealMonth"]), int(r["dealDay"])) - T0).days
@@ -147,6 +149,8 @@ for p in sorted((IN / "molit").glob("*.csv")):
             # [계약일(기준일부터 날수, 음수=1년 전보다 이전), 전용㎡, 가격(만원), 층, 해제, 직거래]
             a[4] += [d, round(float(r["excluUseAr"]), 2), int(r["dealAmount"].replace(",", "")), fl,
                      1 if r["cdealType"].strip() else 0, 1 if r.get("dealingGbn", "").strip() == "직거래" else 0]
+for k, a in apts.items():
+    a[1] = LI[GU[k].most_common(1)[0][0]]
 
 # ── OSM으로 위치 넣기(© OpenStreetMap contributors, ODbL) ──
 # 1) 행정 경계(구·동)로 구 중심점을 실제 값으로 교체
