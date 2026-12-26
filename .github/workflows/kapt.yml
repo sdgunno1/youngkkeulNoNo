@@ -6,6 +6,9 @@ on:
   schedule:
     - cron: "20 3,9,15,21 * * *"   # 매일 00:20·06:20·12:20·18:20 (한국 시간)
   workflow_dispatch:
+  push:   # 운영자 PC에서 받아 올린 자료가 들어오면 받기는 건너뛰고 사이트만 다시 만든다
+    branches: [main]
+    paths: ["input/kapt/info.json"]
 
 permissions:
   contents: read
@@ -33,14 +36,14 @@ jobs:
         run: python pipeline/check_kapt.py left >> "$GITHUB_OUTPUT"
 
       - name: 단지 정보 받기 (한 번에 8,000건까지, 1초에 1번 안)
-        if: steps.left.outputs.n != '0'
+        if: steps.left.outputs.n != '0' && github.event_name != 'push'
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
         run: python pipeline/fetch_kapt.py 8000
 
       - name: 받은 자료 먼저 올리기
         id: raw
-        if: steps.left.outputs.n != '0'
+        if: steps.left.outputs.n != '0' && github.event_name != 'push'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -55,14 +58,14 @@ jobs:
           fi
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4 (= v4.4.0)
-        if: steps.raw.outputs.new == '1'
+        if: steps.raw.outputs.new == '1' || github.event_name == 'push'
         with:
           node-version: "20"
           cache: npm
           cache-dependency-path: web/package-lock.json
 
       - name: 사이트 만들기
-        if: steps.raw.outputs.new == '1'
+        if: steps.raw.outputs.new == '1' || github.event_name == 'push'
         env:
           VWORLD_KEY: ${{ secrets.VWORLD_KEY }}   # 화면(지도)용 키
         run: |
@@ -71,9 +74,11 @@ jobs:
           python pipeline/build.py
 
       - name: 확인하고 올리기 (단지·거래 수가 바뀌거나 세대수가 줄면 올리지 않음)
-        if: steps.raw.outputs.new == '1'
+        if: steps.raw.outputs.new == '1' || github.event_name == 'push'
         run: |
           python pipeline/check_kapt.py built
           python pipeline/check_transit.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs
           git diff --cached --quiet || { git commit -q -m "세대수·주차 반영 $(TZ=Asia/Seoul date +%Y-%m-%d)"; git push; }
