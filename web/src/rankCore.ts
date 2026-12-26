@@ -67,11 +67,11 @@ const optOf = (cs: Chip[], pri: Pri, S: State, top?: number, x?: Bud | null): Op
 /** 맞는 곳 수만(대안 세기) */
 export const countWith = (rows: RRow[], cs: Chip[], S: State, x?: Bud | null): number => filter(rows, optOf(cs, PRI0, S, undefined, x)).length;
 
-/** 목록의 '지도에서 보기': 단지 화면을 낮게 열고 지도에서 단지가 보이게 */
-export const goMap = (r: RRow) => call("goApt", r.i, r.li, { map: true });
+/** 목록의 '지도에서 보기': 단지 화면을 낮게, 찾은 면적(sz)의 칸으로 열고 지도에서 단지가 보이게 */
+export const goMap = (r: RRow, sz: Size) => call("goApt", r.i, r.li, { map: true, sz });
 /** 순위 단지를 지도에 번호 고리로 표시하고 모두 보이게 옮김(시트는 건드리지 않음). pad: [왼쪽 위, 오른쪽 아래] 여백 */
-export function markFit(rows: RRow[], pad?: [[number, number], [number, number]]) {
-  call("rankMark", rows.map((r) => r.i), false);
+export function markFit(rows: RRow[], sz: Size, pad?: [[number, number], [number, number]]) {
+  call("rankMark", rows.map((r) => r.i), false, sz);
   const m = window.YN?.map;
   if (!m || !rows.length || !pad) return;
   m.fitBounds(rows.map((r) => [r.lat, r.lng]), { maxZoom: 15, paddingTopLeft: pad[0], paddingBottomRight: pad[1] });

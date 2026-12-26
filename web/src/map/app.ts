@@ -595,12 +595,14 @@ function openLeaf(l){
     src:`${META.start.slice(0,4)}.${META.start.slice(4)}~${META.end.slice(0,4)}.${META.end.slice(4)}`});
 }
 /** o.map: 목록의 '지도에서 보기' — 단지 화면을 낮게(peek) 열어 지도에서 단지가 보이게(focusApt가 시트 위 지도 칸으로 옮김). 표식 누르기·검색은 크게(full) */
+/** 찾은 면적(sz)의 칸: 지도 면적 칩(84㎡형)과 다른 면적으로 찾았을 때 단지 화면이 그 면적으로 열리게 */
+const szFa=(a,sz)=>sz?defFa(a,sz):undefined;
 async function goApt(i,li,o){if(!AP[i]&&li!=null)await loadLeaf(li);const a=AP[i];if(!a)return;
   // 확대 15에서 단지가 시트 위 빈 칸(휴대폰: 위에서 27%, PC: 오른쪽 시트 왼쪽 가운데)에 오도록 처음부터 그 중심으로 옮김
   // (예전: 단지를 가운데 두고 80ms 뒤 panBy → 확대 애니메이션이 끝나며 덮여서 단지가 시트 경계에 걸림)
   // 옮기는 동안은 목록 칸의 지도 위치를 그대로 둠(navHold) → 뒤로 가면 목록과 그때 지도로 한 번에 돌아옴
   navHold(()=>{if(o&&o.map)setTab("map");const sz=map.getSize(),tg=innerWidth<=820?L.point(sz.x/2,sz.y*.27):L.point((sz.x-440)/2,sz.y/2);
-    map.setView(a.q===3?[a.lat,a.lng]:map.unproject(map.project([a.lat,a.lng],15).subtract(tg).add(sz.divideBy(2)),15),15);openApt(a,o&&o.fa,false,o&&o.map?"peek":"full",true,o&&o.go);});}
+    map.setView(a.q===3?[a.lat,a.lng]:map.unproject(map.project([a.lat,a.lng],15).subtract(tg).add(sz.divideBy(2)),15),15);openApt(a,o&&(o.fa??szFa(a,o.sz)),false,o&&o.map?"peek":"full",true,o&&o.go);});}
 function chart(T,fa,J){
   const W=340,H=160,pl=38,pb=18,ts=T.filter(t=>fa==="all"||String(t.a)===fa),js=(J||[]).filter(t=>fa==="all"||String(t.a)===fa);if(!ts.length)return "";
   const ps=ts.map(t=>t.p).concat(js.map(t=>t.p)),lo=Math.min(...ps)*.95,hi=Math.max(...ps)*1.05,x=d=>pl+(W-pl-6)*(d-HD0)/(365-HD0),y=p=>6+(H-pb-6)*(1-(p-lo)/(hi-lo||1));
@@ -834,9 +836,9 @@ async function rankRun(o){o=o||{};
   finally{S.work=ow;}
   return {rows,inView,area:ls.map(l=>l.f).slice(0,3).join("·")+(ls.length>3?` 외 ${ls.length-3}곳`:""),cm:o.cmw?o.cmw.n:S.work?S.work.n.slice(0,12):"",pk};}
 /** 순위 단지를 지도에 번호 붙인 보라색 고리로. fit이면 모두 보이게 옮기고 시트를 내림 */
-function rankMark(ids,fit){gFind.clearLayers();const pts=[];(ids||[]).slice(0,10).forEach((i,k)=>{const a=AP[i];if(!a)return;pts.push([a.lat,a.lng]);
-  L.circleMarker([a.lat,a.lng],{radius:15,color:"#7c4dff",weight:3,opacity:.9,fill:true,fillOpacity:0,bubblingMouseEvents:false}).bindTooltip(`${k+1}위 ${esc(a.name)}`).on("click",()=>openApt(a)).addTo(gFind);
-  L.marker([a.lat,a.lng],{icon:L.divIcon({className:"",html:`<div class="rkn">${k+1}</div>`,iconSize:[20,20],iconAnchor:[-4,26]}),zIndexOffset:8000}).on("click",()=>openApt(a)).addTo(gFind);});
+function rankMark(ids,fit,sz){gFind.clearLayers();const pts=[];(ids||[]).slice(0,10).forEach((i,k)=>{const a=AP[i];if(!a)return;pts.push([a.lat,a.lng]);
+  L.circleMarker([a.lat,a.lng],{radius:15,color:"#7c4dff",weight:3,opacity:.9,fill:true,fillOpacity:0,bubblingMouseEvents:false}).bindTooltip(`${k+1}위 ${esc(a.name)}`).on("click",()=>openApt(a,szFa(a,sz))).addTo(gFind);
+  L.marker([a.lat,a.lng],{icon:L.divIcon({className:"",html:`<div class="rkn">${k+1}</div>`,iconSize:[20,20],iconAnchor:[-4,26]}),zIndexOffset:8000}).on("click",()=>openApt(a,szFa(a,sz))).addTo(gFind);});
   if(fit&&pts.length){const mob=innerWidth<=820;sheet.className="peek";map.fitBounds(L.latLngBounds(pts),{maxZoom:15,paddingTopLeft:[40,mob?110:90],paddingBottomRight:mob?[40,innerHeight*.45]:[440,40]});}}
 /** 말로 쓴 조건의 장소 이름을 맞춰 볼 앱 목록: 구·시, 역, 큰 사업장 · rj: 구·시별 [규제지역, 지방, 단지 수] */
 function rankPlaces(){return {lv:LEAF.map(l=>[l.i,l.s,l.n,l.f]),rj:LEAF.map(l=>[l.reg>0,!(l.m??1),l.napt||0]),st:TRANSIT.stations.map(s=>[s[0],s[1],s[2]]),jb:JOBS.map(j=>[j[0],j[5],j[6]])};}

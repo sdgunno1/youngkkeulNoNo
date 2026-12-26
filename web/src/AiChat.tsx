@@ -188,7 +188,7 @@ export function AiChat() {
     call("findClear");
     if (!mob()) inp.current?.focus();
   };
-  const top10 = (R: Ranked | null) => call("rankMark", R ? R.hits.map((h) => h.r.i) : [], false);
+  const top10 = (R: Ranked | null) => call("rankMark", R ? R.hits.map((h) => h.r.i) : [], false, R?.size);
 
   /** 지금 앱 값(장소 목록·저장한 내 예산·직장). 장소 목록은 지도 자료를 다 받은 뒤에 차므로 쓸 때마다 새로 받음 */
   const envOf = (): Env | null => {
@@ -329,10 +329,10 @@ export function AiChat() {
   };
   const Btns = ({ bs }: { bs: ABtn[] }) => <>{bs.map((b) => ("url" in b ? <a key={b.t} className="qb" href={b.url} target="_blank" rel="noopener noreferrer">{b.t}</a> : <button key={b.t} className="qb" disabled={busy && !isGo(b)} onClick={() => tap(b)}>{b.t}</button>))}</>;
   /** 휴대폰: 대화 창을 내리고 단지로. PC: 창은 두고, 단지가 창 왼쪽 지도에 보이게 한 번 더 옮김(단지 화면이 먼저 옮긴 뒤) */
-  const toMap = (r: Pick<RRow, "i" | "li"> & { name?: string; f: string; umd?: string }, ref?: AptRef, fa?: string | null) => {
+  const toMap = (r: Pick<RRow, "i" | "li"> & { name?: string; f: string; umd?: string }, ref?: AptRef, fa?: string | null, sz?: Size) => {
     // 방금 연 단지를 '이 단지'로 기억
     const a = ref ?? dr.current.ap.list.find((x) => x.i === r.i); if (a) put({ ...dr.current, ap: { ...dr.current.ap, cur: a, seen: a.i } });
-    const go = () => call("goApt", r.i, r.li, { map: true, fa: fa ?? undefined });
+    const go = () => call("goApt", r.i, r.li, { map: true, fa: fa ?? undefined, sz });
     if (mob()) { leave(); go(); return; }
     Promise.resolve(go()).then(() => setTimeout(() => {
       const m = window.YN?.map, box = document.querySelector(".aic")?.getBoundingClientRect(), mr = document.getElementById("map")?.getBoundingClientRect();
@@ -346,7 +346,7 @@ export function AiChat() {
   const toApt = (a: AptRef, fa: string | null) => { put({ ...dr.current, ap: { ...dr.current.ap, cur: a, seen: a.i } }); leave(); call("goApt", a.i, a.li, { fa: fa ?? undefined }); };
   const showAll = (R: Ranked) => {
     const rows = R.hits.map((h) => h.r);
-    if (mob()) { setOpen(false); markFit(rows, [[40, 120], [40, 150]]); } else markFit(rows, [[80, 90], [(sheetOpen() ? 440 : 0) + 420, 40]]);
+    if (mob()) { setOpen(false); markFit(rows, R.size, [[40, 120], [40, 150]]); } else markFit(rows, R.size, [[80, 90], [(sheetOpen() ? 440 : 0) + 420, 40]]);
   };
 
   const host = document.getElementById("app");
@@ -443,7 +443,7 @@ export function AiChat() {
                     <div className="rkf">
                       <span>{keyFacts(h).join(" · ")}{ft && <em className={h.fit}>{ft}</em>}</span>
                       <span className="rka">
-                        <button className="qb" onClick={() => toMap(h.r)} aria-label={`${h.r.name} 지도에서 보기`}>지도</button>
+                        <button className="qb" onClick={() => toMap(h.r, undefined, undefined, R.size)} aria-label={`${h.r.name} 지도에서 보기`}>지도</button>
                         <a className="qb" href={`https://search.naver.com/search.naver?query=${srchQ(h.r, R.js)}`} target="_blank" rel="noopener noreferrer" aria-label={`${h.r.name} ${R.js ? "전세 " : ""}매물 보기`}>매물</a>
                       </span>
                     </div>

@@ -4,6 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>영끌노노 내집 찾기</title>
+<!-- 공유 미리보기(카카오톡·블로그 링크 카드). 그림 og.png는 pipeline/static에 있고 build.py가 docs로 옮김 -->
+<meta name="description" content="전국 아파트 실거래가 지도. 필요한 현금, 청약 가점, 전세 위험 신호를 무료로 계산해 볼 수 있어요.">
+<link rel="canonical" href="https://sdgunno1.github.io/youngkkeulNoNo/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="영끌노노 내집 찾기">
+<meta property="og:description" content="전국 아파트 실거래가 지도. 필요한 현금, 청약 가점, 전세 위험 신호를 무료로 계산해 볼 수 있어요.">
+<meta property="og:url" content="https://sdgunno1.github.io/youngkkeulNoNo/">
+<meta property="og:image" content="https://sdgunno1.github.io/youngkkeulNoNo/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <!-- 보안 정책: 이 사이트·Leaflet 1.9.4 파일·브이월드 자료(JSONP: req/data·req/search)만 실행, 글자 속 스크립트(onerror 등)는 실행 안 됨.
      unpkg는 Leaflet 1.9.4 경로만 허용(같은 CDN의 다른 패키지는 막음). 다른 사이트 안에 넣기(frame) 막기는 meta로 안 되어 src/framebust.ts가 함 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js https://api.vworld.kr/req/data https://api.vworld.kr/req/search; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https://api.vworld.kr https://*.vworld.kr https://unpkg.com/leaflet@1.9.4/dist/images/; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.vworld.kr; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
@@ -23,8 +34,8 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css" integrity="sha384-2nNKoOPayicGa+aRguOQuiZP+RqQ4G3jalfDeOgftkKD7zBM2gJXTwcFqCZltdv0" crossorigin="anonymous">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" crossorigin src="./assets/index-T6BKqV80.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-AIH4PIM1.css">
+  <script type="module" crossorigin src="./assets/index-DPLYPHke.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-B3EbA-Qu.css">
 </head>
 <body>
 <div class="stage">
@@ -58,7 +69,7 @@
   </ul>
   <p>개발호재는 공식 계획만, 가격 전망은 쓰지 않아요. 매물은 공식 공개 API가 없어 단지 화면에서 검색으로 연결해요.</p>
   <p>AI로 찾기와 말로 쓰기는 앱이 먼저 읽고, 못 읽은 말만 외부 AI 서비스(구글 앱스 스크립트 → 클라우드플레어 AI)로 보내요. 연봉·월급·모은 돈 같은 금액은 빼고 보내요. 대화는 저장하지 않아요.</p>
-  <p>방문 수 세기·개선 제안·AI 질문에는 남용을 막으려고 브라우저에서 날마다 바뀌는 무작위 번호를 함께 보내요. 서버는 이 번호를 해시로만 하루 동안 써요.</p>
+  <p>방문 수 세기(블로그 글·공유 링크로 왔으면 그 표시도 보냄)·개선 제안·AI 질문에는 남용을 막으려고 브라우저에서 날마다 바뀌는 무작위 번호를 함께 보내요. 서버는 이 번호를 해시로만 하루 동안 써요.</p>
   <details class="more"><summary>자료 한계·출처</summary><div class="src">
   단지 위치: 오픈스트리트맵 단지 이름과 맞춘 곳, 실거래 지번을 브이월드 주소→좌표로 찾은 곳은 실제 위치예요. 지번 대표점·동 중심으로만 찾은 곳과 여러 단지가 한 점에 겹친 곳은 그 둘레에 점선으로 표시(위치 근사)하고, 위치를 모르는 단지(신축 등)는 지도에 찍지 않고 검색·목록에만 보여요(© OpenStreetMap contributors, ODbL).<br>
   철도 노선: 오픈스트리트맵 실제 선로(운행·공사·계획). 공식 단계·일정은 확인 후 채워요. 택지지구 단계·규모·경계는 국토교통부 택지정보 공식 자료, 경계 자료가 없는 지구만 점선 원(근사).<br>

@@ -134,8 +134,8 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
   const bs = budSaved() || !!px, B = px ?? S;
   const R = useMemo(() => (ok && S ? rankWith(ok.rows, chips, pri, S, undefined, px) : null),
     [ok, chips, pri, S?.bon, S?.size, cmOn, S?.cash, S?.inc, S?.mpay]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ids = R ? R.hits.map((h) => h.r.i).join(",") : "";
-  useEffect(() => { if (R) call("rankMark", R.hits.map((h) => h.r.i), false); }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ids = R ? `${R.size}:${R.hits.map((h) => h.r.i).join(",")}` : "";
+  useEffect(() => { if (R) call("rankMark", R.hits.map((h) => h.r.i), false, R.size); }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ask = () => {
     const t = q.trim().slice(0, QMAX);
@@ -298,7 +298,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
                   <div className="rkf">
                     <span>{keyFacts(h).join(" · ")}{ft && <em className={h.fit}>{ft}{n ? ` · 현금 ${eok(Math.max(0, n.cash))}` : ""}</em>}</span>
                     <span className="rka">
-                      <button className="qb" onClick={() => goMap(h.r)}>지도</button>
+                      <button className="qb" onClick={() => goMap(h.r, R.size)}>지도</button>
                       <a className="qb" href={`https://search.naver.com/search.naver?query=${srchQ(h.r, R.js)}`} target="_blank" rel="noopener noreferrer">매물</a>
                     </span>
                   </div>
@@ -313,7 +313,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
               );
             })}
             <div className="rfoot">
-              <button className="qb" onClick={() => call("rankMark", R.hits.map((h) => h.r.i), true)}>지도에서 {R.hits.length}곳 보기</button>
+              <button className="qb" onClick={() => call("rankMark", R.hits.map((h) => h.r.i), true, R.size)}>지도에서 {R.hits.length}곳 보기</button>
               <button className="qb" onClick={() => call("findClear")}>표시 지우기</button>
             </div>
           </>

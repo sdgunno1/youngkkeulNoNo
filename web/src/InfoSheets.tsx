@@ -157,7 +157,7 @@ export function AdminSheet() {
     <>
       <div className="sh">
         <h2>관리자</h2>
-        <div className="meta">누적 방문 {o.stats.total.toLocaleString()}회 · 오늘 {o.stats.today.toLocaleString()}회 · 제안 {o.ideas.length}건 · 이 브라우저는 방문 수에서 빠짐</div>
+        <div className="meta">누적 방문 {o.stats.total.toLocaleString()}회 · 오늘 {o.stats.today.toLocaleString()}회 · 제안 {o.ideas.length}건<br />이 브라우저는 방문 수에서 빠짐</div>
         <div className="act"><button onClick={out} title="로그아웃" aria-label="로그아웃" style={{ width: "auto", padding: "0 10px", borderRadius: 16, fontSize: 12 }}>로그아웃</button><Close /></div>
       </div>
       <div className="sec" style={{ borderTop: 0 }}>
