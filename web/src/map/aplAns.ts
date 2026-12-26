@@ -1,7 +1,7 @@
 // AI 대화의 청약 답 만들기(순수 함수). 공고는 apply.json 값 그대로, 계산은 청약 화면과 같은 apl.ts·policy.ts만 쓰고 여기서는 글과 표 모양만 만든다
 // - 된다·안 된다를 단정하지 않는다: 자격은 청약 화면과 같은 말(가능성 있음·확인 필요·해당 없음)로만 보여 준다
 // - 오늘(d, YYYY-MM-DD 한국 시간)은 부르는 쪽이 넘긴다
-import { INC, SP_IDX, areaTxt, depNeed, depRuleTxt, leafOf, noticeOf, pcShow, score, spIncome, spJudge, type AplMe, type Cond, type Notice, type SpKey, type St } from "./apl";
+import { INC, SP_IDX, areaTxt, depNeed, depRule, depRuleTxt, leafOf, noticeOf, pcShow, score, spIncome, spJudge, type AplMe, type Cond, type Notice, type SpKey, type St } from "./apl";
 import { josa, type AptRef } from "./aptName";
 import { SRC, uwOf, val } from "./policy";
 import { CAPITAL, SIDO, sidoOf } from "./sido";
@@ -22,10 +22,10 @@ export const leafsOf = (P: Places): AskLeaf[] => P.lv.map((l) => { const r = P.r
 export type ASt = "on" | "pre" | "ann" | "end";
 
 /** 대화 버튼 + 공고 열기 · 공고 목록 · 밖의 공식 화면 · 내 청약 정보에 저장 */
-export type ABtn = Btn | { t: string; apl: number } | { t: string; ids: number[]; h: string } | { t: string; url: string } | { t: string; save: true };
+export type ABtn = Btn | { t: string; apl: number } | { t: string; ids: number[]; h: string } | { t: string; url: string } | { t: string; save: true } | /** 지도에서 노선·택지 보기 */ { t: string; dev: { k: "rail" | "town"; is: number[] } };
 export interface Card { i: number; n: string; /** 오른쪽 위(접수 기간) */ p: string; /** 아래 줄 */ s: string; /** 맞는 이유 */ why?: string; /** 순서 번호 */ r?: number; /** 단지 카드(누르면 그 단지 요약) */ a?: AptRef }
 /** 답 한 장. cols가 있으면 여러 칸 표, 없으면 이름 + 값 */
-export interface View { t: string; info?: string[]; cols?: string[]; rows?: Row[]; cards?: Card[]; steps?: typeof STEPS; p?: string[]; note?: string; btns: ABtn[]; /** 비교할 단지 고르기 */ pick?: AptRef[]; /** 내 돈으로 계산함(돈 칩을 보임) */ mon?: boolean }
+export interface View { t: string; info?: string[]; cols?: string[]; rows?: Row[]; cards?: Card[]; steps?: typeof STEPS; p?: string[]; note?: string; /** 접어 두는 출처·기준 */ src?: string; btns: ABtn[]; /** 비교할 단지 고르기 */ pick?: AptRef[]; /** 내 돈으로 계산함(돈 칩을 보임) */ mon?: boolean }
 
 export const SHORT: Record<SpKey, string> = { nw: "신혼", lf: "생애최초", bb: "신생아", mc: "다자녀", op: "노부모", yg: "청년" };
 export const FULL: Record<SpKey, string> = { nw: "신혼부부", lf: "생애최초", bb: "신생아", mc: "다자녀", op: "노부모부양", yg: "청년" };
@@ -249,6 +249,68 @@ export function fullAns(d: string): View {
   const S = val("score", d), one = (t: string, v: number): Row => ({ t, c: [{ v: `${v}점` }] });
   return { t: `가점 만점은 ${S.total}점이에요`, rows: [one("무주택기간", S.home), one("부양가족", S.dep), one("청약통장", S.acct)], btns: [{ t: "내 가점 계산", say: "내 청약 가점 몇 점이야?" }, { t: "출처", url: SRC.byl1.url }] };
 }
+
+// ── 앞날의 가점(지금 가점 계산 apl.ts score에 날짜와 햇수만 옮겨 넣음) ──
+/** d에서 mo달 뒤의 날. 그 달에 없는 날이면 마지막 날(1.31 → 2.28) */
+export function addMo(d: string, mo: number): string {
+  const [y, m, x] = d.split("-").map(Number), k = y * 12 + m - 1 + mo, Y = Math.floor(k / 12), M = (k % 12) + 1, z = Math.min(x, new Date(Date.UTC(Y, M, 0)).getUTCDate());
+  return `${Y}-${String(M).padStart(2, "0")}-${String(z).padStart(2, "0")}`;
+}
+/** mo달 뒤의 나: 나이와 햇수만 늘고 집·통장·가족 수는 그대로. 햇수는 소수 둘째 자리까지라 달 수로 바꿔 셈(4.08년 = 49개월) */
+export function laterMe(m: AplMe, mo: number): AplMe {
+  if (!mo) return m;
+  const up = (y: number) => (Math.floor(y * 12 + 0.07) + mo) / 12;
+  return { ...m, age: m.age + mo / 12, myr: m.married ? up(m.myr) : m.myr, sold: m.own === "past" ? up(m.sold) : m.sold, acct: m.acct > 0 ? up(m.acct) : 0, spAcct: m.spAcct > 0 ? up(m.spAcct) : 0 };
+}
+const ymK = (s: string) => `${+s.slice(0, 4)}년 ${+s.slice(5, 7)}월`;
+export interface LaterO { unsaved: boolean; info?: string[] }
+/** 지금 → 그때 항목별 표와 가정 */
+function laterView(m: AplMe, x: Used, d: string, mos: number[], o: LaterO, t: string, p: string[]): View {
+  const S = val("score", d), D = [0, ...mos].map((mo) => { const e = addMo(d, mo); return { mo, e, m: laterMe(m, mo), s: score(laterMe(m, mo), e) }; }), last = D[D.length - 1], now = D[0].s, rule = depRuleOf(d, last.e);
+  const home = (s: (typeof D)[number]) => (s.s.homeOwner ? "집 있음" : s.s.hy == null ? "30세 미만 미혼" : yrT(Math.floor(s.s.hy)));
+  const only = mos.length === 1 ? mos[0] : 0, more = [12, 24, 60, 120].filter((z) => !mos.includes(z)), nx = only >= 60 ? 120 : 60, go = more.includes(nx) ? nx : more[0];
+  return {
+    t, info: o.info, cols: ["지금", ...mos.map((mo) => `${per(mo)} 뒤`)],
+    rows: [
+      { t: "무주택기간", c: D.map((y) => ({ v: `${y.s.hp}점`, s: home(y) })) }, { t: "부양가족", c: D.map((y) => ({ v: `${y.s.dp}점`, s: `${y.s.dn}명` })) },
+      { t: "청약통장", c: D.map((y) => ({ v: `${y.s.acc}점`, s: y.m.acct ? yrT(Math.floor(y.m.acct * 12 + 0.07) / 12) : "없음" })) }, { t: "합계", c: D.map((y) => ({ v: `${y.s.total}점` })) },
+    ],
+    p: [...p, now.homeOwner ? "집·통장·가족 수가 그대로일 때예요. 집이 있으면 무주택기간은 0점이고 추첨제로만 들어가요." : "무주택·통장·가족 수가 그대로일 때예요.", ...(rule && (m.adults > 0 || m.abroad > 0) ? [rule] : []), ...(m.par > 0 && m.head !== true ? ["모시는 부모님은 세대주일 때만 부양가족에 들어가요."] : [])],
+    note: base(useTxt(x, ["age", "mar", "kid", ...(x.m.par ? ["par", "head"] as UseK[] : []), "own", "acct", "sp"]), x.m.minors == null && "아이는 없는 것으로 계산했어요"),
+    src: `주택공급에 관한 규칙 별표1의 가점표로 계산했어요. 무주택기간 ${S.home}점, 부양가족 ${S.dep}점, 청약통장 ${S.acct}점(배우자 통장 포함)이 가장 높은 점수예요. 무주택기간은 만 30세나 그전의 혼인신고일부터 세요. 생일과 가입한 날을 몰라 말한 햇수로 계산했고, 규칙이 바뀌면 점수도 달라져요.`,
+    btns: [...(o.unsaved ? [SAVE] : []), { t: "지금 가점", say: "내 청약 가점 몇 점이야?" }, { t: `${per(go)} 뒤 가점`, say: `${per(go)} 뒤 내 가점은?` }, ...(x.m.par == null ? [PAR] : [])],
+  };
+}
+/** d와 e 사이에 부양가족 규칙이 바뀌면 알릴 글 */
+const depRuleOf = (d: string, e: string): string => (depRule(d).yrs === depRule(e).yrs ? "" : `그때는 30세 이상 자녀를 ${depRule(e).yrs}년 이상 같은 등본일 때만 세요. ${depRule(e).yrs}년이 안 되면 점수가 낮아져요.`);
+/** 몇 달 뒤의 가점. pt '2년 뒤면 60점 넘어?' */
+export function laterAns(m: AplMe, x: Used, d: string, mo0: number[], pt: number | null, o: LaterO): View {
+  const mos = mo0.slice(0, 2), left = mo0.slice(2);
+  const T = mos.map((mo) => score(laterMe(m, mo), addMo(d, mo)).total), z = T[T.length - 1];
+  const t = mos.length > 1 ? `가점은 ${mos.map((mo, i) => `${per(mo)} 뒤 ${T[i]}점`).join(", ")}이에요` : `${per(mos[0])} 뒤(${ymK(addMo(d, mos[0]))}) 가점은 ${z}점이에요`;
+  const v = laterView(m, x, d, mos, o, t, pt == null ? left.length ? [`한 번에 두 때까지 보여 드려요. ${left.map((z) => `${per(z)} 뒤`).join("·")}는 아래 버튼으로 이어서 볼 수 있어요.`] : [] : [z === pt ? `딱 ${pt}점이에요.` : z > pt ? `${pt}점보다 ${z - pt}점 높아요.` : `${pt}점보다 ${pt - z}점 낮아요.`]);
+  return left.length ? { ...v, btns: [...left.slice(0, 2).map((z) => ({ t: `${per(z)} 뒤 가점`, say: `${per(z)} 뒤 내 가점은?` })), ...(v.btns ?? []).filter((y) => !/뒤 가점$/.test(y.t))].slice(0, 4) } : v;
+}
+/** 그 점수가 처음 되는 달. it 한 항목만 · up 다음에 오를 때 · max 만점 */
+export function whenAns(m: AplMe, x: Used, d: string, pt0: number | "up" | "max", it: "home" | "acct" | "dep" | undefined, o: LaterO): View {
+  const S = val("score", d), IT = { home: "무주택기간", acct: "청약통장", dep: "부양가족" }, nm = it ? `${IT[it]} 점수` : "가점", top = it ? S[it] : S.total, f = (mo: number) => { const s = score(laterMe(m, mo), addMo(d, mo)); return it === "home" ? s.hp : it === "acct" ? s.acc : it === "dep" ? s.dp : s.total; }, now = f(0), pt = pt0 === "max" ? top : pt0 === "up" ? now + 1 : pt0;
+  const nowV = (t: string, p: string[]): View => { const v = scoreAns(m, x, d, o); return { ...v, t, p: [...p, ...(v.p ?? [])] }; };
+  if (pt0 !== "up" && pt > top) return nowV(`${it ? nm : "가점"} 만점은 ${top}점이에요`, [`지금 ${it ? nm + "는" : "가점은"} ${now}점이에요.`]);
+  if (now >= pt) return nowV(now === pt ? `지금 ${nm}${it ? "가" : "이"} ${pt}점이에요` : `지금 ${nm}${it ? "가" : "이"} ${now}점이라 ${pt}점을 이미 넘었어요`, []);
+  if (it === "dep") return nowV("부양가족 점수는 시간이 지나도 그대로예요", ["가족 수로만 정해져요."]);
+  let hit = 0, best = 0, hi = now;
+  for (let k = 1; k <= 720; k++) { const v = f(k); if (v >= pt) { hit = k; break; } if (v > hi) { hi = v; best = k; } }
+  if (hit) { const v = f(hit); return laterView(m, x, d, [hit], o, `${ymK(addMo(d, hit))}쯤 ${nm}${it ? "가" : "이"} ${v}점이 돼요`, ["햇수로 계산해 실제로는 몇 달 다를 수 있어요."]); }
+  const e = score(laterMe(m, best), addMo(d, best)), why = [...(e.homeOwner && it !== "acct" ? ["집이 있는 동안 무주택기간은 0점이에요."] : []), ...(!m.acct && it !== "home" ? ["통장이 없으면 통장 점수는 0점이에요."] : []), ...(!it && e.hp === S.home && e.acc === S.acct ? ["부양가족 말고는 더 오를 항목이 없어요."] : [])];
+  if (!best) return nowV(`지금 조건으로는 ${nm}${it ? "가" : "이"} ${now}점에서 더 오르지 않아요`, why);
+  return laterView(m, x, d, [best], o, `지금 조건으로는 ${hi}점까지라 ${pt}점에는 닿지 않아요`, [`${ymK(addMo(d, best))}쯤 ${hi}점이 돼요.${why.length === 1 && /^부양/.test(why[0]) ? ` ${why.pop()}` : ""}`, ...why]);
+}
+/** 몇 년 뒤인지 물음 */
+export const laterAsk = (): View => ({ t: "몇 년 뒤 가점을 볼까요?", btns: [1, 2, 3, 5].map((y) => ({ t: `${y}년 뒤`, say: `${y}년 뒤 내 가점은?` })) });
+/** 앞으로 바뀔 일이나 당첨을 함께 물음 */
+export const laterNo = (k: "if" | "win", mo: number | null): View => { const z = per(mo || 24); return { t: k === "if" ? "결혼·집처럼 앞으로 바뀔 일은 넣지 않고 계산해요" : "당첨 여부는 답하지 않아요", p: ["지금 조건이 그대로일 때의 가점은 보여 드려요."], btns: [{ t: `${z} 뒤 가점`, say: `${z} 뒤 내 가점은?` }, { t: "지금 가점", say: "내 청약 가점 몇 점이야?" }] }; };
+/** 점수를 둘 넘게 말함 */
+export const laterTwo = (pts: number[]): View => ({ t: "한 번에 한 점수씩 볼 수 있어요. 몇 점을 볼까요?", btns: pts.map((v) => ({ t: `${v}점`, say: `언제 가점 ${v}점 돼?` })) });
 
 /** 무주택을 세는 법 */
 export const noHomeAns = (): View => ({ t: "무주택은 나와 배우자, 같은 등본 가족이 모두 집이 없을 때예요", p: ["예외가 있을 수 있어요. 공고문에서 확인해 주세요."], btns: [{ t: "내 가점 계산", say: "내 청약 가점 몇 점이야?" }, { t: "출처", url: SRC.byl1.url }] });

@@ -15,6 +15,8 @@ import { commuteBase as cmBase, commuteMin, stnNear } from "./commute";
 import { repOf, aptVal, bandVal, areasOf, defFa, pickBand, jTxt } from "./aptVal";
 import { makeIx } from "./aptName";
 import { LOADF, readFavP } from "./favDlg";
+import { P5_S, P5_T, areaT, nearDevOf, stnsOf } from "./devDlg";
+import { indNote, jrOf, mig12, schOf, supYrs } from "./hoodDlg";
 import { DotCanvas, DotM, DOT_COL, dotOpts } from "./dots";
 declare const L: any;
 
@@ -148,7 +150,7 @@ function setJob(on){S.job=on;on?gJob.addTo(map):map.removeLayer(gJob);drawJob();
 // 큰 회사·구 시트 화면은 React(web/src/LeafSheets.tsx)가 그린다. 여기서는 값만 만든다
 // 지역 지표(KOSIS, 수도권 구·시): 지표가 다른 곳 값이면 적음(일반구 → 시 전체, 인천 새 구 → 옛 구), 모은 날·항목별 기준 연도도 함께
 function indOf(l){const r=l.r;if(!r)return null;const ind=META.ind||{};
-  return {...r,note:r.name===l.n?"":l.s==="인천"?`옛 ${r.name} 기준 값(인천 구 개편 전 통계)`:`${r.name} 전체 값`,asOf:ind.asOf||"",yr:ind.yr||[]};}
+  return {...r,note:indNote(l,r),asOf:ind.asOf||"",yr:ind.yr||[]};}
 function openJob(i){const j=JOBS[i],l=LEAF[j[3]];
   showR("job",{n:j[0],meta:`${l.s} ${l.f} ${j[4]} · ${j[2]}`,cnt:j[1],ym:JOB_YM,loc:j[7]===1?"브이월드 장소 검색으로 찾은 사업장 위치":j[7]===2?"동 중심(근사)":"구 중심(근사)",f:l.f,ind:indOf(l)});}
 function nearJobs(a){return JOBS.map((j,i)=>({i,j,d:km(a,{lat:j[5],lng:j[6]})})).filter(x=>x.d<=10).sort((x,y)=>y.j[1]-x.j[1]).slice(0,5);}
@@ -272,7 +274,7 @@ function drawDev(){if(same("dev",S.dev?vsig():"off"))return;
     L.marker([la,lo],{icon:L.divIcon({className:"",html:`<div class="dvs" style="--c:${col}"><b></b>${z>=13?`<span>${nm}<small>${(m=>m&&!/착공|사업기간|다름/.test(r.open)?m[0]+" 예정":"예정")((r.open||"").match(/20\d\d(\.\d+)?/))}</small></span>`:""}</div>`,iconSize:null}),zIndexOffset:5800})
      .bindTooltip(`${nm}역(예정) · ${r.short||ln}${r.open?" · 개통 목표 "+r.open:""}`).on("click",()=>{const i=RAIL.indexOf(r);if(i>=0)openRail(i);}).addTo(gDev);});}
   // 제5차 국가철도망 구축계획(안) 신규사업 — 공식 문서의 시·종점만 잇는 개략선
-  PLAN5.forEach(p=>{const ll=p.pts.map(x=>[x[1],x[2]]),tip=`제5차 국가철도망 구축계획(안) · ${p.n}<br><small>2026.12.4 공청회 계획안(고시 전) · 시·종점을 이은 개략선, 실제 노선 아님</small>`;
+  PLAN5.forEach(p=>{const ll=p.pts.map(x=>[x[1],x[2]]),tip=`${P5_T} · ${p.n}<br><small>${P5_S} · 시·종점을 이은 개략선, 실제 노선 아님</small>`;
     L.polyline(ll,{color:"#fff",weight:8,opacity:.9,interactive:false}).addTo(gDev);
     L.polyline(ll,{color:"#f76707",weight:4,opacity:.95,dashArray:"1 7",lineCap:"round"}).bindTooltip(tip,{sticky:true}).addTo(gDev);
     if(z>=8){const a=ll[0],b=ll[ll.length-1],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];if(vb.contains(m))L.marker(m,{icon:L.divIcon({className:"",html:`<div class="dvr" style="--c:#f76707"><i>5차(안)</i>${p.n}</div>`,iconSize:null}),zIndexOffset:5900}).bindTooltip(tip).addTo(gDev);}
@@ -536,11 +538,7 @@ let CM=null,CMK="";
 function commuteBase(){const w=S.work;if(!w)return null;const k=w.lat+","+w.lng;if(CMK===k)return CM;CMK=k;CM=cmBase(TRANSIT,w);return CM;}
 function commute(a){const w=S.work;if(!w)return null;const B=commuteBase();if(a._cmk===CMK)return a._cm;a._cmk=CMK;a._cm=commuteMin(TRANSIT,B,w,a);return a._cm;}
 function nearStn(a){let best=null,bd=1e9;TRANSIT.stations.forEach(([n,la,lo])=>{const k=km(a,{lat:la,lng:lo});if(k<bd){bd=k;best=[n,la,lo];}});return best?{n:best[0],lat:best[1],lng:best[2],d:bd}:null;}
-function nearDev(l){const out=[];
-  TOWN.forEach((d,i)=>{const k=km(l,d);if(k<=5)out.push({k:"town",i,ic:"택지",n:d.n,sub:d.stage,d:k.toFixed(1)});});
-  RAIL.forEach((r,i)=>{let best=1e9;r.lines.forEach(ln=>ln.forEach(p=>{const k=km(l,{lat:p[0],lng:p[1]});if(k<best)best=k;}));
-    if(best<=5)out.push({k:"rail",i,ic:"철도",n:r.n,sub:r.st,d:best.toFixed(1)});});
-  return out;}
+const nearDev=l=>nearDevOf(l,TOWN,RAIL);
 function bars(vals,lab,col,fmt){const W=340,H=96,pl=30,pb=16,n=vals.length,v=vals.map(x=>x||0),mx=Math.max(...v.map(Math.abs),1),neg=v.some(x=>x<0),z=neg?6+(H-pb-6)/2:H-pb,bw=(W-pl-4)/n;
   let g=`<line x1="${pl}" x2="${W}" y1="${z}" y2="${z}" stroke="#ccc"/>`;v.forEach((x,i)=>{const h=Math.abs(x)/mx*(neg?(H-pb-6)/2:H-pb-6);g+=`<rect x="${pl+i*bw+1}" y="${x>=0?z-h:z}" width="${Math.max(1,bw-2)}" height="${h}" fill="${typeof col==="function"?col(x):col}" rx="1.5"/>`;});
   lab.forEach(([i,t])=>g+=`<text x="${pl+i*bw}" y="${H-3}" font-size="9" fill="#888">${t}</text>`);g+=`<text x="${pl-3}" y="10" font-size="9" fill="#888" text-anchor="end">${fmt(mx)}</text>`;
@@ -550,9 +548,9 @@ function leafFlow(l){const M=META.months,lab=M.map((m,i)=>[i,m]).filter(([i,m])=
   const W=340,H=110,pl=38,bw=(W-pl-4)/M.length,y=v=>8+(H-26)*(1-(v-mn)/((mx-mn)||1));
   const line=pts.length>2?`<svg viewBox="0 0 ${W} ${H}" width="100%"><text x="${pl-3}" y="${y(mx)+3}" font-size="9" text-anchor="end" fill="#888">${eokM(mx)}</text><text x="${pl-3}" y="${y(mn)+3}" font-size="9" text-anchor="end" fill="#888">${eokM(mn)}</text>
    <polyline fill="none" stroke="#4c6ef5" stroke-width="2" points="${pts.map(([i,v])=>`${pl+i*bw+bw/2},${y(v)}`).join(" ")}"/>${lab.map(([i,t])=>`<text x="${pl+i*bw}" y="${H-3}" font-size="9" fill="#888">${t}</text>`).join("")}</svg>`:'<div class="src">84㎡형 월별 거래가 적어 그래프를 그리지 않았어요</div>';
-  const jr=l.jmed&&l.med["84"]?Math.round(l.jmed/l.med["84"]*100):null;
-  const mg=l.mig,ml=META.migYm||[],mg12=mg?mg.m.slice(-12).reduce((s,x)=>s+(x||0),0):null;
-  const yr=YEAR,sup=l.sup||{},sy=[yr,yr+1,yr+2,yr+3].map(y=>[y,sup[y]||0]);
+  const jr=jrOf(l);
+  const mg=l.mig,ml=META.migYm||[],mg12=mig12(mg);
+  const yr=YEAR,sup=l.sup||{},sy=supYrs(META.end).map(y=>[y,sup[y]||0]);
   return `<div class="sec"><h4>시장 흐름</h4>
    <div class="sm2">84㎡형 월별 중위가 (3년)</div>${line}
    <div class="sm2">월별 거래량 (해제 제외, 모든 면적)</div>${bars(l.vol||[],lab,"#91a7ff",m=>Math.round(m)+"건")}
@@ -641,11 +639,11 @@ function openApt(a,fa,keep,size,nofocus){
     region:indOf(l)},keep?sheet.className||"full":size||"full");
   drawA();
 }// 택지지구·철도 화면은 React(web/src/MapSheets.tsx)가 그린다
-function openTown(i){const d=TOWN[i],ha=d.area/1e4;
-  showR("town",{n:d.n,t:d.t,stage:d.stage,dates:d.dates,chg:d.chg||"",area:ha>=1?Math.round(ha).toLocaleString()+"ha":Math.round(d.area).toLocaleString()+"㎡",
+function openTown(i){const d=TOWN[i];
+  showR("town",{n:d.n,t:d.t,stage:d.stage,dates:d.dates,chg:d.chg||"",area:areaT(d.area),
     pop:d.pop||0,hh:d.hh||0,loc:d.loc,upd:d.upd,poly:!!d.poly,gosi:(META.town||{}).gosi||"",geom:(META.town||{}).geom||""});}
 function openRail(i){const r=RAIL[i];
-  showR("rail",{n:r.n,st:r.st,open:r.open||"",src:r.src||"",stations:RSTN.filter(x=>x[3]===r.n).map(x=>x[0]).join(" · ")});}
+  showR("rail",{n:r.n,st:r.st,open:r.open||"",src:r.src||"",stations:stnsOf(RSTN,r.n).join(" · ")});}
 // 내 예산 화면은 React(web/src/BudgetSheet.tsx)가 그린다. 값이 바뀌면 budChanged, 표시할 숫자는 budView
 function budSheet(){showR("bud",true,"full");}
 function budChanged(){localStorage.setItem("ynBud",JSON.stringify(Object.fromEntries(BUD_KEYS.map(k=>[k,S[k]]))));if(!S.bon)S.fit=false;renderBud();drawWork();redraw();}
@@ -843,7 +841,19 @@ async function aptJeo(rs,o){await Promise.all([...new Set(rs.map(r=>r.li))].map(
   const A=rs.map(r=>AP[r.i]);if(A.some(a=>!a))return {err:"단지 자료를 불러오지 못했어요. 잠시 뒤 다시 말해 주세요"};
   return {fs:A.map(a=>{const r=o.size?a.rep[o.size]:null,fa=r?String(r.a):!o.size&&vw&&vw.i===a.i&&_fa&&_fa!=="all"?String(_fa):defFa(a,S.size),v=aptVal(a,fa);
     return {n:a.name,...jeoOf(LEAF[a.li],fa,v.ok,v.js),miss:!!o.size&&!r};})};}
-register({rankSheet,rankRun,rankMark,rankPlaces,aptIxLoad,aptIx,aptView,aptFacts,aptJeo});
+/** AI 대화의 GTX·개발계획 문답(devDlg.ts)에 넘기는 지도 자료(한 번만 만듦) */
+let DEVD=null;
+const devData=()=>DEVD??(RAIL.length||TOWN.length?DEVD={rail:RAIL,rstn:RSTN,plan5:PLAN5,town:TOWN,leaf:LEAF,run:TRANSIT.lines.map((l,i)=>({n:l.n,st:TRANSIT.stations.filter((_,k)=>(TRANSIT.sl[k]||[]).includes(i))})),built:META.built||META.t0,gosi:(META.town||{}).gosi||""}:null);
+async function aptDev(r){await loadLeaf(r.li);const a=AP[r.i];return a?{near:nearDev(a),ap:a.q>1}:{err:"단지 자료를 불러오지 못했어요. 잠시 뒤 다시 말해 주세요"};}
+/** 대화의 '지도에서 보기': 개발계획을 켜고 그 노선·택지가 다 보이게. 하나면 그 화면도 엶, 여럿이면 지도 한 칸(뒤로 가면 대화로) */
+function devGo(k,is){const p=k==="rail"?is.flatMap(i=>RAIL[i].lines.flat()):is.map(i=>[TOWN[i].lat,TOWN[i].lng]);if(!p.length)return;
+  navHold(()=>{setTab("map");setDev(true);map.fitBounds(L.latLngBounds(p),{maxZoom:14,padding:[40,40]});if(is.length===1)(k==="rail"?openRail:openTown)(is[0]);else navRec(null);});}
+/** AI 대화의 동네(구·시) 비교 문답(hoodDlg.ts)에 넘기는 자료(한 번만 만듦). 학교 진학은 물을 때 schLoad로 받음 */
+let HOODD=null;
+const hoodData=()=>HOODD??(LEAF.length?HOODD={leaf:LEAF,ind:D,acad:ACAD,yr:(META.ind||{}).yr||[],start:META.start,end:META.end,migYm:META.migYm||[],sup:META.supAsOf||"",aca:META.acadAsOf||"",cr:String(META.careerYr||""),sch:null}:null);
+async function schLoad(){const h=hoodData();if(!h||h.sch)return !!h;if(!(SCHOOLS&&SCHOOLS.length)){const x=await getJ("data/school.json").catch(()=>null);if(!x)return false;SCHOOLS=x;}
+  h.sch=schOf(SCHOOLS,LEAF);return true;}
+register({rankSheet,rankRun,rankMark,rankPlaces,aptIxLoad,aptIx,aptView,aptFacts,aptJeo,devData,aptDev,devGo,hoodData,schLoad});
 // ── AI 대화의 관심단지(말 읽기·답은 favDlg.ts). 새 소식 본 기록(ynNews)은 대화로 봤다고 바꾸지 않음 ──
 /** 담은 순서대로. 단지 자료를 받기 전이면 이름 자료의 번호, 그것도 없으면 음수 · 구·시가 지금 자료에 없으면 li -1 */
 function favRefs(){return [...S.fav].filter(k=>typeof k==="string").map((k,n)=>{const li=favLi(k),l=LEAF[li],a=favA(k);if(a)return {...aptRef(a),key:k};

@@ -17,7 +17,7 @@ export interface Entry<T> {
 /** 오늘(한국 시간) YYYY-MM-DD */
 export const todayKST = (now = Date.now()) => new Date(now + 9 * 36e5).toISOString().slice(0, 10);
 
-const C1 = "2026-12-23", C2 = "2026-12-24";
+const C1 = "2026-12-23", C2 = "2026-12-24", C3 = "2026-12-26";
 /** 시·도 이름 목록: sido.ts의 짧은 이름(옛 '광주'·'전남' 포함)이 아니면 tsc가 잡음. 값·타입(string[])은 그대로 */
 const sd = (a: (Sd | SdOld)[]): string[] => a;
 const LAW = "https://www.law.go.kr/법령/";
@@ -30,6 +30,10 @@ export const SRC = {
   ddd: { title: "주택도시기금 내집마련 디딤돌대출", url: "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030101.jsp" },
   nw: { title: "주택도시기금 신혼부부전용 구입자금", url: "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030601.jsp" },
   bb: { title: "주택도시기금 신생아 특례 디딤돌대출", url: "https://nhuf.molit.go.kr/FP/FP05/FP0503/FP05030801.jsp" },
+  jl: { title: "주택도시기금 버팀목전세자금", url: "https://nhuf.molit.go.kr/FP/FP05/FP0502/FP05020101.jsp" },
+  jlYg: { title: "주택도시기금 청년전용 버팀목전세자금", url: "https://nhuf.molit.go.kr/FP/FP05/FP0502/FP05020301.jsp" },
+  jlNw: { title: "주택도시기금 신혼부부전용 전세자금", url: "https://nhuf.molit.go.kr/FP/FP05/FP0502/FP05020401.jsp" },
+  jlBb: { title: "주택도시기금 신생아 특례 버팀목대출", url: "https://nhuf.molit.go.kr/FP/FP05/FP0502/FP05021401.jsp" },
   acq: { title: "지방세법 제11조", url: LAW + "지방세법/제11조" },
   edu: { title: "지방세법 제151조", url: LAW + "지방세법/제151조" },
   rural: { title: "농어촌특별세법 제4·5조", url: LAW + "농어촌특별세법/제5조" },
@@ -84,6 +88,15 @@ export const P = {
     /** 신생아 특례: 대출접수일 기준 yrs년 안 출산·입양 */ bb: { inc: [13000, 20000] as Pair, cap: 9, lim: 4, r: [1.8, 4.5] as Pair, yrs: 2 },
     ltv: 0.7, ltvLocal: 0.8, dti: 0.6, net: 5.11, netYear: 2026, area: 85,
   }, SRC.ddd, "2025-06-27", C1, { note: "LTV 70%, 생애최초(디딤돌·신생아)·신혼전용은 수도권·규제지역 밖 80%. 1인 가구(만 30세 이상 미혼 단독세대주) 60㎡·3억·한도 1.5억(생애최초 2억)", verify: "순자산 5.11억은 2026년도 기준값(2027년도 값 발표일 확인 못 함)" })],
+  // ── 전세대출(주택도시기금 4종, 새로 계약할 때) ── 금액은 만 원, [수도권, 그 밖]
+  jl: [e({
+    /** 성년 */ adult: 19, /** 부부 합산 연소득(일반·청년): 기본, 2자녀 이상, 신혼 */ inc: [5000, 6000, 7500],
+    /** 일반 버팀목: [기본, 신혼·2자녀 이상]. cap 보증금 상한, lim 한도, pct 보증금 대비 % */ std: { cap: [[30000, 20000], [40000, 30000]], lim: [[12000, 8000], [25000, 16000]], pct: [70, 80], r: [2.5, 3.5] as Pair },
+    /** 청년전용. u25: 만 25세 미만 단독세대주 [나이, 한도, 전용 ㎡] */ yg: { age: [19, 34] as Pair, cap: 30000, lim: 15000, u25: [25, 12000, 60], pct: 80, r: [2.2, 3.3] as Pair },
+    /** 신혼부부전용: 혼인 yrs년 이내·mon개월 안 결혼 예정. 연소득이 inc를 넘어도 신청인이 ap 이하면 됨 */ nw: { yrs: 7, mon: 3, inc: 7500, ap: 5000, cap: [40000, 30000], lim: [25000, 16000], pct: 80, r: [1.9, 3.3] as Pair },
+    /** 신생아 특례: yrs년 안 출산·입양(임신 중은 빠짐). inc [기본, 맞벌이(각자 기본 이하)] */ bb: { yrs: 2, inc: [13000, 20000], cap: [50000, 40000], lim: 24000, pct: 80, r: [1.3, 4.3] as Pair },
+    /** 부부 순자산 */ net: 34500, area: 85, /** 수도권 밖 읍·면 */ areaR: 100,
+  }, SRC.jl, "2025-06-28", C3, { note: "2025-06-27까지 계약한 건은 옛 한도(넣지 않음). 상품별 출처 jlYg·jlNw·jlBb", verify: "담보별 한도(보증기관 심사)는 계산할 수 없음. 순자산 3.45억은 2026년도 기준값" })],
   // ── 세금·중개 ──
   /** 취득세(주택 유상거래): lo억 이하 rLo, hi억 초과 rHi, 그 사이 (가액×2/3억 − 3)% */
   acq: [e({ lo: 6, hi: 9, rLo: 0.01, rHi: 0.03 }, SRC.acq, "2026-07-01", C1, { note: "시행일은 확인한 법률 현행본(제11조①8호 내용은 그대로)" })],

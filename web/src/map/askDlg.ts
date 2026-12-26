@@ -10,8 +10,8 @@ import { val } from "./policy";
 import { ASKBAN, J_SAFE, SHY } from "./say";
 import { CAPITAL } from "./sido";
 import { readMoney } from "./money";
-import { CARDS, FULL, atAns, budOne, depAns, depFamAns, focAns, fullAns, homeYrAns, incAns, listAns, matchAns, nmOf, noHomeAns, stOf, noticeAns, ntOf, pick, rank1Ans, rankAns, scoreAns, spAns, supOne, tyAns, useTxt, type ABtn, type AplData, type AskLeaf, type Filt, type NFoc, type SpR, type UseK, type View } from "./aplAns";
-import { areaIn, findNotice, focN, gotMe, labels, mergeF, nthOf, onlyAmt, onlyFoc, onlyReg, otherOf, pickOne, readFilt, readHome, readMe, readReg, resOf, spOf, spread, supOf, type MeQ, type MeRead } from "./aplDlg";
+import { CARDS, FULL, atAns, budOne, depAns, depFamAns, focAns, fullAns, homeYrAns, incAns, laterAns, laterAsk, laterMe, laterNo, laterTwo, listAns, matchAns, nmOf, noHomeAns, stOf, noticeAns, ntOf, pick, rank1Ans, rankAns, scoreAns, spAns, supOne, tyAns, useTxt, whenAns, type ABtn, type AplData, type AskLeaf, type Filt, type NFoc, type SpR, type UseK, type View } from "./aplAns";
+import { areaIn, findNotice, focN, gotMe, labels, laterKid, laterOf, mergeF, nthOf, onlyAmt, onlyFoc, onlyReg, otherOf, pickOne, readFilt, readHome, readMe, readReg, resOf, spOf, spread, supOf, type Later, type MeQ, type MeRead } from "./aplDlg";
 import { HUG0, REG_RE, hugAns, hugAsk, hugNeed, hugRead, isHug, isJLoan, isReg, isStamp, isSteps, jLoanAns, noTerm, noTermAns, regAll, regAns, stampAns, stepOne, stepsAns, termAns, type Hug, type HugQ } from "./jeoDlg";
 
 /** 대화 바깥에서 넘겨받는 것 */
@@ -22,12 +22,13 @@ export interface AskEnv {
   /** 내 예산의 최대 집값(억), 수도권·그 밖. 모르면 null */ max: { cap: number; loc: number } | null;
   /** 단지 이름 자료 */ ix?: Ix | null; /** 이 말이 가리키는 단지(이름을 말했거나 보고 있는 단지) */ apt?: AptRef | null; /** 그 단지에 말한 전세 보증금(만 원) */ dep?: number | null; /** 지금 열어 둔 공고 번호 */ apl?: number | null;
   /** 이 말을 집 찾기·돈·단지 대화가 알아듣는지 */ other?: (s: string) => boolean; /** 그쪽 대화가 되묻고 답을 기다리는 중 */ busy?: boolean;
+  /** 가점을 볼 때(앞날). askStep이 넣음 */ at?: Later;
 }
 /** 되물은 것 */
 export type Q = { k: "me"; f: MeQ } | { k: "apl"; ids: number[] } | { k: "hug"; f: HugQ } | /** 전세 위험을 볼 단지 이름(대화 머리 dlg.ts가 이름을 읽음). dep 말한 보증금 */ { k: "jeo"; dep: number | null };
 /** 하려던 일. t 특공 유형, i 공고 번호(null이면 공고와 상관없이) */
 export type Goal =
-  | { k: "find" } | { k: "one"; foc: NFoc | null } | { k: "score" } | { k: "sp"; t: SpKey | null; i: number | null } | { k: "inc"; t: SpKey | null; i: number | null } | { k: "rank"; i: number | null }
+  | { k: "find" } | { k: "one"; foc: NFoc | null } | { k: "score"; /** 앞날의 가점(없으면 지금) */ at?: Later } | { k: "sp"; t: SpKey | null; i: number | null } | { k: "inc"; t: SpKey | null; i: number | null } | { k: "rank"; i: number | null }
   | { k: "match"; bud: boolean; area: boolean } | { k: "dep"; res: string | null; area: number | null } | { k: "hug" } | /** 곁들여 물은 것. bk 그전에 보던 공고·목록·계산 */ { k: "reg"; bk?: Goal } | { k: "etc"; bk?: Goal };
 export interface AskSt {
   /** 들은 내 이야기(있는 칸만) */ me: Partial<AplMe>; /** 지금 무주택이라고만 들음 */ nh: boolean; /** 집이 있거나 있었다고만 들음 */ own2: boolean; /** 부모님과 산다고만 들음 */ parQ: boolean; /** 예전 집을 가졌던 사람이 배우자라고 들음 */ spPast?: boolean; /** 통장이 1년이 안 됐다고만 들음(몇 개월인지 모름) */ aLow?: boolean; /** 65세 이상 부모님을 모신다고만 들음(몇 분인지 모름) */ par1?: boolean; /** 모른다고 한 것 */ unk: MeQ[];
@@ -165,11 +166,12 @@ export function qView(q: Q, st: AskSt, e: AskEnv, info: string[] = [], pre = "")
 }
 
 // ── 가점 ──
-const scoreNeed = (m: Partial<AplMe>, st: AskSt): MeQ | null => {
+/** at 앞날의 가점이면 그사이 만 30세가 되는지까지 봄 */
+const scoreNeed = (m: Partial<AplMe>, st: AskSt, at?: Later): MeQ | null => {
   if (!m.age) return "age";
   if (m.married == null) return "married";
   if (m.married && m.myr == null) return "myr";
-  if ((m.married || m.age >= 30) && !m.own) return st.own2 ? "own2" : "own"; // 30세 미만 미혼은 집을 가진 적이 있어도 무주택기간이 0점
+  if ((m.married || (at?.k === "pt" ? true : at?.k === "at" ? laterMe(full(m), Math.max(...at.mo)).age >= 30 : Math.max(m.age, at?.k === "age" ? at.n : 0) >= 30)) && !m.own) return st.own2 ? "own2" : "own"; // 30세 미만 미혼은 집을 가진 적이 있어도 무주택기간이 0점
   if (m.own === "past" && m.sold == null) return "sold";
   if (m.married && m.minors == null) return "minors";
   if (m.acct == null || st.aLow) return "acct";
@@ -244,7 +246,16 @@ function go(st: AskSt, e: AskEnv, ov: Ov, info: string[]): AskStep {
   switch (g.k) {
     case "find": { st.f = st.f ?? {}; st.list = pick(A!, st.f, d, e.L); return out(listAns(A!, st.f, d, e.L, info)); }
     case "one": return out(noticeAns(A!, st.cur!, d, e.L, g.foc, info, ov.seen === st.cur));
-    case "score": { const f = scoreNeed(K.m, st); return f ? me(f) : out(scoreAns(full(K.m), K, d, { unsaved: un, info })); }
+    case "score": {
+      if (e.at) g.at = e.at;
+      const at = g.at, f = at?.k === "ask" ? null : scoreNeed(K.m, st, at), m = full(K.m), o = { unsaved: un, info };
+      if (f) return me(f);
+      if (!at || (at.k === "ask" && !e.at)) return out(scoreAns(m, K, d, o));
+      if (at.k === "ask") return out(laterAsk());
+      if (at.k === "pt") return out(whenAns(m, K, d, at.pt, at.it, o));
+      if (at.k === "at") return out(laterAns(m, K, d, at.mo, at.pt ?? null, o));
+      return out(at.n > m.age ? laterAns(m, K, d, [(at.n - m.age) * 12], null, o) : { ...laterAsk(), t: `지금 만 ${m.age}세로 계산하고 있어요. 몇 년 뒤 가점을 볼까요?` });
+    }
     case "sp": {
       const r = g.i != null ? A!.rows[g.i] : null, n = r ? ntOf(r, e.L) : null, c = (k: SpKey) => (r ? (r[16]?.sp[SP_IDX[k]] ?? 0) : undefined), nm = r ? nmOf(r) : undefined;
       if (g.t && c(g.t) === 0) return out(spAns({ L: [{ k: g.t, st: "no", why: [], c: 0 }], one: g.t, unsaved: un, par: false, info: cl, nm }));
@@ -541,8 +552,20 @@ function setMetro(st: AskSt, s: string, e: AskEnv) {
 }
 
 const CTX = new Set(["score", "sp", "inc", "rank", "match"]);
-/** 새 말 하나. 이 대화가 답할 말이 아니면 null(부르는 쪽이 하던 일과 되묻기를 지움: askOff) */
+const NOWQ = "내 청약 가점 몇 점이야?";
+/** 새 말 하나. 앞날의 가점을 물으면 때와 점수를 뺀 말을 지금 가점의 길로 읽고, 답만 그때의 것으로 냄. 이 대화가 답할 말이 아니면 null(부르는 쪽이 하던 일과 되묻기를 지움: askOff) */
 export function askStep(st0: AskSt, s0: string, e: AskEnv): AskStep | null {
+  const g = st0.goal, s = spread(s0), L = e.busy && !/가점/.test(s) ? null : laterOf(s, e.d, { on: g?.k === "score", at: g?.k === "score" ? g.at ?? null : null, q: !!st0.q });
+  if (!L) return turn0(st0, s0, e);
+  if (L.k === "now") return turn0(st0, NOWQ, e);
+  const say = (v: View): AskStep => ({ st: { ...st0, q: null, goal: { k: "score", at: g?.k === "score" ? g.at : undefined } }, v });
+  if (L.k === "two") return say(laterTwo(L.pts));
+  if (L.k !== "go") return say(laterNo(L.k, L.mo));
+  const r = readMe(L.rest, null, e.d);
+  if (laterKid(L.rest) && !r.add?.length && r.me.minors == null) return say(laterNo("if", L.at.k === "at" ? L.at.mo[0] : null));
+  return turn0(st0, `${L.rest.replace(/[\s?!.,]+$/, "")}${L.rest ? ". " : ""}${NOWQ}`, { ...e, at: L.at });
+}
+function turn0(st0: AskSt, s0: string, e: AskEnv): AskStep | null {
   const s = spread(st0.q ? s0.replace(SHY, "패스") : s0); // 묻던 중의 '말하기 싫어'는 '몰라요'처럼 그 물음을 건너뜀
   if (ASKBAN.test(s.replace(/(집|주택|아파트|빌라)[^,.()!?]{0,14}매도(?!\s*(할|해야|하면|타이밍|시점|시기|추천|하는\s*게))/g, " "))) return null; // '주택 2019년 매도'는 내 이야기
   const st: AskSt = { ...st0, me: { ...st0.me }, unk: [...st0.unk], hug: { ...st0.hug }, goal: st0.goal ? { ...st0.goal } : null }, q = st.q, idk = /몰라|모르|모름|글쎄|패스|스킵|넘어가|건너/.test(s), shy = !!q && SHY.test(s0), EASY = shy ? "대략이어도 괜찮아요. 그만하려면 '그만'이라고 해 주세요." : "대략이어도 괜찮아요.";

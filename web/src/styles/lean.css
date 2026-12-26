@@ -53,7 +53,7 @@ details.more[open]>summary::after{transform:rotate(-135deg);margin-bottom:-1px}
 .morein{padding:2px 0 4px}
 /* 접는 블록(단지 화면 등) 제목: 그림 문자 대신 굵은 글자 */
 details.cost>summary,details.memo>summary,.sec>details>summary{color:var(--t1);font-weight:700}
-details.more.basis>summary{font-weight:400;color:var(--t2);font-size:12px}details.more.basis .morein>div{margin:1px 0}
+details.more.basis>summary{font-weight:400;color:var(--t2);font-size:12px}.am-bot details.more.basis>summary{display:inline-block;padding:13px 16px 13px 0;margin:-7px 0 -9px}details.more.basis .morein>div{margin:1px 0}
 /* 선 아이콘 */
 .ico{display:block;margin:0 auto}
 .tabbar button b .ico{width:20px;height:20px}
@@ -336,12 +336,12 @@ table.cmp td:first-child,table.cmp th:first-child{position:sticky;left:0;backgro
 .tabs{scrollbar-width:thin;scrollbar-color:#c5cad3 transparent}
 /* 시트 제목이 오른쪽 ☆·✕ 버튼(34px 두 개 + 간격) 밑으로 들어가지 않게 */
 .sh h2{margin-right:90px}
-/* 시트 머리(제목·☆·✕)는 내용을 끝까지 내려도 위에 남음(✕를 늘 누를 수 있게). 비교표 첫 칸(z-index 1)보다 위 */
-#sbody>.sh{position:sticky;top:0;z-index:3;background:var(--paper,#fff)}
-/* 가로로 넘치는 줄(단지 면적 탭·위쪽 칩): 밀어서 더 볼 게 남은 쪽 끝을 흐리게(scrollHint.ts가 data-fade를 붙임) */
-[data-fade=r]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}
-[data-fade=l]{-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 28px),#0000);mask-image:linear-gradient(270deg,#000 calc(100% - 28px),#0000)}
-[data-fade=lr]{-webkit-mask-image:linear-gradient(90deg,#0000,#000 28px,#000 calc(100% - 28px),#0000);mask-image:linear-gradient(90deg,#0000,#000 28px,#000 calc(100% - 28px),#0000)}
+/* 시트 머리(제목·☆·✕)는 내용을 끝까지 내려도 위에 남음(✕를 늘 누를 수 있게). 비교표 첫 칸(z-index 1)보다 위 */
+#sbody>.sh{position:sticky;top:0;z-index:3;background:var(--paper,#fff)}
+/* 가로로 넘치는 줄(단지 면적 탭·위쪽 칩): 밀어서 더 볼 게 남은 쪽 끝을 흐리게(scrollHint.ts가 data-fade를 붙임) */
+[data-fade=r]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}
+[data-fade=l]{-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 28px),#0000);mask-image:linear-gradient(270deg,#000 calc(100% - 28px),#0000)}
+[data-fade=lr]{-webkit-mask-image:linear-gradient(90deg,#0000,#000 28px,#000 calc(100% - 28px),#0000);mask-image:linear-gradient(90deg,#0000,#000 28px,#000 calc(100% - 28px),#0000)}
 /* 직장 검색: 고를 수 없는 곳(수도권 밖·역 1.5km 밖)은 이유 한 줄 아래 흐리게 */
 #workres .wnote{font-size:12px;line-height:1.45;color:#8a5a00;background:#fff8e1;border-radius:8px;padding:7px 9px;margin:6px 0 2px;border-bottom:0;cursor:default}
 #workres div.off{color:#9aa1ad;cursor:default}#workres div.off:hover{background:none}#workres div.off small{color:#b3b8c2}
@@ -374,7 +374,7 @@ table.cmp td:first-child,table.cmp th:first-child{position:sticky;left:0;backgro
 .am-bot .at{font-weight:600;margin:0 0 6px}
 .atb{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 6px}.atb th{font-weight:500;color:var(--g3);text-align:left;padding:6px 0;white-space:nowrap}.atb td,.atb thead th+th{text-align:right;padding:6px 0 6px 6px}.atb tbody tr{border-top:1px solid var(--g1)}.atb tbody tr:first-child td{font-weight:700;color:var(--t1)}
 /* AI 대화의 단지 요약·비교표(2026-12-25): 390px에서 4곳까지 넘치지 않게 폭을 나눔 */
-.aap td{text-align:left;padding:6px 0 6px 12px;width:100%}.aap td b,.acm td b{font-weight:600;color:var(--t1)}.aap td small{margin-left:6px;font-weight:400;color:var(--g3);font-size:11.5px}
+.aap td{text-align:left;padding:6px 0 6px 12px;width:100%}.aap td b,.acm td b{font-weight:600;color:var(--t1)}.aap td small{margin-left:6px;font-weight:400;color:var(--g3);font-size:11.5px}.aap.lg,.aap.lg tbody,.aap.lg tr{display:block;width:100%}.aap.lg th,.aap.lg td{display:block;width:auto;padding:0;white-space:normal;word-break:keep-all}.aap.lg th{padding-top:6px;color:var(--t1);font-weight:600}.aap.lg td{padding:2px 0 6px}
 .acm{table-layout:fixed}.acm th:first-child{width:74px}.acm thead th+th{color:var(--t1);font-weight:600;white-space:normal;word-break:break-all;vertical-align:bottom;line-height:1.35}.acm td{vertical-align:top;overflow-wrap:anywhere;line-height:1.35}.acm td small{display:block;color:var(--g3);font-size:11px;word-break:keep-all}
 .acm.c4{font-size:11.5px}.acm.c4 th:first-child{width:62px}.acm.c4 td,.acm.c4 thead th+th{padding-left:4px}.acm.c4 td small{font-size:10.5px}
 .atb.aap tbody tr:first-child td b{font-weight:700}.atb.acm tbody tr:first-child td{font-weight:400}

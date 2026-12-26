@@ -20,6 +20,8 @@ import { meTxt, type ABtn, type AplData, type View } from "./map/aplAns";
 import { saveOf } from "./map/askDlg";
 import { jeoView, type JeoF } from "./map/jeoDlg";
 import { favRun, type FavRef } from "./map/favDlg";
+import { aptDevView, type DevData, type NearD } from "./map/devDlg";
+import { hoodNeed, type HoodData } from "./map/hoodDlg";
 import { FavPick } from "./FavPick";
 import { todayKST } from "./map/policy";
 import { BUD0 } from "./map/state";
@@ -93,7 +95,7 @@ const Tbl = ({ a }: { a: Table }) => (
 const nb = (t: string) => (t.includes("㎡") ? t.split(/([\d.,]+㎡)/).map((x, k) => (k % 2 ? <span key={k} style={{ whiteSpace: "nowrap" }}>{x}</span> : x)) : t);
 /** 단지 요약·비교표. 단지가 둘 이상이면 맨 위에 이름 */
 const Facts1 = ({ rows, names }: { rows: Row[]; names?: string[] }) => (
-  <table className={`atb ${names ? `acm c${names.length}` : "aap"}`}>
+  <table className={`atb ${names ? `acm c${names.length}` : rows.some((r) => r.t.length > 9) ? "aap lg" : "aap"}`}>
     {names && <thead><tr><th />{names.map((n, k) => <th key={k} scope="col">{n}</th>)}</tr></thead>}
     <tbody>{rows.map((r) => <tr key={r.t}><th scope="row">{r.t}</th>{r.c.map((c, k) => <td key={k}><b>{c.v}</b>{c.s && " "}{c.s && <small>{nb(c.s)}</small>}</td>)}</tr>)}</tbody>
   </table>
@@ -118,6 +120,7 @@ const Ask1 = ({ v, onApl, onApt }: { v: View; onApl: (i: number) => void; onApt:
     ))}
     {v.p?.map((t, k) => <p key={k}>{nb(t)}</p>)}
     {v.note && <p className="as">{nb(v.note)}</p>}
+    {v.src && <details className="more basis"><summary>출처·기준</summary><p className="as">{nb(v.src)}</p></details>}
   </>
 );
 
@@ -192,8 +195,8 @@ export function AiChat() {
     const P = yn ? (call("rankPlaces") as Places) : null;
     if (!P || !P.lv.length || !P.st.length || !S) return null;
     const saved = budSaved(), b = saved ? S : BUD0;
-    return { P, saved, work: S.work?.n ?? null, ix: call("aptIx") as Ix | null, view: call("aptView") as AptRef | null, fav: call("favRefs") as FavRef[],
-      ask: { d: todayKST(), A: call("aplData") as AplData | null, me: savedMe(), hm: saved ? S.hm || null : null, dual: saved ? !!S.dual : null, apl: call("aplAt") as number | null }, bud: { inc: b.inc, cash: b.cash, first: b.first, mpay: b.mpay, rate: b.rate, yrs: b.yrs, etc: b.etc, ltype: b.ltype } };
+    return { P, saved, work: S.work?.n ?? null, ix: call("aptIx") as Ix | null, view: call("aptView") as AptRef | null, fav: call("favRefs") as FavRef[], dev: call("devData") as DevData | null, hood: call("hoodData") as HoodData | null,
+      ask: { d: todayKST(), A: call("aplData") as AplData | null, me: savedMe(), hm: saved ? S.hm || null : null, dual: saved ? !!S.dual : null, apl: call("aplAt") as number | null, fam: saved ? { nw: !!S.nw, bb: !!S.bb, k2: !!S.k2 } : null }, bud: { inc: b.inc, cash: b.cash, first: b.first, mpay: b.mpay, rate: b.rate, yrs: b.yrs, etc: b.etc, ltype: b.ltype } };
   };
 
   const e0 = (li: number) => (call("rankPlaces") as Places).lv.find((l) => l[0] === li)?.[1] ?? "";
@@ -229,6 +232,10 @@ export function AiChat() {
     if (o.k === "fav") { await act(await favRun(o, s.d, e, S!.size, call, cmpApts), e); return; }
     if (o.k === "reset") { call("findClear"); bot({ k: "txt", t: "처음부터 다시 할게요. 원하는 집 조건이나 내 돈을 말해 주세요." }); }
     else if (o.k === "txt" || o.k === "money" || o.k === "ask") bot(o);
+    else if (o.k === "dev") {
+      const F = (await Promise.resolve(call("aptDev", o.a)).catch(() => ({ err: "단지 자료를 불러오지 못했어요" }))) as { near: NearD[]; ap: boolean } | { err: string };
+      bot("err" in F ? { k: "txt", t: F.err } : { k: "ask", v: aptDevView(e.dev!, o.a, F.near, o.w, F.ap) });
+    }
     else if (o.k === "jeo") {
       const F = (await Promise.resolve(call("aptJeo", o.as, { size: o.size })).catch(() => ({ err: "단지 자료를 불러오지 못했어요" }))) as { fs: JeoF[] } | { err: string };
       if ("err" in F) { bot({ k: "txt", t: F.err }); return; }
@@ -261,8 +268,10 @@ export function AiChat() {
     if (busy) return;
     add({ k: "me", t: me });
     let e = envOf();
-    if (!e) { bot({ k: "txt", t: "지도 자료를 불러오는 중이에요. 잠시 뒤 다시 보내 주세요." }); return; }
     setBusy(true);
+    // 앱을 열자마자 물으면 지도 자료가 찰 때까지 기다렸다 답함(12초까지)
+    for (let i = 0; !e && i < 60; i++) { await new Promise((r) => setTimeout(r, 200)); e = envOf(); }
+    if (!e) { bot({ k: "txt", t: "지도 자료를 불러오지 못했어요. 잠시 뒤 다시 보내 주세요." }); setBusy(false); return; }
     await painted();
     try {
       // 청약 말이면 공고 자료(청약 화면과 같은 파일), 단지 이름이 있을 만한 말이면 이름 자료(지도 검색과 같은 파일)를 처음 한 번 받음
@@ -274,6 +283,8 @@ export function AiChat() {
         if (!(await call("aptIxLoad"))) { bot({ k: "txt", t: "단지 이름 자료를 불러오지 못했어요. 잠시 뒤 다시 보내 주세요." }); return; }
         e = envOf() ?? e;
       }
+      // 동네의 특목·자사고 진학을 물으면 학교 자료(지도의 학교와 같은 파일)를 처음 한 번 받음
+      if (say && e.hood && !e.hood.sch && hoodNeed(dr.current, me, e)) await call("schLoad");
       let s = f(dr.current, e);
       // 이름 자료 없이 못 읽은 말이 남으면 받아서 한 번 더 읽음(단지 이름일 수 있음)
       if (s.out.k === "ai" && !e.ix && (await call("aptIxLoad"))) { e = envOf() ?? e; s = f(dr.current, e); }
@@ -311,10 +322,10 @@ export function AiChat() {
     leave();
     if (b.nav === "apl") call("aplSheet"); else if (b.nav === "leaf") call("goLeaf", b.li); else call("goTab", b.nav);
   };
-  const toApl = (i: number) => { leave(); call("aplGo", i); }, isGo = (b: ABtn) => "nav" in b || "apt" in b || "apl" in b || "ids" in b || "url" in b;
+  const toApl = (i: number) => { leave(); call("aplGo", i); }, isGo = (b: ABtn) => "nav" in b || "apt" in b || "apl" in b || "ids" in b || "url" in b || "dev" in b;
   const tap = (b: ABtn) => {
     if ("say" in b) send(b.say); else if ("put" in b) turn(`${b.put.n} 비교에 넣기`, (d, e) => addCmp(d, b.put, e)); else if ("apt" in b) toApt(b.apt, null); else if ("nav" in b) nav(b);
-    else if ("apl" in b) toApl(b.apl); else if ("ids" in b) { leave(); call("aplSheet", b.ids, b.h); } else if ("save" in b) saveApl();
+    else if ("apl" in b) toApl(b.apl); else if ("ids" in b) { leave(); call("aplSheet", b.ids, b.h); } else if ("dev" in b) { leave(); call("devGo", b.dev.k, b.dev.is); } else if ("save" in b) saveApl();
   };
   const Btns = ({ bs }: { bs: ABtn[] }) => <>{bs.map((b) => ("url" in b ? <a key={b.t} className="qb" href={b.url} target="_blank" rel="noopener noreferrer">{b.t}</a> : <button key={b.t} className="qb" disabled={busy && !isGo(b)} onClick={() => tap(b)}>{b.t}</button>))}</>;
   /** 휴대폰: 대화 창을 내리고 단지로. PC: 창은 두고, 단지가 창 왼쪽 지도에 보이게 한 번 더 옮김(단지 화면이 먼저 옮긴 뒤) */

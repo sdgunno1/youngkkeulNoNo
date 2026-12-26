@@ -18,6 +18,9 @@ import { ASK0, STOP, STOP_T, askOff, askStep, askWantsApl, askWantsIx, type AskE
 import { leafsOf, type AplData, type View } from "./aplAns";
 import { askTo, noTermAns } from "./jeoDlg";
 import { LOADN, favGo, favTurn, isFav, type FavGoal, type FavPend, type FavRef } from "./favDlg";
+import { DEVW, devStep, devWantsIx, type DevData, type DevOut, type DevSt } from "./devDlg";
+import { HOODH, HOODW, hoodStep, hoodWantsIx, type HoodData, type HoodSt } from "./hoodDlg";
+import { LOANW, loanAgain, loanStep, type LoanMem, type LoanSt } from "./loanDlg";
 import { spread } from "./aplDlg";
 import { todayKST } from "./policy";
 import type { AplMe } from "./apl";
@@ -39,12 +42,16 @@ export interface Dlg {
   /** 모은 돈을 모르는 채로 더해 달라고 한 돈 */ plus: number; info: string[];
   /** 단지 요약·비교 기억 */ ap: ApSt; /** 청약·전세 문답 기억 */ as: AskSt;
   /** 관심단지: 되돌릴 것과 앞 답이 물어본 것 */ fv?: FavPend;
+  /** GTX·개발계획: 바로 앞 답이 그 답일 때만 */ dv?: DevSt;
+  /** 동네(구·시) 비교·순서: 바로 앞 답이 그 답일 때만 */ hv?: HoodSt;
+  /** 전세대출: lo 바로 앞 답이 그 답일 때만, lm 그 문답에서 들은 내 이야기(소득·나이·가족) */
+  lo?: LoanSt; lm?: LoanMem;
 }
 export const DLG0: Dlg = { chips: [], pri: PRI0, inc: null, cash: null, first: null, mpay: null, noBud: false, goal: null, ask: null, todo: [], left: "", plus: 0, info: [], ap: AP0, as: ASK0 };
 /** 청약·전세 문답에 쓰는 앱 값. d 오늘(한국 시간), A 공고 자료(받기 전이면 null), me 저장한 내 청약 정보, hm·dual 저장한 내 예산의 가구원 수·맞벌이, apl 열려 있는 공고 화면 */
-export interface AskIn { d: string; A: AplData | null; me: Partial<AplMe> | null; hm: number | null; dual: boolean | null; apl: number | null }
+export interface AskIn { d: string; A: AplData | null; me: Partial<AplMe> | null; hm: number | null; dual: boolean | null; apl: number | null; /** 저장한 내 예산에서 고른 가구 조건(고른 것만 씀) */ fam?: { nw: boolean; bb: boolean; k2: boolean } | null }
 export interface Env { P: Places; /** 저장한 내 예산이 있으면 true */ saved: boolean; /** 내 예산 값(저장본이 없으면 금리·기간 같은 앱 가정만 씀) */ bud: Bud; /** 내 예산의 직장 */ work: string | null;
-  /** 단지 이름 자료(받기 전이면 없음) */ ix?: Ix | null; /** 지금 보고 있는 단지 상세 */ view?: AptRef | null; ask?: AskIn; /** 저장한 관심단지(담은 순서) */ fav?: FavRef[] }
+  /** 단지 이름 자료(받기 전이면 없음) */ ix?: Ix | null; /** 지금 보고 있는 단지 상세 */ view?: AptRef | null; ask?: AskIn; /** 저장한 관심단지(담은 순서) */ fav?: FavRef[]; /** 철도·택지 자료(없으면 그 문답을 안 함) */ dev?: DevData | null; /** 구·시 자료(없으면 동네 비교를 안 함) */ hood?: HoodData | null; /** step 안에서만: 전세대출 말이라 밖으로 보내지 않는 중 */ nl?: boolean }
 
 /** 버튼: say = 그 말을 보낸 것과 같음, nav = 앱 화면으로 */
 export type Btn = { t: string; say: string } | { t: string; nav: "bud" | "apl" | "fav" | "srch" | "dev" | "pick" | "leaf"; li?: number }
@@ -61,6 +68,7 @@ export type Out =
   /** 전세 위험 신호: 단지 상세와 같은 값을 받아 jeoAns로. dep 말한 보증금(만 원), size 대화에서 고른 면적 */
   | { k: "jeo"; as: AptRef[]; dep: number | null; size: BandK | null; info: string[] }
   /** 관심단지: 화면이 favDlg.ts favRun으로 끝까지 */ | { k: "fav"; g: FavGoal; /** 내 돈(모르면 null) */ x: Bud | null; info: string[] }
+  /** 단지 근처 개발계획 */ | DevOut
   | { k: "ai"; q: SafeText }
   | { k: "reset" };
 export interface Step { d: Dlg; out: Out }
@@ -116,7 +124,7 @@ function outside(s: string, r: Read, first = false): Out | null {
 const help = (): Out => ({ k: "txt", t: `${HOME}.`, btns: EX.slice(0, 2).map((x) => ({ t: x, say: x })) });
 const askHelp = (t = "잘 못 알아들었어요. 청약·전세는 이렇게 물어보세요."): Out => ({ k: "txt", t, btns: ["이번 달 청약 뭐 있어?", "내 청약 가점 몇 점이야?", "전세 계약할 때 뭐 확인해야 해?"].map((x) => ({ t: x, say: x })) });
 /** 못 읽은 말을 보내지 않을 문장: 가족·건강·청약·전세 이야기가 있거나, 전세로 찾는 중이거나, 관심단지 답에 이어서 한 말이거나, 청약·전세 답에 이어서 짧게 한 말. qa 바로 앞이 그 답이었나 */
-const quiet = (s: string, d: Dlg) => { const qa = !!(d.as.goal || d.as.q || (d.goal?.k === "apt" && d.goal.jeo)); return { hold: keepIn(s) || isJ(d.chips) || d.goal?.k === "fav" || (qa && s.replace(/\s/g, "").length <= 16), qa }; };
+const quiet = (s: string, d: Dlg) => { const qa = !!(d.as.goal || d.as.q || (d.goal?.k === "apt" && d.goal.jeo)); return { hold: keepIn(s) || DEVW.test(s) || HOODW.test(s) || isJ(d.chips) || d.goal?.k === "fav" || (qa && s.replace(/\s/g, "").length <= 16), qa }; };
 
 // ── 돈 질문 ──
 function moneyGoal(s: string, r: Read, d: Dlg): Goal | null {
@@ -455,13 +463,27 @@ function favStep(d: Dlg, s: string, e: Env): Step | null {
   return y.d.ap.list === fl ? { ...y, d: { ...y.d, ap: { ...y.d.ap, list: l } } } : y;
 }
 /** 이 말을 읽는 데 단지 이름 자료가 필요한가 */
-export const needsIx = (d: Dlg, t: string, e: Env): boolean => { const s = norm(t), f = e.fav && !RESET.test(s) ? favTurn(d, s, e, HELP) : null; if (f) return "ix" in f || ("rest" in f && needsIx(f.d, f.rest, { ...e, fav: undefined })); return wantsIx(s, e, d) || (!e.ix && d.as.q?.k === "jeo") || askWantsIx(spread(s), askEnv(d, e, null)); };
+export const needsIx = (d: Dlg, t: string, e: Env): boolean => { const s = norm(t), f = e.fav && !RESET.test(s) ? favTurn(d, s, e, HELP) : null; if (f) return "ix" in f || ("rest" in f && needsIx(f.d, f.rest, { ...e, fav: undefined })); const v = RESET.test(s) ? null : devWantsIx(d, s, e) ?? hoodWantsIx(d, s, e); if (v != null) return v; return wantsIx(s, e, d) || (!e.ix && d.as.q?.k === "jeo") || askWantsIx(spread(s), askEnv(d, e, null)); };
 
 /** 새 말 하나 */
 export function step(d01: Dlg, t: string, e: Env): Step {
   const s0 = norm(t), d00: Dlg = d01.goal?.k === "apt" && d01.goal.jeo && !d01.ask && (J_MY.test(s0) || /매매|집값/.test(s0)) && !askTo(s0) ? { ...d01, goal: { k: "apt" } } : d01;
   if (RESET.test(s0)) return { d: DLG0, out: { k: "reset" } };
-  const fs = favStep(d01, s0, e); if (fs) return fs;
+  // 전세대출 답에 이어서 한 말. 다른 말이면 그 기억을 접고 읽되, 밖으로 보내지 않고 아무도 못 읽으면 묻던 것을 다시 물음
+  const loan = () => loanStep(d01, s0, e, (d, x) => inApp(step(d, x, e), e));
+  if (d01.lo) {
+    const l0 = loan(); if (l0) return l0;
+    const y = inApp(step({ ...d01, lo: undefined }, t, e), e);
+    return d01.lo.q && !/주담대|담보\s*대출|디딤돌|집\s*(을\s*)?(살|사)|매매/.test(s0) && y.out.k === "txt" && (/^잘 못 알아들었/.test(y.out.t) || y.out.t.endsWith(`${HOME}.`)) ? { d: d01, out: { k: "ask", v: loanAgain(d01, e) } } : y;
+  }
+  const fs = favStep(d01, s0, e); if (fs) return (fs.d.dv && fs.d.dv === d01.dv) || (fs.d.hv && fs.d.hv === d01.hv) ? { ...fs, d: { ...fs.d, dv: undefined, hv: undefined } } : fs;
+  const hood = () => hoodStep(d01, s0, e, (d, x) => inApp(step(d, x, e), e)), h0 = d01.hv && HOODH.test(s0) ? hood() : null; if (h0) return h0;
+  const vs = devStep(d01, s0, e, HELP, (d, x) => inApp(step(d, x, e), e)); if (vs) return d01.hv && vs.d.hv === d01.hv ? { ...vs, d: { ...vs.d, hv: undefined } } : vs;
+  if (d01.dv) return step({ ...d01, dv: undefined }, t, e);
+  const hs = hood(); if (hs) return hs;
+  const ls = loan(); if (ls) return ls;
+  if (LOANW.test(s0) && !e.nl) return inApp(step(d01, t, { ...e, nl: true }), e); // 전세대출 말이 섞인 문장은 다른 문답이 답해도 밖으로 보내지 않음
+  if (d01.hv) { const y = step({ ...d01, hv: undefined }, t, e); return s0.replace(/\s/g, "").length <= 16 ? inApp(y, e) : y; } // 동네 답에 이어 짧게 한 말은 밖으로 보내지 않음
   // 묻던 것이 없는데 '취소'·'됐어'라고 함(청약·전세·관심단지 이야기 중)
   if (!d00.ask && !d00.as.q && STOP.test(s0) && (d00.as.goal || isJ(d00.chips) || d00.goal?.k === "fav" || d00.fv || (d00.goal?.k === "apt" && d00.goal.jeo))) return { d: { ...d00, as: askOff(d00.as) }, out: { k: "txt", t: STOP_T } };
   // 전세로 찾는 중의 '84만'·'59 있어?'는 84만 원이 아니라 84㎡
@@ -486,7 +508,7 @@ export function step(d01: Dlg, t: string, e: Env): Step {
     const turn = q.k === "price" && J ? !nx.js && ((/얼마|취득세|복비|이자|상환|갚|살\s*수|사려면/.test(s) && !!moneyGoal(s, nx, d)) || (nx.bud && !nx.amts.length && (other || /살\s*수|사려|사고\s*싶/.test(s)))) : (q.k === "cash" || q.k === "inc") && nx.js && (other || J_LIM.test(s));
     if (!turn && answer(d, s, e)) { if (other) { putChips(d, nx); } return go(d, e); }
     if (!turn && q.k === "price" && J && !nx.amts.length && !nx.ms && !nx.js && (other || nx.sido || nx.amb || nx.bud)) { // '84로'·'서울': 넣고 보증금을 다시 물음
-      if (nx.bud) d.info.push("전세대출 계산은 아직 없어 내 돈은 쓰지 않았어요");
+      if (nx.bud) d.info.push("내 예산은 집 살 때 계산이라 전세 찾기에는 쓰지 않았어요");
       putChips(d, nx); if (nx.sido || nx.amb) d.chips = d.chips.filter((c) => c.t !== "region");
       d.todo = [...(nx.amb ? [{ k: "region", ...nx.amb } as Ask] : nx.sido ? [{ k: "sido", sd: nx.sido } as Ask] : []), { k: "price" }]; return go(d, e);
     }
@@ -514,10 +536,10 @@ function talk(d: Dlg, d0: Dlg, s: string, e: Env, mute: ReturnType<typeof quiet>
     if (!than) d.info.push(`${near.n}${josa(near.n, "이", "가")} 있는 ${near.f}에서 찾았어요`);
   }
   const o1 = outside(s, r, true); if (o1) return { d, out: o1 };
-  // 전세로 찾기: 말한 금액은 보증금(jmax). 전세대출·필요한 돈 계산은 없음
+  // 전세로 찾기: 말한 금액은 보증금(jmax). 전세대출은 loanDlg.ts가 먼저 답함
   const jm = r.js && !!moneyGoal(s, r, d);
-  if (jm && isJ(r.chips)) { d.info.push("전세대출과 전세에 필요한 돈 계산은 아직 없어요"); r.left = r.left.split(" ").filter((x) => !/대출|한도|필요/.test(x)).join(" "); }
-  if (r.js && (than || (jm && !isJ(r.chips)))) { const at = r.chips.flatMap((c) => (c.t === "region" ? [c.v + " "] : [])).join(""); return { d, out: { k: "txt", t: than ? "그 단지보다 전세가 싼 곳 찾기는 아직 없어요. 보증금을 말하면 그 안의 단지를 찾아 드려요." : "전세대출과 전세에 필요한 돈 계산은 아직 없어요. 보증금을 말하면 그 안의 단지를 찾아 드려요.", btns: [2, 3, 5].map((v) => ({ t: `전세 ${v}억 이하`, say: `${at}전세 ${v}억 이하로 찾아줘` })) } }; }
+  if (jm && isJ(r.chips)) { d.info.push("전세대출은 따로 물어봐 주세요"); r.left = r.left.split(" ").filter((x) => !/대출|한도|필요/.test(x)).join(" "); }
+  if (r.js && (than || (jm && !isJ(r.chips)))) { const at = r.chips.flatMap((c) => (c.t === "region" ? [c.v + " "] : [])).join(""); return { d, out: { k: "txt", t: than ? "그 단지보다 전세가 싼 곳 찾기는 아직 없어요. 보증금을 말하면 그 안의 단지를 찾아 드려요." : "보증금을 말하면 그 안의 단지를 찾아 드려요. 전세대출은 따로 물어봐 주세요.", btns: [2, 3, 5].map((v) => ({ t: `전세 ${v}억 이하`, say: `${at}전세 ${v}억 이하로 찾아줘` })) } }; }
   const mg = r.js ? null : moneyGoal(s, r, d), hadJ = isJ(d.chips), J = r.js || (hadJ && !r.ms && !r.bud && !mg);
   if (!J) d.chips = d.chips.filter((c) => c.t !== "jmax");
   if (!mg) { const o = outside(s, r); if (o) return { d, out: o }; }
@@ -549,7 +571,7 @@ function talk(d: Dlg, d0: Dlg, s: string, e: Env, mute: ReturnType<typeof quiet>
   const m = takeMoney(d, r.amts.filter((a) => !a.j), s, e, r);
   if (J) { // 전세로 찾을 때는 내 예산을 쓰지 않으니 연봉·모은 돈을 되묻지 않음
     r.bud = false; d.plus = 0; d.todo = d.todo.filter((x) => x.k !== "net" && x.k !== "inc" && x.k !== "amt");
-    if (my || m.own) d.info.push("전세대출 계산은 아직 없어 내 돈은 쓰지 않았어요");
+    if (my || m.own) d.info.push("내 예산은 집 살 때 계산이라 전세 찾기에는 쓰지 않았어요");
     if (r.ms) d.info.push("매매와 전세는 따로 찾아야 해서 전세로 찾았어요");
   } else if (r.bud || m.own) d.noBud = false;
   if (!J && m.own && !r.chips.some((c) => c.t === "pmax") && d.chips.some((c) => c.t === "pmax") && !d.chips.some((c) => c.t === "bud") && r.amts.some((a) => a.k === "cash" || a.k === "inc" || a.k === "minc")) { d.chips = d.chips.filter((c) => c.t !== "pmax"); d.chips.push({ t: "bud" }); }

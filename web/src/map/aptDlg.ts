@@ -11,6 +11,7 @@ import { blank, homeWord, type Amt } from "./money";
 import { todayKST } from "./policy";
 import { leafsOf } from "./aplAns";
 import { askTo, regAll, regAns, type AskTo } from "./jeoDlg";
+import type { DevOut } from "./devDlg";
 import type { Btn, Dlg, Env, Out, Step } from "./dlg";
 
 export interface Wk { n: string; lat: number; lng: number }
@@ -31,7 +32,7 @@ type Op = "sum" | "cmp" | "add" | "ban" | "near" | "go";
 /** 단지 하나를 가리키는 말: 정해진 것 또는 후보 */
 interface Part { a?: AptRef; n: string; hs?: AptRef[]; /** 같은 이름 · 비슷한 이름 · 동 */ y?: "same" | "like" | "dong" }
 /** 함께 말한 것(단지를 고르는 동안에도 남음) */
-interface Ex { /** 내 돈 넣기 */ m?: boolean; size?: BandK; foc?: Foc; /** 말한 집값(만 원) */ p?: number; /** 답에 한 번 붙일 줄 */ note?: string[]; /** near: 단지 이름을 뺀 나머지 말 */ rest?: string; /** near: 그 단지보다 싼 곳 */ than?: boolean; /** go: 전세 위험 신호 · 규제지역 */ to?: AskTo; /** go: 말한 보증금(만 원) */ dep?: number | null; /** 직장 넣기 */ w?: boolean; /** 어디가 낫다고는 답하지 않음 */ ban?: boolean }
+interface Ex { /** 내 돈 넣기 */ m?: boolean; size?: BandK; foc?: Foc; /** 말한 집값(만 원) */ p?: number; /** 답에 한 번 붙일 줄 */ note?: string[]; /** near: 단지 이름을 뺀 나머지 말 */ rest?: string; /** near: 그 단지보다 싼 곳 */ than?: boolean; /** go: 전세 위험 신호 · 규제지역 · 근처 개발계획(devDlg.ts, w1 철도·택지) */ to?: AskTo | "dev"; w1?: DevOut["w"]; /** go: 말한 보증금(만 원) */ dep?: number | null; /** 직장 넣기 */ w?: boolean; /** 어디가 낫다고는 답하지 않음 */ ban?: boolean }
 export type AptAsk = { k: "apt"; /** fav·fdel 관심단지에 담기·빼기(favDlg.ts) */ op: Op | "fav" | "fdel"; ps: Part[]; at: number; x?: Ex } | { k: "with" } | { k: "cw" };
 export type AptGoal = { k: "apt" | "cmp"; foc?: Foc; /** 내 돈·직장을 넣겠다고 함 */ m?: boolean; w?: boolean; ban?: boolean; /** 답에 한 번만 쓰고 지움 */ p?: number; note?: string[];
   /** 전세 위험 신호(dep 말한 보증금) */ jeo?: boolean; dep?: number | null };
@@ -342,6 +343,7 @@ function goOut(d: Dlg, as: AptRef[], x: Ex, e: Env, h: Help): Step {
   // 새로 꺼낸 단지면 앞에서 고른 면적은 잊음
   if (as.length === 1) { d.ap = { ...d.ap, size: x.size ?? (d.ap.cur && same(d.ap.cur, as[0]) ? d.ap.size : null), cur: as[0] }; d.goal = { k: "apt" }; }
   else { d.ap = { ...d.ap, size: x.size ?? d.ap.size, set: as.slice(0, MAXN), cur: null }; d.goal = { k: "cmp" }; }
+  if (x.to === "dev") { const a = as[0], w = x.w1 ?? "all"; d.goal = { k: "apt" }; d.ap = { ...d.ap, cur: a }; d.dv = { c: { k: "apt", a, w }, f: "sum" }; return { d, out: { k: "dev", a, w } }; }
   if (x.to === "reg") { const L = leafsOf(e.P), li = [...new Set(as.map((a) => a.li))]; return { d, out: { k: "ask", v: regAns(li, li.map((i) => L[i].f).join("·"), L, e.ask?.d ?? todayKST()) } }; }
   if (as.length === 1) { d.goal = { k: "apt", jeo: true, dep: x.dep ?? null }; return h.go(d, e); }
   const info = d.info; d.info = [];
@@ -751,7 +753,7 @@ export function aptStep(d0: Dlg, s0: string, e: Env, h: Help, only = false): Ste
       if (miss) { fresh(); return out("ps" in miss ? settle(d, set.length > 1 ? "add" : "cmp", miss.ps, e, h) : T(miss.t, SRCH)); }
       if (set.length > 1) { fresh(); d.goal = { k: "cmp", ...(foc ? { foc } : {}), ...(foc === "money" ? { m: true } : {}) }; return out(h.go(d, e)); }
       if (!vs) return grp && focOf(rest) && !filt ? out(T("어느 단지들인지 이름을 말해 주세요.", FAV)) : null; // '신도시 어디가 좋아'
-      if (r.chips.some((c) => c.t === "region")) return out(T("비교는 단지끼리만 돼요. 단지 이름을 두 곳 이상 말해 주세요.", FAV));
+      if (r.chips.some((c) => c.t === "region")) return out(T("비교는 단지끼리, 구·시끼리 돼요. 이름을 두 곳 이상 말해 주세요.", FAV));
       if (!filt && !FIND.test(s) && (ix || !g.bad.length)) { fresh(); const c = curOf(d, e); if (c) d.ap = { ...d.ap, set: [c] }; return out(needMore(d, e)); }
     }
     if (grp && set.length < 2 && focOf(rest) && !filt && !g.ps.length) return out(T("어느 단지들인지 이름을 말해 주세요.", FAV));

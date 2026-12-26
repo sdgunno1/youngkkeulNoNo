@@ -1,6 +1,6 @@
 // policy.ts·loan.ts 자가 점검: 날짜별 규칙 전환, 공식 표 값, 지도·청약 자료와 규칙 목록이 맞는지
 // 실행: (web/) npx esbuild src/map/policy.check.ts --bundle --platform=node --log-level=warning | node
-import { P, at, val, uwOf, typeRatio, stressAdd, capAt, regSince, isPD, basis, todayKST, type PKey } from "./policy";
+import { P, SRC, at, val, uwOf, typeRatio, stressAdd, capAt, regSince, isPD, basis, todayKST, type PKey } from "./policy";
 import { budgetOf, polLoansOf } from "./loan";
 import { noticeOf, leafOf, type Leaf } from "./apl";
 import { sidoOf } from "./sido";
@@ -16,13 +16,26 @@ const eq = (name: string, got: unknown, want: unknown, tol = 1e-9) => {
 // ── 항목 형식: 시행일 오름차순, 공식 출처 https, 확인일
 for (const k of Object.keys(P) as PKey[]) {
   const L = P[k] as { eff: string; checked: string; src: { url: string } }[];
-  const okOrder = L.every((x, i) => i === 0 || L[i - 1].eff < x.eff), okSrc = L.every((x) => /^https:\/\//.test(x.src.url) && /^\d{4}-\d\d-\d\d$/.test(x.eff) && /^2026-12-2[34]$/.test(x.checked));
+  const okOrder = L.every((x, i) => i === 0 || L[i - 1].eff < x.eff), okSrc = L.every((x) => /^https:\/\//.test(x.src.url) && /^\d{4}-\d\d-\d\d$/.test(x.eff) && /^2026-12-2[346]$/.test(x.checked));
   if (!okOrder || !okSrc) eq(`항목 형식 ${k}`, { okOrder, okSrc }, { okOrder: true, okSrc: true });
 }
 eq("모든 항목 형식(시행일 순서·https 출처·확인일)", bad, 0);
 eq("오늘(한국 시간) 형식", /^\d{4}-\d\d-\d\d$/.test(todayKST()), true);
 eq("한국 시간 날짜 전환: UTC 2026-12-31T15:00 = 2027-01-01", todayKST(Date.UTC(2026, 11, 31, 15)), "2027-01-01");
 
+// ── 전세대출(주택도시기금 4종): 기금포털 4쪽(research/jeonse_loan/official.md)에서 손으로 옮긴 값. 만 원
+{
+  const J = val("jl", "2026-12-26");
+  eq("전세대출 연소득: 5천·2자녀 6천·신혼 7.5천", J.inc, [5000, 6000, 7500]);
+  eq("일반 버팀목: 보증금 3억/2억, 신혼·2자녀 4억/3억", J.std.cap, [[30000, 20000], [40000, 30000]]);
+  eq("일반 버팀목: 한도 1.2억/0.8억, 신혼·2자녀 2.5억/1.6억 · 70%, 80%", [J.std.lim, J.std.pct], [[[12000, 8000], [25000, 16000]], [70, 80]]);
+  eq("청년전용: 만 19~34세, 3억, 1.5억, 만 25세 미만 단독 1.2억·60㎡, 80%", [J.yg.age, J.yg.cap, J.yg.lim, J.yg.u25, J.yg.pct], [[19, 34], 30000, 15000, [25, 12000, 60], 80]);
+  eq("신혼부부전용: 7년·3개월, 7.5천(신청인 5천), 4억/3억, 2.5억/1.6억, 80%", [J.nw.yrs, J.nw.mon, J.nw.inc, J.nw.ap, J.nw.cap, J.nw.lim, J.nw.pct], [7, 3, 7500, 5000, [40000, 30000], [25000, 16000], 80]);
+  eq("신생아 특례: 2년, 1.3억(맞벌이 2억), 5억/4억, 2.4억, 80%", [J.bb.yrs, J.bb.inc, J.bb.cap, J.bb.lim, J.bb.pct], [2, [13000, 20000], [50000, 40000], 24000, 80]);
+  eq("금리: 일반 2.5~3.5, 청년 2.2~3.3, 신혼 1.9~3.3, 신생아 1.3~4.3", [J.std.r, J.yg.r, J.nw.r, J.bb.r], [[2.5, 3.5], [2.2, 3.3], [1.9, 3.3], [1.3, 4.3]]);
+  eq("순자산 3.45억, 85㎡, 읍·면 100㎡, 성년 19세", [J.net, J.area, J.areaR, J.adult], [34500, 85, 100, 19]);
+  eq("출처는 기금포털 4쪽", [SRC.jl, SRC.jlYg, SRC.jlNw, SRC.jlBb].map((x) => x.url.replace("https://nhuf.molit.go.kr/FP/FP05/FP0502/", "")), ["FP05020101.jsp", "FP05020301.jsp", "FP05020401.jsp", "FP05021401.jsp"]);
+}
 // ── 날짜 전환
 eq("HUG 전월세전환율 2026-12-31 = 6.5%", val("hugConv", "2026-12-31"), 6.5);
 eq("HUG 전월세전환율 2027-01-01 = 6.7%", val("hugConv", "2027-01-01"), 6.7);
