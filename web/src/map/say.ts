@@ -248,14 +248,14 @@ export function readSay(t: string, P: Places, cur: Chip[] = [], mo: MoneyOpt = {
     if (!work(x)) { if (/(으로|로|까지)$/.test(x)) missW(x); else return false; }
     cmSay = true;
   });
-  // 강남역 40분 · 여의도 1시간 안쪽: 곳 이름 바로 옆의 시간(20분 이상)은 출퇴근. 걷는 시간·역세권·20분 미만은 아님
-  if (!cmP && cmV == null && !/도보|걸어|걸으|역세권/.test(s)) {
+  // 강남역 40분 · 여의도 1시간 안쪽: 곳 이름 바로 옆의 시간(20분 이상)은 출퇴근. 걷는 시간·20분 미만은 아님. 역세권은 함께 말해도 되고(잠실역 40분 안 역세권), 역세권에 바로 붙은 시간(역세권 40분)은 아님
+  if (!cmP && cmV == null && !/도보|걸어|걸으/.test(s)) {
     const at = (raw: string) => spot(raw, P);
     const isR = (raw: string) => !/역/.test(raw) && forms(raw).some((y) => y.length > 1 && findRegion(y, P));
     const wipe = (a: number, n: number) => { w = w.slice(0, a) + " ".repeat(n) + w.slice(a + n); };
     for (const m of [...w.matchAll(new RegExp(String.raw`([가-힣A-Za-z0-9]{2,14})\s*${TIME}(?:\s*(?:이내|안쪽|안(?=[\s에으의인]|$)|이하|정도|거리|내(?=\s|$)))?[가-힣]{0,2}`, "g"))]) {
       const v = minOf(m[2], m[3], m[4], m[5]), i = m.index!, end = i + m[0].length;
-      if (v < 20 || v > 150) continue;
+      if (v < 20 || v > 150 || /역세권/.test(m[1])) continue;
       // 띄어 쓴 역 이름('구로 디지털단지 40분')
       const pv = w.slice(0, i).match(/([가-힣A-Za-z0-9]{1,8})\s+$/), jn = pv && forms(m[1]).map((y) => findPlace(pv[1] + y.replace(/역$/, "") + "역", P)).find(Boolean);
       // '광명 40분 안 여의도역': 구·시 이름 뒤에 다른 곳이 오면 그곳까지의 시간
