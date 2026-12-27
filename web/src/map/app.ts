@@ -39,9 +39,15 @@ function initCore(c){for(const k in LS)delete LS[k];
   LEAF.forEach((l,i)=>{l.i=i;l.apts=[];l.r=l.ri>=0?D[l.ri]:null;l.st=0;if(l.bb)l.bounds=L.latLngBounds([l.bb[0],l.bb[1]],[l.bb[2],l.bb[3]]);});
 }
 // 구·시 단지 파일: [전역번호, 이름, 동, 준공년, 매매(평면 6칸, 36개월), 위치, 배정초, 전세(평면 3칸, 12개월), 단지정보]
+// 계산은 6ms씩 나눠서 함(사이사이 화면을 그리게): 구 하나가 많게는 700KB라 한 번에 하면 확대·이동 중 화면이 멈춤. 다 끝난 뒤에 한꺼번에 AP·apts에 넣음(반만 된 값이 보이지 않게)
+const _mc=new MessageChannel(),_mq=[];_mc.port1.onmessage=()=>{const f=_mq.shift();if(f)f();};
+// 지도가 움직이는 중이거나 막 멈춘 뒤(0.8초)에는 여러 구를 합쳐 한 프레임에 한 조각만, 그 밖에는(조건 찾기 등) 쉬지 않고 이어서
+const _bq=[];let _br=0,_mvT=-1e9;const bRun=()=>{_br=0;const f=_bq.shift();if(f)f();if(_bq.length)_br=setTimeout(()=>requestAnimationFrame(bRun),0);};
+const breathe=()=>new Promise(r=>{if(!document.hidden&&(_mv||performance.now()-_mvT<800)){_bq.push(r);if(!_br)_br=requestAnimationFrame(bRun);}else{_mq.push(r);_mc.port2.postMessage(0);}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)_bq.splice(0).forEach(f=>f());});  // 숨은 창에서는 프레임이 오지 않으므로 기다리던 것을 바로 이어 감
 function loadLeaf(li){const l=LEAF[li];if(l.st===2)return Promise.resolve(l);if(l.p)return l.p;
-  l.st=1;l.p=getJ(`data/apt/${l.c}.json`).then(rows=>{
-    rows.forEach(([gi,nm0,umd,by,f,pos,es,jf,K])=>{const T=[],J=[],name=unEnt(nm0);
+  l.st=1;l.p=getJ(`data/apt/${l.c}.json`,breathe).then(async rows=>{const apts=[];let t0=performance.now();
+    for(const [gi,nm0,umd,by,f,pos,es,jf,K] of rows){if(performance.now()-t0>6){await breathe();t0=performance.now();}const T=[],J=[],name=unEnt(nm0);
       for(let k=0;k<f.length;k+=6)T.push({d:f[k],a:f[k+1],p:f[k+2],fl:f[k+3],x:f[k+4],r:f[k+5]});
       for(let k=0;k<(jf||[]).length;k+=3)J.push({d:jf[k],a:jf[k+1],p:jf[k+2]});
       T.sort((x,y)=>y.d-x.d);const ok=T.filter(t=>!t.x&&t.d>=0),last={},cnt={all:ok.length};
@@ -49,16 +55,16 @@ function loadLeaf(li){const l=LEAF[li];if(l.st===2)return Promise.resolve(l);if(
       // 대표가: 면적대별(59·84·대형) 타입(전용면적)마다 최근 3건 평균 중 가장 비싼 값. 전체 면적은 거래가 가장 많은 면적대의 값
       const rep={};["59","84","L","etc"].forEach(b=>{const r=repOf(T.filter(t=>band(t.a)===b));if(r)rep[b]=r;});
       const tb=Object.keys(cnt).filter(k=>k!=="all"&&rep[k]).sort((x,y)=>cnt[y]-cnt[x])[0];rep.all=tb?rep[tb]:null;
-      const a={i:gi,name,li,umd,by,age:by?YEAR-by+1:null,T,J,K:K||null,ok,last,rep,cnt,es:es||[],pos,key:`${l.c}|${umd}|${nm0}`};AP[gi]=a;l.apts.push(a);}); // key는 저장한 관심단지가 남게 자료 글자 그대로
+      const a={i:gi,name,li,umd,by,age:by?YEAR-by+1:null,T,J,K:K||null,ok,last,rep,cnt,es:es||[],pos,key:`${l.c}|${umd}|${nm0}`};apts.push(a);} // key는 저장한 관심단지가 남게 자료 글자 그대로
     // 위치: 1=단지(OSM 이름 일치) 2=동 중심 근사 3=구 중심 근사
     const cos=Math.cos(l.lat*Math.PI/180),grp={};
-    l.apts.forEach(a=>{const p=a.pos;if(p&&p[2]===1){a.q=1;a.lat=p[0];a.lng=p[1];return;}
+    apts.forEach(a=>{const p=a.pos;if(p&&p[2]===1){a.q=1;a.lat=p[0];a.lng=p[1];return;}
       const key=p?p[0]+","+p[1]:"leaf",g=grp[key]=grp[key]||{c:p?[p[0],p[1]]:[l.lat,l.lng],n:0};
       const k=g.n++,r=(p?0.0005:0.0011)*Math.sqrt(k+1),th=k*2.39996;a.q=p?2:3;a.lat=g.c[0]+r*Math.sin(th);a.lng=g.c[1]+r*Math.cos(th)/cos;});
     // 동네 1위: 같은 동(법정동·읍면 리)에서 최근 1년 거래 LEAD_N건 이상인 단지가 2곳 이상일 때, 그중 ㎡당 중위 매매가가 가장 높은 곳(면적 상관없이 비교)
-    const byU={};l.apts.forEach(a=>{if(a.ok.length<LEAD_N||a.q===3)return;a._pm=med(a.ok.map(t=>t.p/t.a));(byU[a.umd]=byU[a.umd]||[]).push(a);});
+    const byU={};apts.forEach(a=>{if(a.ok.length<LEAD_N||a.q===3)return;a._pm=med(a.ok.map(t=>t.p/t.a));(byU[a.umd]=byU[a.umd]||[]).push(a);});
     Object.values(byU).forEach(as=>{if(as.length<2)return;as.sort((x,y)=>y._pm-x._pm);const a=as[0];a.lead={v:Math.round(a._pm),n:a.ok.length,of:as.length};});
-    l.st=2;l.fail=0;l.at=0;if(!LEAF.some(x=>x.fail>=LRETRY.length+1))failOff("leaf");return l;}).catch(e=>{l.st=0;l.p=null;console.error(e);
+    apts.forEach(a=>{AP[a.i]=a;});l.apts=apts;l.st=2;l.fail=0;l.at=0;if(!LEAF.some(x=>x.fail>=LRETRY.length+1))failOff("leaf");return l;}).catch(e=>{l.st=0;l.p=null;console.error(e);
       // 못 받으면: 지도 그리기에서 2초·6초 뒤 두 번만 더 해 보고, 그래도 안 되면 멈추고 '다시 시도' 안내(끝없이 다시 부르지 않게)
       l.fail=(l.fail||0)+1;const w=LRETRY[l.fail-1];l.at=Date.now()+(w||0);
       if(w!=null)setTimeout(()=>{if(map.getZoom()>=AZ)drawA();},w+50);
@@ -66,7 +72,9 @@ function loadLeaf(li){const l=LEAF[li];if(l.st===2)return Promise.resolve(l);if(
   return l.p;}
 const LRETRY=[2000,6000];
 function viewApts(b){const out=[],now=Date.now();LEAF.forEach(l=>{if(!l.bounds||!b.intersects(l.bounds))return;
-  if(l.st===2)out.push(...l.apts);else if(!l.st&&!(l.fail>LRETRY.length)&&!(l.at>now))loadLeaf(l.i).then(x=>{if(x&&map.getZoom()>=AZ)drawA();});});return out;}
+  if(l.st===2)out.push(...l.apts);else if(!l.st&&!(l.fail>LRETRY.length)&&!(l.at>now))loadLeaf(l.i).then(x=>{if(x)leafDraw();});});return out;}
+// 자료가 도착하면 가격표를 다시 그림: 여러 구가 잇달아 와도 한 프레임에 한 번만, 지도가 움직이는 중이면 멈춘 뒤 redraw가 그림
+let _ld=0,_mv=false;function leafDraw(){if(_ld)return;_ld=requestAnimationFrame(()=>{_ld=0;if(!_mv&&map.getZoom()>=AZ)drawA();});}
 // 자료 파일을 못 받았을 때 지도 위 작은 안내(다시 시도·닫기). 종류(k)마다 하나만
 function failNote(k,t,retry){let w=$(".fnotes");if(!w){w=document.createElement("div");w.className="fnotes";$("#app").appendChild(w);}
   let d=w.querySelector(`[data-k="${k}"]`);if(!d){d=document.createElement("div");d.className="fnote";d.dataset.k=k;d.setAttribute("role","alert");w.appendChild(d);}
@@ -84,6 +92,8 @@ const repTxt=r=>`최근 ${r.n}건 평균 · ${r.a}㎡ · ${dstr(r.d0).slice(2,7)
 
 // ── 지도 ──
 const map=L.map("map",{zoomControl:false,minZoom:7,maxZoom:19,attributionControl:true,preferCanvas:true,renderer:new DotCanvas({padding:.3,tolerance:4}),zoomSnap:1,wheelPxPerZoomLevel:90,markerZoomAnimation:false}).setView([37.50,126.98],10);
+// 표식·말풍선을 하나하나 따로 합성하지 않게(translate3d → translate). 가격표가 100장 넘게 저마다 층이 되면 지도를 끌 때마다 층을 모으는 일이 가장 오래 걸림. 칸(markerPane·tooltipPane) 하나만 층으로 둠(lean.css)
+[[L.Marker,"_setPos","_icon"],[L.Tooltip,"_setPosition","_container"]].forEach(([C,f,e])=>{const o=C.prototype[f];C.prototype[f]=function(p){o.call(this,p);const s=this[e]&&this[e].style;if(s&&s.transform)s.transform=s.transform.replace(/translate3d\(([^,]+),\s*([^,]+),\s*0(?:px)?\)/,"translate($1,$2)");};});
 // 확대·축소하는 동안 HTML 표식(가격표·이름표·말풍선)은 숨기고, 새 위치로 다시 그린 뒤(redraw) 보여 줌. 표식마다 따라 움직이는 계산·그리기를 아낌
 // (칸 자체의 투명도만 바꿔서 표식 하나하나의 모양 계산은 다시 하지 않음)
 const ZH=[map.getPane("markerPane"),map.getPane("tooltipPane")],zHide=on=>ZH.forEach(p=>{p.style.opacity=on?"0":"";});map.on("zoomstart",()=>zHide(true));
@@ -97,8 +107,8 @@ const cic=typeof cancelIdleCallback==="function"?cancelIdleCallback:clearTimeout
 function qStop(){if(_qh)cic(_qh);_qh=0;_q=[];}
 function qRun(dl){_qh=0;const t0=performance.now();_sch=true;
   try{do{const f=_q.shift();try{f();}catch(e){console.error(e);}}while(_q.length&&dl.timeRemaining()>2&&performance.now()-t0<10);}finally{_sch=false;}
-  if(_q.length)_qh=ric(qRun);else window.__perfAll=performance.now();}  // __perfA·__perfAll: 성능 측정용 시각(화면에는 안 씀)
-map.on("movestart",qStop);
+  if(_q.length)_qh=ric(qRun);else{window.__perfAll=performance.now();const v=txM();if(_fsV&&v!==_fsV){_fsV=v;redrawSoon();}}}  // __perfA·__perfAll: 성능 측정용 시각(화면에는 안 씀)
+map.on("movestart",()=>{_mv=true;qStop();});map.on("moveend",()=>{_mv=false;_mvT=performance.now();});
 // 배경: 외부 지도 서버 없이 OSM 자료로 직접 그림(큰 도로·물·녹지·경계만)
 map.attributionControl.addAttribution('지도 자료 &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors (ODbL)');
 // 배경: OSM 표준 지도(색을 연하게). 호갱노노 수준의 국내 지도는 브이월드·카카오 등 키가 필요한 서비스로 교체 검토
@@ -132,7 +142,8 @@ const hitB=(P,bx)=>P.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1]);
 const tw=(s,f)=>[...s].reduce((a,c)=>a+(c.charCodeAt(0)>0x2e80?f:c===" "?f*.3:f*.62),0);  // 글자 폭 어림(한글 = 글자 크기, 영문·숫자 0.62배)
 // 글자 크기 배율(휴대폰·웹뷰 '글자 크기'를 키우면 지도 이름표 글자도 커짐 → 겹침 상자도 이만큼 키움. 1~2배, 보통 1 = 예전 그대로).
 // 지도판 안 숨은 견본(인라인 100px 글자)의 계산된 크기로 잼. 브라우저 기본 글꼴 크기 설정(px 글자는 안 커짐)에는 반응하지 않음
-let _fsP=null;const txS=()=>{if(!_fsP){_fsP=document.createElement("i");_fsP.style.cssText="position:absolute;left:-999px;top:0;visibility:hidden;pointer-events:none;font-size:100px";map.getPane("markerPane").appendChild(_fsP);}
+// 값은 기억해 두고 씀(그릴 때마다 물으면 그때마다 화면 전체의 모양을 다시 계산함). 그리기가 다 끝난 한가한 때 다시 재서, 달라졌으면 한 번 더 그림
+let _fsP=null,_fsV=0;const txS=()=>_fsV||(_fsV=txM()),txM=()=>{if(!_fsP){_fsP=document.createElement("i");_fsP.style.cssText="position:absolute;left:-999px;top:0;visibility:hidden;pointer-events:none;font-size:100px";map.getPane("markerPane").appendChild(_fsP);}
   const v=parseFloat(getComputedStyle(_fsP).fontSize)/100;return v>1?Math.min(v,2):1;};
 // 직장 핀(.wpin '직장', 점 위에 39×23px) 자리: 구·시·단지 가격표·청약·회사 이름표가 피함(시도 단위 표는 빼고). 화면 좌표 [왼,위,오른,아래], 직장이 없으면 null
 const wBox=s=>{if(!S.work)return null;const p=map.latLngToContainerPoint([S.work.lat,S.work.lng]);return [p.x-19.5*s,p.y-23.5*s,p.x+19.5*s,p.y];};
@@ -175,13 +186,18 @@ function goMe(auto){if(!navigator.geolocation){if(!auto)alertBox("이 브라우�
     map.setView([la,lo],Math.max(map.getZoom(),14));},
    ()=>{if(!auto)alertBox("브라우저에서 위치 권한을 허용해 주세요");},{enableHighAccuracy:false,timeout:8000,maximumAge:600000});}
 // 마커 재사용: 같은 키·같은 모양이면 그대로 두고, 화면에서 빠진 것만 지움
-function syncM(g,C,items){const seen=new Set();
-  for(const it of items){seen.add(it.k);let m=C.get(it.k);
+// 새로 붙이는 일은 한 프레임에 6ms까지만 하고 나머지는 다음 프레임으로(지도를 놓거나 확대한 순간 한꺼번에 붙이면 화면이 멈춤). 지울 것은 바로 지움
+const SQ=new Map();let _sq=0;
+function sqRun(){_sq=0;const t0=performance.now();let n=0;
+  for(const [C,q] of SQ){while(q.i<q.add.length){if(n&&performance.now()-t0>6){_sq=requestAnimationFrame(sqRun);return;}n++;mkM(q.g,C,q.add[q.i++]);}SQ.delete(C);}}
+function mkM(g,C,it){const m=L.marker(it.ll,{icon:L.divIcon({className:"",html:it.h,iconSize:null}),zIndexOffset:it.z||0,interactive:!!it.c});m._h=it.h;
+  if(it.c)m.on("click",it.c);if(it.t)m.bindTooltip(it.t);g.addLayer(m);C.set(it.k,m);}
+function syncM(g,C,items){const seen=new Set(),add=[];SQ.delete(C);
+  for(const it of items){seen.add(it.k);const m=C.get(it.k);
     if(m&&m._h===it.h&&g.hasLayer(m)){if(m.options.zIndexOffset!==(it.z||0))m.setZIndexOffset(it.z||0);continue;}
-    if(m)g.removeLayer(m);
-    m=L.marker(it.ll,{icon:L.divIcon({className:"",html:it.h,iconSize:null}),zIndexOffset:it.z||0,interactive:!!it.c});m._h=it.h;
-    if(it.c)m.on("click",it.c);if(it.t)m.bindTooltip(it.t);g.addLayer(m);C.set(it.k,m);}
-  C.forEach((m,k)=>{if(!seen.has(k)){g.removeLayer(m);C.delete(k);}});}
+    if(m){g.removeLayer(m);C.delete(it.k);}add.push(it);}
+  C.forEach((m,k)=>{if(!seen.has(k)){g.removeLayer(m);C.delete(k);}});
+  if(add.length){SQ.set(C,{g,add,i:0});if(!_sq)sqRun();}}
 const CD=new Map(),CA=new Map(),CP=new Map(),CC=new Map();
 // 단지 작은 점: HTML 대신 지도 캔버스에 그림(dots.ts). 같은 단지·같은 색이면 그대로 둠
 const gAD=L.layerGroup().addTo(map),CAD=new Map();
@@ -199,6 +215,7 @@ function dbFit(it){const s=txS(),wb=map.getZoom()<SZ?null:wBox(s),pl=wb?[wb]:[],
   _lbl=pl;_aN++;return out;}
 function drawD(){
   const it=[];
+  if(S.hide.all&&(S.layer==="price"||map.getZoom()<SZ)){_lbl=[];_aN++;return syncM(gD,CD,it);}  // 매물 숨기기: 구·시 가격표도 숨김(급지·학군 같은 지표 색은 남김)
   if(map.getZoom()<SZ&&SIDOS.length){SIDOS.forEach(o=>{const m=o.med[sk()],v=m==null?"거래 적음":eokM(m);
     it.push({k:"s"+o.s,ll:[o.lat,o.lng],g:m==null?0:1,pr:m||0,n:(o.nn&&o.nn.all)||0,nl:o.s.length,vl:v.length,h:`<div class="db sd"><b>${o.s}</b><span>${v}</span></div>`,c:()=>map.setView([o.lat,o.lng],SZ+1)});});return syncM(gD,CD,dbFit(it));}
   const bD=map.getBounds().pad(.3);
@@ -228,6 +245,11 @@ const fdSz=a=>{const r=a.rep[sk()];return (FDJ?"매매 ":"")+(r?Math.floor(r.a)+
 function fdBadge(on){FDM.forEach((m,i)=>{const e=m.getElement();if(e)e.style.display=on&&on.has(i)?"none":"";});}
 /** 찾은 단지 표시를 지우고 원래 보던 면적으로 */
 function fdClear(){const ch=FD.size||S.szx;gFind.clearLayers();FD.clear();FDM.clear();FDJ=false;S.szx="";S.fdn=0;if(ch){redraw();railState();}}
+/** 매물 숨기기(오른쪽 '매물 숨김' 버튼): 가격표·점·찾은 단지 표시·청약 이름표·구·시 가격표를 한꺼번에 숨김. 지하철·학교·보고 있는 단지의 고리는 남김. 새로 열면 다시 보임 */
+function hid(on){S.hide.all=on;on?map.removeLayer(gFind):gFind.addTo(map);}
+function hideApts(){hid(!S.hide.all);redraw();railState();}
+/** 지도에서 단지를 보여 달라고 한 때(찾은 단지·청약 위치): 숨겨 두었으면 다시 보임 */
+function unhide(){if(S.hide.all){hid(false);redraw();railState();}}
 function drawA(){
   const it=[],dt=[],ts=txS(),wb=wBox(ts),aw=27*ts,ah=4+36*ts;if(map.getZoom()<AZ||S.hide.all){if(map.getZoom()>=AZ){_lbl=wb?[wb]:[];_aN++;lblAfter();}syncDots(dt);fdBadge();return syncM(gA,CA,it);}
   // 진행 중인 청약 이름표 자리는 먼저 비워 둠(가격표가 그 자리를 피함, M5)
@@ -252,7 +274,7 @@ function drawA(){
     const x=a._px-ox,y=a._py-oy,bx=[x-aw,y-ah,x+aw,y-4],hit=placed.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1]);
     if(hit&&!s){hc.add(e);continue;}
     if(labels++>=AMAX)continue;placed.push(m?[bx[0],bx[1]-9,bx[2]+9,bx[3]]:bx);if(m)fdOn.add(a.i);
-    it.push({k:a.i,ll:[a.lat,a.lng],h:`<div class="am ${cls}"><b>${eokM(p)}</b><small>${m?fdSz(a):a.age?a.age+"년차":""}</small>${m?`<i>${FD.get(a.i)}</i>`:""}</div>`,z:s?5000:m?4500:a.cnt.all,c:()=>openApt(a)});
+    it.push({k:a.i,ll:[a.lat,a.lng],h:`<div class="am ${cls}"><b>${eokM(p)}</b><small>${m?fdSz(a):a.age?a.age+"년차":""}</small>${m?`<u></u><i>${FD.get(a.i)}</i>`:""}</div>`,z:s?5000:m?4500:a.cnt.all,c:()=>openApt(a)});
   }
   for(const e of cand)if(hc.has(e)&&dots++<AMAX){const {a,f}=e;dt.push({k:"d"+a.i,ll:[a.lat,a.lng],col:e.m?"#6d3bf0":DOT_COL[f]||"#2b3a55",c:()=>openApt(a)});}
   // 다른 면적만 거래된 단지: 회색 가격표(그 면적의 최근 가격 + 면적). 겹치면 회색 점
@@ -353,7 +375,7 @@ function aplBox(o,s=txS()){const p=map.latLngToContainerPoint(o.ll),w=Math.max(3
 function aplLay(){if(!S.apl||!APL||!APL.rows||map.getZoom()<AZ)return {lab:[],rest:[]};const lab=[],rest=[],s=txS(),wb=wBox(s);
   aplGroups().sort((x,y)=>APR[x.k]-APR[y.k]||x.i-y.i).forEach(o=>{if(o.k==="end"){rest.push(o);return;}o.bx=aplBox(o,s);if(hitB(wb?[wb,...lab.map(x=>x.bx)]:lab.map(x=>x.bx),o.bx))rest.push(o);else lab.push(o);});
   return {lab,rest};}
-function drawApl(){if(same("apl",S.apl?vsig()+"|"+(APL&&APL.rows?APL.rows.length:"-")+"|"+_aN:"off"))return;_aplBx=[];if(!S.apl)return syncM(gApl,CP,[]);if(!APL){aplLoad();return;}if(!APL.rows)return syncM(gApl,CP,[]);
+function drawApl(){if(same("apl",S.apl&&!S.hide.all?vsig()+"|"+(APL&&APL.rows?APL.rows.length:"-")+"|"+_aN:"off"))return;_aplBx=[];if(!S.apl||S.hide.all)return syncM(gApl,CP,[]);if(!APL){aplLoad();return;}if(!APL.rows)return syncM(gApl,CP,[]);
   const z=map.getZoom(),it=[];if(z<12)return syncM(gApl,CP,it);
   const tip=o=>`청약 ${o.t} · ${esc(o.sn)}${o.more}`,go=o=>o.g.length>1?()=>aplSheet(o.g.map(x=>x[1])):()=>openApl(o.i),dot=o=>({k:"g"+o.i,ll:o.ll,z:o.k==="end"?3000:8000,h:`<div class="apld ${o.k}"></div>`,t:tip(o),c:go(o)});
   if(z<AZ){aplGroups().forEach(o=>{if(o.k!=="end")it.push(dot(o));});return syncM(gApl,CP,it);}
@@ -368,7 +390,7 @@ function aplSheet(only,h,me){if(!APL||!APL.rows){aplLoad().then(d=>{if(d)aplShee
   // k: 기록 칸 열쇠(지도 같은 자리 묶음은 묶음마다 따로 → 전체 목록에서 묶음을 열어도 전체 목록 칸이 덮이지 않음)
   showR("aplList",{asOf:APL.asOf,grp:!!pick,h:pick&&h||undefined,me:!!me,k:pick?"g"+[...pick].join(","):"",rows:rows.map(([r,i,[k,t]])=>({i,k,t,name:r[1].replace(/\(.*?\)/g,""),addr:r[2].split(" ").slice(0,3).join(" "),hh:r[8]||0,date:(r[10]||"").slice(5).replace("-","."),pub:r[7]==="국민",sp:(r[16]&&r[16].sp)||null,amt:(r[16]&&r[16].amt)||[],n:aplN(r)}))},"full");
   if(!S.apl){S.apl=true;redraw();}}
-function aplGo(i){const r=APL.rows[i];navHold(()=>{map.setView([r[3],r[4]],14);openApl(i);});}
+function aplGo(i){unhide();const r=APL.rows[i];navHold(()=>{map.setView([r[3],r[4]],14);openApl(i);});}
 // AI 대화가 쓰는 값: 받은 공고 자료(아직이면 null) · 지금 열려 있는 공고 화면의 번호
 const aplData=()=>APL&&APL.rows?APL:null,aplAt=()=>{const e=NAV.L[NAV.i];return e&&e.k==="apl"&&sheet.className&&e.d&&e.d.ix!=null?e.d.ix:null;};
 register({aplLoad,aplData,aplAt});
@@ -392,7 +414,8 @@ function redraw(){
   if(FLOW)return;
   const z=map.getZoom();zHide(false);  // 같은 작업 안에서 다시 그리므로 옛 위치 표식이 보이는 일은 없음
   if(z<AZ){map.addLayer(gD);drawD();syncM(gA,CA,[]);syncDots([]);setHint(S.layer==="grade"?GRADE_RULE:`${LAYERS[S.layer][1]} · 확대하면 단지별 시세`);}
-  else{map.removeLayer(gD);drawA();setHint(S.szx?`찾은 면적(${szNm(S.szx)}) 가격 · 위쪽 '찾은 ${S.fdn}곳 ✕'를 누르면 ${szNm(S.size)} 가격으로`:"단지 대표가(4층 이상 최근 3건 평균) · 점선 = 위치 근사");}
+  else{map.removeLayer(gD);drawA();if(!S.hide.all)setHint(S.szx?`찾은 면적(${szNm(S.szx)}) 가격 · 위쪽 '찾은 ${S.fdn}곳 ✕'를 누르면 ${szNm(S.size)} 가격으로`:"단지 대표가(4층 이상 최근 3건 평균) · 점선 = 위치 근사");}
+  if(S.hide.all&&(z>=AZ||z<SZ||S.layer==="price"))setHint("매물을 숨겼어요 · 오른쪽 '매물 보기'를 누르면 다시 보여요");
   window.__perfA=performance.now();
   // 나머지 층(생활시설·상업지역 포함)은 한가할 때 차례로. 새로 움직이기 시작하면(movestart) 남은 차례는 버림
   qStop();_q=[drawDev,drawLU,drawApl,drawAca,drawStn,drawJob,drawSch,drawReg,drawPoi,setZone];_qh=ric(qRun);
@@ -452,7 +475,7 @@ function tg(k){k==="sub"?setSub(!S.sub):setJob(!S.job);openPop("near");}
 function tZone(){S.zone=!S.zone;localStorage.ynZone=S.zone?"1":"0";setZone();openPop("near");if(S.zone&&map.getZoom()<14)alertBox("지도를 더 확대하면 상업지역이 보여요");}
 function tn(k){S.near[k]=!S.near[k];drawSch();openPop("near");}
 function tp(k){S.pol[k]=!S.pol[k];drawReg();openPop("policy");}
-function th(k){S.hide[k]=!S.hide[k];redraw();openPop("hide");}
+function th(k){k==="all"?hid(!S.hide.all):S.hide[k]=!S.hide[k];redraw();openPop("hide");}
 function tAca(){S.aca=!S.aca;drawAca();openPop("near");}
 function tApl(){S.apl=!S.apl;redraw();openPop("near");}  // 가격표가 청약 이름표 자리를 비우거나 되찾게 전체를 다시 그림
 window.YN={S,map,SIZES,AGES,PC,SCH_DT,prTxt,CHIP,AP,fn:API};dispatchEvent(new Event("yn:ready"));
@@ -808,7 +831,7 @@ async function findRun(o){o=o||{};if(S.szx)fdClear();const one=o.li!=null?LEAF[o
   FLAST={rows,area:ls.map(l=>l.f).slice(0,4).join("·")+(ls.length>4?` 외 ${ls.length-4}곳`:""),size:SIZES.find(x=>x[0]===S.size)[1],bon:S.bon,work:S.work?S.work.n.slice(0,12):"",at:Date.now(),pk,li:one?one.i:null};
   return FLAST;}
 /** 찾은 단지를 지도에 보라색 고리로 표시(눌러서 단지 열기) */
-function findMark(ids){fdClear();(ids||[]).slice(0,300).forEach(i=>{const a=AP[i];if(!a)return;
+function findMark(ids){if((ids||[]).length)unhide();fdClear();(ids||[]).slice(0,300).forEach(i=>{const a=AP[i];if(!a)return;
   L.circleMarker([a.lat,a.lng],{radius:15,color:"#7c4dff",weight:3,opacity:.9,fill:true,fillOpacity:0,bubblingMouseEvents:false}).bindTooltip(esc(a.name)).on("click",()=>openApt(a)).addTo(gFind);});}
 function findClear(){fdClear();}
 // ── 내 조건으로 찾기(참고용): 화면은 React(web/src/RankSheet.tsx), 거르기·점수는 rank.ts. 여기서는 단지 값만 만든다(조건 겹쳐 찾기와 같은 값 + 면적별 가격·전세가율, 가까운 큰 사업장·학원가, 구 통계) ──
@@ -848,7 +871,7 @@ async function rankRun(o){o=o||{};
   finally{S.work=ow;}
   return {rows,inView,area:ls.map(l=>l.f).slice(0,3).join("·")+(ls.length>3?` 외 ${ls.length-3}곳`:""),cm:o.cmw?o.cmw.n:S.work?S.work.n.slice(0,12):"",pk};}
 /** 순위 단지를 지도에 번호 붙인 보라색 가격표·고리로. sz: 찾은 면적(지도 전체의 가격도 이 면적으로), js: 전세로 찾음. fit이면 모두 보이게 옮기고 시트를 내림 */
-function rankMark(ids,fit,sz,js){const old=`${sk()}|${[...FD.keys()]}|${FDJ}`;gFind.clearLayers();FD.clear();FDM.clear();const pts=[];(ids||[]).slice(0,10).forEach((i,k)=>{const a=AP[i];if(!a)return;pts.push([a.lat,a.lng]);FD.set(i,k+1);
+function rankMark(ids,fit,sz,js){if((ids||[]).length)unhide();const old=`${sk()}|${[...FD.keys()]}|${FDJ}`;gFind.clearLayers();FD.clear();FDM.clear();const pts=[];(ids||[]).slice(0,10).forEach((i,k)=>{const a=AP[i];if(!a)return;pts.push([a.lat,a.lng]);FD.set(i,k+1);
   L.marker([a.lat,a.lng],{icon:L.divIcon({className:"",html:'<div class="fdr"></div>',iconSize:[34,34],iconAnchor:[17,17]}),zIndexOffset:-500}).bindTooltip(`${k+1}위 ${esc(a.name)}`).on("click",()=>openApt(a,szFa(a,sz))).addTo(gFind);
   const nm=L.marker([a.lat,a.lng],{icon:L.divIcon({className:"",html:`<div class="rkn">${k+1}</div>`,iconSize:[20,20],iconAnchor:[-4,26]}),zIndexOffset:8000}).on("click",()=>openApt(a,szFa(a,sz))).addTo(gFind);FDM.set(i,nm);});
   FDJ=!!js&&FD.size>0;S.szx=FD.size&&sz&&sz!==S.size?sz:"";S.fdn=FD.size;
@@ -958,6 +981,6 @@ getJ("data/core.json").then(c=>{initCore(c);grade();{const m=location.hash.match
 
 // React 부품이 call("이름")으로 부르는 함수
 register({fLead,navBack,navFwd,navBackN,chatLeave,srchLeave,ovClear,linkUi,admSheet,alertBox,aplGo,aplSheet,budChanged,budSheet,closePop,cmpSheet,cycleSize,fAge,fCM,fFit,fHH,fReset,fSize,favSheet,goApt,goLeaf,goMe,
-  goPlace,goSchool,goTab,hideSheet,flowHold,ideaSheet,openAptI,openApt,openPop,openTown,openRail,openApl,railState,redraw,searchFind,searchRetry,selName,setDev,setGrade,setTab,setWork,viewArea,
+  goPlace,goSchool,goTab,hideApts,hideSheet,flowHold,ideaSheet,openAptI,openApt,openPop,openTown,openRail,openApl,railState,redraw,searchFind,searchRetry,selName,setDev,setGrade,setTab,setWork,viewArea,
   tAca,tApl,tPoi,tZone,tg,th,tn,toggleFav,tp,workFind,openLeaf,openJob,schPop,loadLeaf,setLayer,setZoneOn,newsSeenAll,newsScan,goKey,findSheet,findRun,findMark,findClear,workSheet});
 

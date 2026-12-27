@@ -1,4 +1,4 @@
-// 지도 오른쪽 버튼(레이어·내 위치·급지 흐름)과 펼침 판
+// 지도 오른쪽 버튼(레이어·내 위치·급지 흐름·매물 숨김)과 펼침 판
 // - 필터 판: 검색칸 오른쪽 버튼(SearchBox)이 연다(pop "filter")
 // - 레이어 판: 오른쪽 '레이어' 버튼이 연다. 안에서 지도(색깔 기준)·주변·정책·숨김을 나눠 봄(pop "map"·"near"·"policy"·"hide")
 // 화면 배치 CSS(#sheet.full~.fab 등)가 형제 관계를 쓰므로 #app 안에 portal로 붙인다
@@ -128,7 +128,7 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
       <Opt on={hd.old} onClick={() => call("th", "old")}>30년 넘은 단지</Opt>
       <Opt on={hd.few} onClick={() => call("th", "few")}>거래 3건 미만</Opt>
       <Opt on={hd.ap} onClick={() => call("th", "ap")}>위치 근사 단지</Opt>
-      <Opt on={hd.all} onClick={() => call("th", "all")}>단지 가격 모두</Opt>
+      <Opt on={hd.all} onClick={() => call("th", "all")}>매물 모두</Opt>
     </>
   );
 }
@@ -139,7 +139,7 @@ export function RightMenu() {
   const flow = useFlowOn();
   const host = document.getElementById("app");
   if (!host) return null;
-  const act = yn ? active(yn.S) : {};
+  const act = yn ? active(yn.S) : {}, hidA = !!yn?.S.hide.all;
   const lay = isLay(open), layAct = LTABS.some(([k]) => act[k]);
   return createPortal(
     <>
@@ -148,6 +148,7 @@ export function RightMenu() {
           onClick={() => (lay ? call("closePop") : call("openPop", "map"))}><b><Icon n="layer" s={19} /></b>레이어</button>
         <button id="bMe" onClick={() => call("goMe", false)}><b><Icon n="pin" s={19} /></b>내 위치</button>
         <button id="bFlow" className={flow ? "open" : ""} aria-pressed={flow} onClick={flowToggle}><b><Icon n="hex" s={19} /></b>급지 흐름</button>
+        <button id="bHide" className={hidA ? "open" : ""} aria-pressed={hidA} title={hidA ? "매물 다시 보기" : "매물 가격표를 숨기고 지도만 보기"} onClick={() => call("hideApts")}><b><Icon n={hidA ? "eye" : "eyeoff"} s={19} /></b>{hidA ? "매물 보기" : "매물 숨김"}</button>
       </div>
       <div className={open ? `pop show${open === "filter" ? "" : " menu lay"}` : "pop"} id="pop">
         {open && yn && (open === "filter" ? <Panel k="filter" yn={yn} /> : (

@@ -354,7 +354,8 @@ table.cmp td:first-child,table.cmp th:first-child{position:sticky;left:0;backgro
 #app.flow .leaflet-map-pane>.leaflet-pane:not(.leaflet-tile-pane):not(.leaflet-flow-pane){visibility:hidden}
 #app.flow .leaflet-tile-pane{filter:grayscale(1) contrast(.88) brightness(1.06)}
 #app.flow .chips,#app.flow .hint,#app.flow .onb{display:none}
-.fab #bFlow{letter-spacing:-.5px}
+.fab #bFlow,.fab #bHide{letter-spacing:-.5px}
+#app.flow #bHide{display:none}
 /* 급지 흐름 판 자리(판을 못 받았을 때 안내도 같은 자리): 휴대폰은 AI 단추 위 아래쪽, 넓은 화면은 왼쪽 위 */
 .flowp{position:absolute;left:8px;right:8px;bottom:154px;z-index:770;box-sizing:border-box;background:#fff;border:1px solid var(--g2);border-radius:14px;box-shadow:0 4px 16px #0f172a2e;padding:4px 10px;font-size:12px;color:var(--t1);max-height:calc(100% - 210px);overflow:auto}
 @media (min-width:821px){.flowp{left:16px;right:auto;bottom:auto;top:calc(var(--toph,64px) + 12px);width:340px;max-height:calc(100% - var(--toph,64px) - 40px)}}
@@ -387,14 +388,18 @@ table.cmp td:first-child,table.cmp th:first-child{position:sticky;left:0;backgro
 .acb{display:block;width:100%;border:0;border-bottom:1px solid var(--g1);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}.acb .rkt{white-space:normal;line-height:1.35}.acb .rkp{font-size:12.5px!important;color:var(--rk)}.acb small{display:block;margin-top:3px;font-size:12px;color:var(--g3);line-height:1.4}
 .ast{margin:0 0 8px}.ast details{border-top:1px solid var(--g1)}.ast summary{padding:9px 0;font-weight:600;color:var(--t1);cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:8px}.ast summary::-webkit-details-marker{display:none}.ast summary::after{content:"";flex:none;width:7px;height:7px;margin:4px 4px 0 0;border:solid var(--g3);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.ast details[open]>summary::after{transform:rotate(-135deg);margin-top:8px}.ast details p{font-size:12.5px;color:var(--t2);margin:0 0 10px}
 /* 찾은 단지(rankMark): 보라색 가격표 + 번호, 천천히 깜빡임(2.6초에 한 번. 글자는 늘 또렷하게 바탕만 밝아졌다 어두워짐) */
-.am.fd:not(.sel){background:#6d3bf0;animation:fdb 2.6s ease-in-out infinite}
+.am.fd:not(.sel){background:#5a26dc}
+/* 밝은 바탕·테두리(u)의 투명도만 바꿈: 바탕색·그림자를 직접 움직이면 매 순간 다시 칠해서 지도가 무거워짐 */
+.am.fd u{display:none}.am.fd:not(.sel) u{display:block;position:absolute;inset:0;z-index:-1;border-radius:inherit;background:#9166ff;box-shadow:0 0 0 7px #7c4dff59;opacity:0;animation:fdb 2.6s ease-in-out infinite}
+.leaflet-marker-pane,.leaflet-tooltip-pane{will-change:transform}
+.leaflet-marker-icon{contain:layout style}
 .am.fd.ap{opacity:1}
 .am.fd i{position:absolute;right:-10px;top:-10px;min-width:18px;height:18px;box-sizing:border-box;border-radius:9px;background:#fff;color:#5b21d9;border:2px solid #6d3bf0;font:700 11px/14px var(--font-head,sans-serif);text-align:center}
-@keyframes fdb{0%,100%{background:#5a26dc;box-shadow:0 0 0 0 #7c4dff00,0 2px 5px #0f172a59}50%{background:#9166ff;box-shadow:0 0 0 7px #7c4dff59,0 2px 5px #0f172a59}}
+@keyframes fdb{0%,100%{opacity:0}50%{opacity:1}}
 .fdr{width:34px;height:34px;box-sizing:border-box;border-radius:50%;border:3px solid #7c4dff;cursor:pointer;animation:fdo 2.6s ease-in-out infinite}
 @keyframes fdo{0%,100%{opacity:1}50%{opacity:.25}}
 .chip.fdc{background:#6d3bf0;color:#fff;font-weight:700}.chip.fdc b{margin-left:3px;font-weight:400}
-@media (prefers-reduced-motion:reduce){.am.fd:not(.sel),.fdr{animation:none}}
+@media (prefers-reduced-motion:reduce){.am.fd:not(.sel) u,.fdr{animation:none}}
 /* 토지거래허가구역 안내 */
 .perl{margin:6px 0 2px;font-size:12.5px;color:#0b7285;background:#e6f7fa;border-radius:8px;padding:6px 10px;line-height:1.5}
 .perl summary{cursor:pointer;font-weight:600;color:#0b7285}.perl div{margin-top:4px;color:var(--t2);font-size:12px}.perl a{color:#0b7285;text-decoration:underline}

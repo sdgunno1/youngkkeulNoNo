@@ -6,8 +6,10 @@ export const $$ = (s: string) => document.querySelectorAll(s) as NodeListOf<any>
 // 공공·외부 자료 글자(가게 이름 등)는 지도 이름표에 HTML로 들어가기도 하므로, 읽을 때 < > 를 전각 ＜ ＞ 로 바꿔
 // 태그로 해석되지 않게 한다(보안: 자료에 섞인 스크립트 차단). 꺾쇠가 없는 파일은 그대로 빠르게 읽는다.
 const noTag = (_k: string, v: unknown) => (typeof v === "string" && /[<>]/.test(v) ? v.replace(/</g, "＜").replace(/>/g, "＞") : v);
-export const getJ = <T = any>(u: string): Promise<T> =>
+/** gate: 글자를 받은 뒤 해석하기 전에 기다릴 차례(큰 파일 여럿이 한꺼번에 와도 한 프레임에 몰리지 않게) */
+export const getJ = <T = any>(u: string, gate?: () => Promise<unknown>): Promise<T> =>
   fetch(u).then((r) => { if (!r.ok) throw new Error(u + " " + r.status); return r.text(); })
+    .then((t) => (gate ? gate().then(() => t) : t))
     .then((t) => (/[<>]/.test(t) ? JSON.parse(t, noTag) : JSON.parse(t)));
 /** 억 단위 숫자 → "3.65억" */
 export const eok = (v: number | null | undefined): string =>
