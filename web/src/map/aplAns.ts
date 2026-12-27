@@ -1,7 +1,7 @@
 // AI 대화의 청약 답 만들기(순수 함수). 공고는 apply.json 값 그대로, 계산은 청약 화면과 같은 apl.ts·policy.ts만 쓰고 여기서는 글과 표 모양만 만든다
 // - 된다·안 된다를 단정하지 않는다: 자격은 청약 화면과 같은 말(가능성 있음·확인 필요·해당 없음)로만 보여 준다
 // - 오늘(d, YYYY-MM-DD 한국 시간)은 부르는 쪽이 넘긴다
-import { INC, SP_IDX, areaTxt, depNeed, depRule, depRuleTxt, leafOf, noticeOf, pcShow, score, spIncome, spJudge, type AplMe, type Cond, type Notice, type SpKey, type St } from "./apl";
+import { INC, SP_IDX, areaTxt, depNeed, depOut, depOutTxt, depRule, depRuleTxt, leafOf, noticeOf, pcShow, score, spIncome, spJudge, type AplMe, type Cond, type Notice, type SpKey, type St } from "./apl";
 import { josa, type AptRef } from "./aptName";
 import { SRC, uwOf, val } from "./policy";
 import { CAPITAL, SIDO, sidoOf } from "./sido";
@@ -233,13 +233,15 @@ export const useTxt = (x: Used, ks: UseK[] = Object.keys(USE) as UseK[]): string
 export const meTxt = (m: Partial<AplMe>, _all?: boolean): string => useTxt({ m });
 /** '… 기준'과 다른 안내를 한 줄로 */
 const base = (use: string | undefined, ...a: (string | false | undefined)[]) => [use ? `${use} 기준` : "", ...a].filter(Boolean).join(" · ") || undefined;
+/** 아이나 모시는 부모님을 넣어 계산했으면: 빼야 하는 가족 한 줄 */
+const outAns = (m: AplMe, d: string): string[] => { if (m.own === "now") return []; const P = m.par > 0 && m.head === true, K = m.minors + m.adults > 0 && !!depOut("kid", d); return P ? [K ? "요양시설에 있거나 해외에 90일 넘게 있는 가족은 빼고 말해야 점수가 맞아요." : `부모님 가운데 ${depOut("par", d)}.`] : K ? ["해외에 90일 넘게 있는 자녀는 빼고 말해야 점수가 맞아요."] : []; };
 export function scoreAns(m: AplMe, x: Used, d: string, o: { unsaved: boolean; info?: string[] }): View {
   const known = x.m, s = score(m, d), S = val("score", d), one = (t: string, p: number, max: number, x: string): Row => ({ t, c: [{ v: `${p}점`, s: `/ ${max}점${x ? ` · ${x}` : ""}` }] });
   const hy = s.homeOwner ? "지금 집이 있음" : s.hy == null ? "30세 미만 미혼" : yrT(Math.floor(s.hy));
   return {
     t: `${s.total}점 / ${S.total}점`, info: o.info,
     rows: [one("무주택기간", s.hp, S.home, hy), one("부양가족", s.dp, S.dep, `${s.dn}명`), one("청약통장", s.acc, S.acct, `${m.acct ? yrT(m.acct) : "없음"}${s.sp ? " · 배우자 통장 더함" : ""}`)],
-    p: [...(s.homeOwner ? ["집이 있으면 가점제가 아니라 추첨제로만 들어가요."] : []), ...(m.par > 0 && m.head !== true ? ["모시는 부모님은 세대주일 때만 부양가족에 들어가요."] : [])],
+    p: [...(s.homeOwner ? ["집이 있으면 가점제가 아니라 추첨제로만 들어가요."] : []), ...(m.par > 0 && m.head !== true ? ["모시는 부모님은 세대주일 때만 부양가족에 들어가요."] : []), ...outAns(m, d)],
     note: base(useTxt(x, ["age", "mar", "kid", ...(known.par ? ["par", "head"] as UseK[] : []), "own", "acct", "sp"]), known.minors == null && "아이는 없는 것으로 계산했어요"),
     btns: [...(o.unsaved ? [SAVE] : []), SPQ, MINE, ...(known.par == null ? [PAR] : [])],
   };
@@ -321,7 +323,7 @@ export const homeYrAns = (d: string): View => ({
 });
 /** 부양가족에 드는 사람 */
 export const depFamAns = (d: string): View => ({
-  t: "부양가족은 배우자와, 같은 등본에 사는 부모님·미혼 자녀예요", p: ["부모님·조부모님(배우자 쪽 포함)은 내가 세대주이고 3년 이상 같은 등본일 때만 들어가요.", `${depRuleTxt(d)} 들어가요.`],
+  t: "부양가족은 배우자와, 같은 등본에 사는 부모님·미혼 자녀예요", p: ["부모님·조부모님(배우자 쪽 포함)은 내가 세대주이고 3년 이상 같은 등본일 때만 들어가요.", `${depRuleTxt(d)} 들어가요.`, depOutTxt(d)],
   btns: [{ t: "내 가점 계산", say: "내 청약 가점 몇 점이야?" }, { t: "출처", url: SRC.byl1.url }],
 });
 

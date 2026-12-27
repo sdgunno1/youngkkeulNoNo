@@ -4,7 +4,7 @@ import { findPlace, findRegion, parseChips, priGiven, type Places } from "./ai";
 import { blank, norm, readMoney, type Amt, type MoneyOpt } from "./money";
 import { flip } from "./neg";
 import { SIDO_OF } from "./sido";
-import { eok } from "./util";
+import { band, eok } from "./util";
 import { JALL, PRI0, PRI_KEYS, isJ, mergePri, type Chip, type ChipT, type Pri, type PriKey } from "./rank";
 
 /** 집값 예측·매수 권유를 묻는 말(답하지 않음). '회사야'·'전망 좋은 집'은 아님 */
@@ -303,7 +303,14 @@ export function readSay(t: string, P: Places, cur: Chip[] = [], mo: MoneyOpt = {
     if (!take(/((?:19|20)\d{2})\s*년(식)?\s*(이후|부터|넘은)[가-힣]{0,2}/, (m) => { const v = new Date().getFullYear() - +m[1] + 1; return v >= 1 && v <= 60 ? put({ t: "age", v }) : false; }))
       if (!take(/준\s*신축[가-힣]{0,2}/, () => put({ t: "age", v: 10 })))
         take(/신축[가-힣]{0,2}|새\s*아파트[가-힣]{0,1}/, () => put({ t: "age", v: 5 }));
-  if (!take(/국평[가-힣]{0,2}|국민\s*평형|3[0-5]\s*평[가-힣]{0,3}|(전용\s*)?84\s*(㎡|m2|제곱(미터)?|타입)?(형|로|짜리)?(?=\s|$|[,.?!은는])/i, () => put({ t: "size", v: "84" })))
+  // 단위를 붙인 다른 면적('85㎡'·'84.9㎡'·'전용 60'·'114타입')은 드는 면적대로. 그 면적대로 거를 수 없는 '85㎡ 초과'·'100㎡ 이하'는 앱에 없는 조건
+  const szU = take(/(전용\s*(?:면적\s*)?)?(\d{2,3}(?:\.\d+)?)\s*(㎡|m²|m2|제곱(?:미터)?|타입|형)?(?:형|대|짜리)?(?:\s*(이상|초과|넘는|넘은|이하|미만)[가-힣]{0,2})?(?:으로|로|은|는|이|의|도)?(?=\s|$|[,.?!])/i, (m) => {
+    const v = +m[2], b = v < 300 ? band(v) : "etc";
+    if (!(m[1] || m[3]) || /[\d.,]/.test(w[m.index! - 1] ?? "") || b === "etc" || ((v === 84 || v === 59) && m[3] !== "m²")) return false;
+    const c = m[4], up = !!c && /이상|초과|넘/.test(c);
+    if (c && (b === "L" ? !up : up)) r.chips.push({ t: "miss", v: `${m[2]}㎡ ${/넘/.test(c) ? "초과" : c}` }); else put({ t: "size", v: b as "59" | "84" | "L" });
+  });
+  if (!szU && !take(/국평[가-힣]{0,2}|국민\s*평형|3[0-5]\s*평[가-힣]{0,3}|(전용\s*)?84\s*(㎡|m2|제곱(미터)?|타입)?(형|로|짜리)?(?=\s|$|[,.?!은는])/i, () => put({ t: "size", v: "84" })))
     if (!take(/2[0-6]\s*평[가-힣]{0,3}|(전용\s*)?59\s*(㎡|m2|제곱(미터)?|타입)?(형|로|짜리)?(?=\s|$|[,.?!은는])|소형[가-힣]{0,2}|작은\s*평수/i, () => put({ t: "size", v: "59" })))
       take(/대형\s*(평수|평형|면적)?[가-힣]{0,2}|(4[0-9]|5[0-9]|6[0-9])\s*평[가-힣]{0,2}|큰\s*평수/, () => put({ t: "size", v: "L" }));
   take(/대단지[가-힣]{0,2}/, () => { if (!r.chips.some((c) => c.t === "hh")) put({ t: "hh", v: 1000 }); });

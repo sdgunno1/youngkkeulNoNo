@@ -13,7 +13,7 @@ import { readLink } from "./link";
 import { snap as nSnap, diff as nDiff, dpTxt, readAll as nRead } from "./news";
 import { ReTile } from "./tiles";
 import { commuteBase as cmBase, commuteMin, stnNear } from "./commute";
-import { repOf, aptVal, bandVal, areasOf, defFa, pickBand, jTxt } from "./aptVal";
+import { repOf, aptVal, bandVal, jrBand, areasOf, defFa, pickBand, jTxt } from "./aptVal";
 import { makeIx } from "./aptName";
 import { LOADF, readFavP } from "./favDlg";
 import { P5_S, P5_T, areaT, nearDevOf, stnsOf } from "./devDlg";
@@ -816,8 +816,8 @@ let ACAQ=null;
 /** pre: 채팅(AI로 찾기)에서 넘긴 조건·우선순위로 채워 열기 */
 function rankSheet(from,pre){setTab("bud");closePop();showR("rank",{from:from||"",pre:pre||undefined},"full");}
 /** 면적 묶음별 최근 매매가, 최근 1년 전세가율(매매·전세 각 3건 이상일 때만)과 전세 보증금 중위값(3건 이상일 때만)·건수 */
-const rkBands=a=>{const o={};["59","84","L","all"].forEach(k=>{const t=a.rep[k],inB=x=>k==="all"||band(x.a)===k,s=a.ok.filter(inB).map(x=>x.p),j=a.J.filter(x=>x.d>=0&&inB(x)).map(x=>x.p);
-  o[k]={p:t?t.p:null,jr:s.length>=3&&j.length>=3?Math.round(med(j)/med(s)*100):null,jm:j.length>=3?med(j):null,jn:j.length};});return o;};
+const rkBands=a=>{const o={};["59","84","L","all"].forEach(k=>{const t=a.rep[k],inB=x=>k==="all"||band(x.a)===k,j=a.J.filter(x=>x.d>=0&&inB(x)).map(x=>x.p);
+  o[k]={p:t?t.p:null,jr:jrBand(a,k).jr,jm:j.length>=3?med(j):null,jn:j.length};});return o;};
 const rkNear=(a,P,mx)=>{let best=null;P.forEach(p=>{if(Math.abs(p.lat-a.lat)>mx/111)return;const d=km(a,p);if(d<=mx&&(!best||d<best.d))best={n:p.n,d};});return best;};
 /** o.lis: 지역 칩의 구·시 번호(없으면 지금 지도 화면) · o.cmw: 출퇴근 기준 장소(없으면 내 직장) · o.bm: 최대 집값 함수(AI 대화에서 말한 돈, 없으면 저장한 내 예산) */
 async function rankRun(o){o=o||{};

@@ -1,6 +1,6 @@
 // apl.ts 자가 점검: 주택공급에 관한 규칙 별표1·특별공급 조항으로 손계산한 값과 비교
 // 실행: (web/) npx esbuild src/map/apl.check.ts --bundle --platform=node --log-level=warning | node
-import { ME0, homelessYears, homelessPts, depPts, acctPts, spAcctPts, score, specials, match, spIncome, spJudge, spTable, pcShow, rank1, noticeOf, leafOf, depNeed, depCond, areaOf, areaTxt, homeArea, dependents, depRuleTxt, depRuleNext, type AplMe, type AplData, type Notice, type BudFam } from "./apl";
+import { ME0, homelessYears, homelessPts, depPts, acctPts, spAcctPts, score, specials, match, spIncome, spJudge, spTable, pcShow, rank1, noticeOf, leafOf, depNeed, depCond, areaOf, areaTxt, homeArea, dependents, depRuleTxt, depRuleNext, depOut, depOutTxt, type AplMe, type AplData, type Notice, type BudFam } from "./apl";
 import { sidoOf, SIDOS } from "./sido";
 let bad = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -269,5 +269,9 @@ eq("2027-11-24 공고: 해외 체류 규칙 없음 → 3명", dependents(dm, "20
 eq("2027-11-25 공고: 해외 90일 넘은 1명 빠짐 → 2명", dependents(dm, "2027-11-25"), 2);
 eq("30세 이상 자녀 기준 1년 → 3년", [depRuleTxt("2027-11-24").startsWith("30세 이상 자녀는 1년"), depRuleTxt("2027-11-25").startsWith("30세 이상 자녀는 3년")], [true, true]);
 eq("바뀜 안내: 2027-11-24엔 있음, 2027-11-25부터 없음", [depRuleNext("2027-11-24").startsWith("2027-11-25 공고부터"), depRuleNext("2027-11-25")], [true, ""]);
+// 빼고 적을 가족 안내: 해외 체류를 따로 묻는 2027-11-25 공고부터는 해외 이야기를 빼서 두 번 빠지지 않게
+eq("빼고 적을 가족(지금)", [depOut("par", "2026-12-27"), depOut("kid", "2026-12-27")], ["요양시설에 있거나 해외에 90일 넘게 있었던 분은 빼요", "해외에 90일 넘게 있으면 빼요"]);
+eq("빼고 적을 가족(2027-11-25~)", [depOut("par", "2027-11-25"), depOut("kid", "2027-11-25"), depOutTxt("2027-11-25").includes("해외")], ["요양시설에 계신 분은 빼요", "", false]);
+eq("자세한 기준", ["노인요양시설", "최근 3년 안에 90일 넘게", "30세 이상은 최근 1년 안"].map((t) => depOutTxt("2026-12-27").includes(t)), [true, true, true]);
 console.log(bad ? `실패 ${bad}건` : "모두 통과");
 if (bad) throw new Error(`apl 점검 실패 ${bad}건`);

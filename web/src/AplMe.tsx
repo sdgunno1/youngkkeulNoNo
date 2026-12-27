@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { HBar, More } from "./viz";
 import { ResetBtn } from "./ui";
-import { ME0, score, specials, rank1, areaTxt, depRule, depRuleTxt, depRuleNext, ZONE_TXT, SP_IDX, INC, type AplMe, type Notice, type Sp, type St } from "./map/apl";
+import { ME0, score, specials, rank1, areaTxt, depRule, depRuleTxt, depRuleNext, depOut, depOutTxt, ZONE_TXT, SP_IDX, INC, type AplMe, type Notice, type Sp, type St } from "./map/apl";
 import { SIDOS, SIDO_LABEL } from "./map/sido";
 import { val, todayKST, type PKey } from "./map/policy";
 
@@ -102,7 +102,7 @@ function ScoreBox({ m, d }: { m: AplMe; d?: string }) {
       {s.homeOwner && <div className="cap">집이 있으면 가점제가 아니라 추첨제로만 들어가요(별표1 비고1)</div>}
       {m.head == null && m.par > 0 && <div className="cap">세대주인지 고르면 함께 산 부모·조부모를 부양가족에 넣어요(세대주일 때만 인정)</div>}
       <More t="계산 기준">
-        <div className="src">만 나이·햇수로 어림해 경계에서 1~2점 다를 수 있어요. 무주택기간은 나와 배우자 기준, 부모·조부모는 내가 세대주이고 3년 이상 같은 등본일 때만, {depRuleTxt(d)} 부양가족이에요. 미성년 때 든 통장은 최대 {M.max}년(2023년 이전분 {M.pre}년)만 인정돼요.{depRuleNext(d) && ` 바뀜 — ${depRuleNext(d)}.`}</div>
+        <div className="src">만 나이·햇수로 어림해 경계에서 1~2점 다를 수 있어요. 무주택기간은 나와 배우자 기준, 부모·조부모는 내가 세대주이고 3년 이상 같은 등본일 때만, {depRuleTxt(d)} 부양가족이에요. {depOutTxt(d)} 미성년 때 든 통장은 최대 {M.max}년(2023년 이전분 {M.pre}년)만 인정돼요.{depRuleNext(d) && ` 바뀜 — ${depRuleNext(d)}.`}</div>
       </More>
     </div>
   );
@@ -138,10 +138,10 @@ export function MyAplBox({ m, set, fold, open }: { m: AplMe; set: (p: Partial<Ap
             <option value="">모름</option><option value="1">1채</option><option value="2">2채 이상</option>
           </select></label>}
         <Tri label="최근 5년 안 당첨" sub="나·같은 등본 세대원 누구라도" v={m.win5} yes="있음" no="없음" on={(b) => set({ win5: b })} />
-        <N label="미성년 자녀 수" v={m.minors} on={(n) => set({ minors: n })} />
-        <N label="성인 미혼 자녀 수" sub="같은 등본" v={m.adults} on={(n) => set({ adults: n })} />
+        <N label="미성년 자녀 수" sub={depOut("kid", d)} v={m.minors} on={(n) => set({ minors: n })} />
+        <N label="성인 미혼 자녀 수" sub={["같은 등본", depOut("kid", d)].filter(Boolean).join(", ")} v={m.adults} on={(n) => set({ adults: n })} />
         <Sw label="2세 미만 자녀" sub="임신·입양 포함" v={m.baby} on={(b) => set({ baby: b })} />
-        <N label="함께 산 부모·조부모 수" sub="3년 이상 같은 등본, 배우자 쪽 포함" v={m.par} on={(n) => set({ par: n })} />
+        <N label="함께 산 부모·조부모 수" sub={`3년 이상 같은 등본, 배우자 쪽 포함. ${depOut("par", d)}`} v={m.par} on={(n) => set({ par: n })} />
         {m.par > 0 && <Sw label="그중 65세 이상 있음" v={m.par65} on={(b) => set({ par65: b })} />}
         {depRule(d).abroad && <N label="해외 90일 넘게 있었던 부모·자녀 수" sub="최근 3년 안 계속 체류(30세 미만 자녀가 지금 국내면 빼고)" v={m.abroad} on={(n) => set({ abroad: n })} />}
         <N label="내 청약통장 가입 햇수" step={0.5} v={m.acct} on={(n) => set({ acct: n })} />

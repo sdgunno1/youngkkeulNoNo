@@ -556,6 +556,12 @@ Promise.all([import("./dlg"), import("./aptName"), import("./aptAns"), import(".
   { const a = src("map/app.ts"), i = a.indexOf("function cmpSheet("), body = a.slice(i, a.indexOf("function alertBox", i)); eq("R12 비교 화면도 AI 답과 같은 함수", [/row\("전세가율",fmtJ\)/.test(body), /fmtJ=a=>\{const \w+=bandVal\(a,k\)\.jr;/.test(body)], [true, true]); }
   { const T3 = [tr(300, 84.9, 70000), tr(290, 84.9, 74000), tr(280, 84.9, 72000)]; eq("R12 3건이 안 되면 없음", [V.bandVal({ T: T3, J: jr(3, 49000), rep: {} }, "84").jr, V.bandVal({ T: T3, J: jr(2, 49000), rep: {} }, "84").jr, V.bandVal({ T: T3.slice(1), J: jr(3, 49000), rep: {} }, "84").jr], [68, null, null]); }
 
+  // 같은 면적대에 타입이 둘일 때: 비교 화면·찾기 목록도 단지 화면처럼 대표가를 낸 타입끼리 비교(고덕그라시움 37%와 35%)
+  { const a: import("./aptVal").AptV = { T: [tr(300, 84.9, 100000), tr(290, 84.9, 100000), tr(280, 84.9, 100000), tr(270, 84.2, 60000), tr(260, 84.2, 60000), tr(250, 84.2, 60000)], J: [...jr(3, 40000), { d: 200, a: 84.2, p: 45000 }, { d: 199, a: 84.2, p: 45000 }, { d: 198, a: 84.2, p: 45000 }], rep: {} };
+    a.rep["84"] = V.repOf(a.T); const d = V.aptVal(a, V.defFa(a, "84"));
+    eq("R12 전세가율은 단지 화면과 같은 타입", [d.jr, V.bandVal(a, "84").jr, V.jrBand(a, "84").jr, V.bandVal(a, "84").jmd], [40, 40, 40, 40000]);
+    eq("R12 거래 없는 면적대는 없음", V.jrBand(a, "59"), { jr: null, jmd: null }); }
+
   // ── R13 이름이 같은 두 단지 ──
   const hA = ref("헬리오시티", "가락동"), hB = ref("헬리오시티", "작동"), HH = "가락동 헬리오시티랑 작동 헬리오시티 비교";
   { const F: Facts = { ...F2, fs: [f(hA, { p: 250000, cm: 40 }), f(hB, { p: 50000, cm: 60, age: 10 })] };

@@ -4,6 +4,7 @@
 // 앱이 직접 읽는 말은 say.ts, 글 속 돈과 외부로 나가는 글은 money.ts
 import { CHIPS, PRI_KEYS, type Chip, type Pri, type Size } from "./rank";
 import { SIDO_OF } from "./sido";
+import { band } from "./util";
 
 /** 앱 자료의 장소 목록. lv: [번호, 시·도, 이름, 표시 이름] · st: [역 이름, 위도, 경도] · jb: [사업장 이름, 위도, 경도] */
 export interface Places { /** 구·시 번호별 [규제지역, 지방, 단지 수, 급지(0 = 거래 적음), 84㎡형 중위가(만 원)] */ rj?: [boolean, boolean, number, number?, (number | null)?][]; lv: [number, string, string, string][]; st: [string, number, number][]; jb: [string, number, number][] }
@@ -87,7 +88,7 @@ export function parseChips(raw: unknown, P: Places): Parsed | null {
     const inR = (x: unknown): x is number => isNum(x) && x >= def.min! && x <= def.max!;
     if (t === "bud") { out.push({ t: "bud" }); seen.add(t); continue; }
     if (t === "size") {
-      const sv = String(v);
+      const b0 = band(parseFloat(String(v))), sv = String(v) === "L" || b0 === "etc" ? String(v) : b0; // "85"·"84.9㎡"처럼 와도 드는 면적대로
       if (["59", "84", "L"].includes(sv)) { out.push({ t: "size", v: sv as Size }); seen.add(t); } else dropped++;
       continue;
     }

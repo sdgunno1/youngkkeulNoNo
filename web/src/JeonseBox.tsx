@@ -53,7 +53,7 @@ export function JeonseBox({ c }: { c: JeoIn }) {
             {r.few && ` · 각각 ${MIN_N}건 이상일 때만 비율 표시`}
           </div>
         )}
-        <div className="cap">HUG: 보증금이 시세의 {warn}%를 넘으면 피하는 게 좋아요 · 단지 평균이라 내 집과 다를 수 있어요</div>
+        <div className="cap">HUG: 보증금이 시세의 {warn}%를 넘으면 피하는 게 좋아요 · 같은 면적의 중위값이라 내 집과 다를 수 있어요</div>
       </div>
       <More t="HUG 보증 금액 조건 계산">
         <div className="form cform">

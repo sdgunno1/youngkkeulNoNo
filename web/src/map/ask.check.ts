@@ -125,6 +125,7 @@ Promise.all([import("./askDlg"), import("./aplAns"), import("./aplDlg"), import(
   ];
   const pts = (v: View | null) => (v?.rows ?? []).map((r) => parseInt(r.c[0].v));
   for (const [s, t, p] of SC) { const { v } = run(`${s}. 내 청약 가점 몇 점이야?`); eq(`가점 ${s}`, [v!.t, pts(v)], [`${t}점 / 84점`, p]); }
+  eq("빼야 하는 가족 한 줄", [run("38살, 혼인 5년, 아이 둘, 집 가진 적 없음, 통장 5년, 배우자 통장 없음. 가점 몇 점?").v!.p, run("40살 미혼, 통장 5년, 집 가진 적 없어요. 가점 몇 점?").v!.p], [["해외에 90일 넘게 있는 자녀는 빼고 말해야 점수가 맞아요."], []]);
   eq("집이 있으면 추첨제 줄", run(`${SC[4][0]}. 가점 몇 점?`).v!.p, ["집이 있으면 가점제가 아니라 추첨제로만 들어가요."]);
   {
     const ord = (as: string[]) => { let r = run("내 청약 가점 몇 점이야?"); const o = [q(r.st)]; for (const a of as) { r = run(a, {}, r.st); o.push(q(r.st) ?? r.v!.t); } return o; };

@@ -75,6 +75,17 @@ export function depRuleTxt(d?: string): string {
   return `30세 이상 자녀는 ${r.yrs}년 이상 같은 등본일 때만${r.abroad ? ", 최근 3년 안에 90일 넘게 계속 해외에 있었던 부모·자녀는 빠져요(30세 미만 자녀가 공고일에 국내면 예외)" : ""}`;
 }
 
+/** 부양가족에서 빼고 적을 사람(청약홈 청약가점계산기 기준, 2026-12-21 확인). 해외 체류를 따로 묻는 공고일(2027-11-25~)부터는 요양시설만 — 두 번 빠지지 않게 */
+export function depOut(who: "par" | "kid", d?: string): string {
+  const ab = depRule(d).abroad;
+  return who === "par" ? (ab ? "요양시설에 계신 분은 빼요" : "요양시설에 있거나 해외에 90일 넘게 있었던 분은 빼요") : ab ? "" : "해외에 90일 넘게 있으면 빼요";
+}
+/** 위 안내의 자세한 기준 */
+export function depOutTxt(d?: string): string {
+  return depRule(d).abroad ? "노인요양시설에 계신 부모·조부모는 부양가족이 아니니 빼고 적어요."
+    : "노인요양시설에 계시거나 최근 3년 안에 90일 넘게 계속 해외에 있었던 부모·조부모, 지금 90일 넘게 해외에 있는 자녀(30세 이상은 최근 1년 안)는 부양가족이 아니니 빼고 적어요(청약홈 가점계산기 기준).";
+}
+
 /** 다음에 바뀌는 부양가족 규칙(없으면 빈 글) */
 export function depRuleNext(d = todayKST()): string {
   const nx = P.dep30.find((e) => e.eff > d);

@@ -58,10 +58,17 @@ export function aptVal(a: AptV, fa: string | undefined) {
 /** 전세가율 아래 한 줄(단지 상세·AI 요약이 같은 글) */
 export const jTxt = (v: Pick<ReturnType<typeof aptVal>, "js" | "jmd" | "jFew" | "ok">): string =>
   !v.js.length ? "1년 전세 거래 없음" : v.jFew ? `거래가 적어 판단 어려움 (매매 ${v.ok.length}·전세 ${v.js.length}건)` : `전세 중위 ${eokM(v.jmd)} · ${v.js.length}건`;
-/** 비교 화면과 같은 면적대(59·84·대형) 값. jmd: 전세가율을 낸 1년 전세 중위 */
+/** 면적대(59·84·대형·all)의 전세가율과 1년 전세 중위: 단지 화면이 처음 고르는 타입(대표가를 낸 타입)끼리 비교해서 화면마다 같은 값이 나오게 함 */
+export function jrBand(a: AptV, k: string): { jr: number | null; jmd: number | null } {
+  const fa = defFa(a, k);
+  if (fa == null || (k !== "all" && band(+fa) !== k)) return { jr: null, jmd: null };
+  const J = a.J.filter((t) => t.d >= 0 && String(t.a) === fa).map((t) => t.p);
+  return { jr: jrOf(a.T.filter((t) => !t.x && t.d >= 0 && String(t.a) === fa).map((t) => t.p), J), jmd: med(J) };
+}
+/** 비교 화면의 면적대(59·84·대형) 값. jmd: 전세가율을 낸 1년 전세 중위 */
 export function bandVal(a: AptV, k: string) {
-  const T = a.T.filter((t) => !t.x && band(t.a) === k), T1 = T.filter((t) => t.d >= 0), J1 = a.J.filter((t) => t.d >= 0 && band(t.a) === k);
-  return { rp: a.rep[k] || null, last: T[0] as Tr | undefined, jr: jrOf(T1.map((t) => t.p), J1.map((t) => t.p)), jmd: med(J1.map((t) => t.p)), n: T1.length };
+  const T = a.T.filter((t) => !t.x && band(t.a) === k), T1 = T.filter((t) => t.d >= 0);
+  return { rp: a.rep[k] || null, last: T[0] as Tr | undefined, ...jrBand(a, k), n: T1.length };
 }
 
 export type BandK = "59" | "84" | "L";
