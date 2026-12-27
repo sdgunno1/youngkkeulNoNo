@@ -15,9 +15,9 @@ import type { STEPS } from "./jeonse";
 export type AplRow = [id: string, name: string, addr: string, lat: number, lng: number, ap: number, kind: string, pub: string, hh: number, ann: string, from: string, to: string, win: string, move: string, url: string, cap: boolean, sup?: { sp: number[]; amt: number[]; ty: string[] } | null];
 export interface AplData { asOf: string; rows: AplRow[] }
 /** 구·시(지도 자료, 번호 = 자리) */
-export interface AskLeaf { s: string; f: string; reg?: number; m?: number }
+export interface AskLeaf { s: string; f: string; reg?: number; m?: number; /** 급지(0 = 거래 적음) */ g?: number; /** 84㎡형 실거래 중위가(만 원) */ p84?: number | null }
 /** 앱 목록(app.ts rankPlaces)에서 구·시 이름·규제지역·수도권 여부 */
-export const leafsOf = (P: Places): AskLeaf[] => P.lv.map((l) => { const r = P.rj?.[l[0]]; return { s: l[1], f: l[3], reg: r?.[0] ? 1 : 0, m: r?.[1] ? 0 : 1 }; });
+export const leafsOf = (P: Places): AskLeaf[] => P.lv.map((l) => { const r = P.rj?.[l[0]]; return { s: l[1], f: l[3], reg: r?.[0] ? 1 : 0, m: r?.[1] ? 0 : 1, g: r?.[3] ?? 0, p84: r?.[4] ?? null }; });
 /** 접수 중 · 곧 접수 · 발표 대기 · 마감 */
 export type ASt = "on" | "pre" | "ann" | "end";
 

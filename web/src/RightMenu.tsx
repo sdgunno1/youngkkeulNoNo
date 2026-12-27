@@ -8,6 +8,7 @@ import { call, useYN, usePop, type Pair, type YN } from "./bridge";
 import { Icon } from "./viz";
 import { useFlowOn } from "./FlowHost";
 import { flowToggle } from "./map/flowMode";
+import { mapSize } from "./map/state";
 
 /** 레이어 판 안의 나눔 */
 const LTABS: Pair[] = [["map", "지도"], ["near", "주변"], ["policy", "정책"], ["hide", "숨김"]];
@@ -35,7 +36,7 @@ export function active(S: any): Record<string, boolean> {
     map: S.layer !== "price",
     filter: S.lead || S.size !== "84" || S.age !== "0" || S.nmin > 0 || S.hh > 0 || S.cm > 0 || S.fit || S.pmin > 0 || S.pmax < 40,
     near: S.poi.size > 0 || S.zone || S.aca || S.apl || S.sub || S.job || S.near.e || S.near.m || S.near.h,
-    policy: S.pol.reg || S.dev,
+    policy: S.pol.reg || S.pol.per || S.dev,
     hide: Object.values(S.hide).some(Boolean),
   };
 }
@@ -71,7 +72,7 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
       <>
         <button className="findp rkp1" onClick={() => call("rankSheet", "top")}>내 조건으로 찾기 <small>예산·출퇴근·학군으로 순위</small></button>
         <h5>동네 1위 <em>같은 동 ㎡당 실거래가 1위</em></h5><Seg items={[["0", "전체"], ["1", "동네 1위만"]]} cur={S.lead ? "1" : "0"} on={(v) => call("fLead", v)} />
-        <h5>면적</h5><Seg items={yn.SIZES} cur={S.size} on={(v) => call("fSize", v)} />
+        <h5>면적</h5><Seg items={yn.SIZES} cur={mapSize(S)} on={(v) => call("fSize", v)} />
         <PriceRange yn={yn} />
         <h5>입주</h5><Seg items={yn.AGES} cur={S.age} on={(v) => call("fAge", v)} />
         <h5>세대수</h5><Seg items={[["0", "전체"], ["300", "300+"], ["500", "500+"], ["1000", "1,000+"]]} cur={String(S.hh)} on={(v) => call("fHH", v)} />
@@ -116,7 +117,8 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
       <>
         <Opt on={p.reg} tip="투기과열지구·조정대상지역, __REGASOF__ 국토부 발표 기준" onClick={() => call("tp", "reg")}>규제지역</Opt>
         <Opt on={S.dev} onClick={() => { call("setDev", !S.dev); call("openPop", "policy"); }}>개발호재</Opt>
-        <div className="opt dis">토지거래허가 <small>준비 중</small></div>
+        <Opt on={p.per} tip="아파트 토지거래허가구역, 국토교통부·경기도 발표 기준" onClick={() => call("tp", "per")}>토지거래허가</Opt>
+        {p.per && <div className="opnote">청록 점선 안의 아파트는 계약 전에 시·군·구청 허가를 받아야 해요. 단지를 누르면 기간이 나와요.</div>}
         <div className="opt dis">정비구역 <small>준비 중</small></div>
       </>
     );

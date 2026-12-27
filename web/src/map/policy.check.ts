@@ -16,7 +16,7 @@ const eq = (name: string, got: unknown, want: unknown, tol = 1e-9) => {
 // ── 항목 형식: 시행일 오름차순, 공식 출처 https, 확인일
 for (const k of Object.keys(P) as PKey[]) {
   const L = P[k] as { eff: string; checked: string; src: { url: string } }[];
-  const okOrder = L.every((x, i) => i === 0 || L[i - 1].eff < x.eff), okSrc = L.every((x) => /^https:\/\//.test(x.src.url) && /^\d{4}-\d\d-\d\d$/.test(x.eff) && /^2026-12-2[346]$/.test(x.checked));
+  const okOrder = L.every((x, i) => i === 0 || L[i - 1].eff < x.eff), okSrc = L.every((x) => /^https:\/\//.test(x.src.url) && /^\d{4}-\d\d-\d\d$/.test(x.eff) && /^2026-12-2[3467]$/.test(x.checked));
   if (!okOrder || !okSrc) eq(`항목 형식 ${k}`, { okOrder, okSrc }, { okOrder: true, okSrc: true });
 }
 eq("모든 항목 형식(시행일 순서·https 출처·확인일)", bad, 0);

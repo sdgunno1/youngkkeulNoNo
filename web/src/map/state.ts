@@ -6,7 +6,8 @@ export interface Work { n: string; lat: number; lng: number }
 export interface State {
   poi: Set<string>; zone: boolean; aca: boolean; hh: number; cm: number; apl: boolean; pmin: number; pmax: number; nmin: number;
   near: Record<string, boolean>; pol: Record<string, boolean>; hide: Record<string, boolean>;
-  job: boolean; sub: boolean; size: string; age: string; fit: boolean;
+  job: boolean; sub: boolean; size: string;
+  /** 찾은 면적: 찾기 결과를 지도에 표시한 동안만 size 대신 씀(빈 값이면 size) */ szx: string; /** 지도에 표시한 찾은 단지 수 */ fdn: number; age: string; fit: boolean;
   /** 동네 1위(같은 동 ㎡당 실거래 중위가 1위) 단지만 보기 */ lead: boolean; layer: string; dev: boolean; sel: number | null; work: Work | null;
   /** 내 예산(localStorage "ynBud") */
   bon: boolean; inc: number; cash: number; first: boolean; hm: number; dual: boolean; nw: boolean; bb: boolean; k2: boolean;
@@ -21,7 +22,7 @@ export const BUD0: Pick<State, (typeof BUD_KEYS)[number]> = { bon: false, inc: 6
 
 export const S: State = {
   poi: new Set(JSON.parse(localStorage.ynPoi || "[]")), zone: localStorage.ynZone === "1", aca: false, hh: 0, cm: 0, apl: true, pmin: 0, pmax: 40, nmin: 0,
-  near: {}, pol: {}, hide: {}, job: false, sub: true, size: "84", age: "0", fit: false, lead: false, layer: "price", dev: false, sel: null,
+  near: {}, pol: {}, hide: {}, job: false, sub: true, size: "84", szx: "", fdn: 0, age: "0", fit: false, lead: false, layer: "price", dev: false, sel: null,
   work: ls<Work | null>("ynWork", null),
   ...Object.assign({ ...BUD0 }, ls("ynBud", {})),
   fav: new Set(JSON.parse(localStorage.getItem("ynFav2") || "[]")),
@@ -30,6 +31,8 @@ export const S: State = {
 /** localStorage "ynBud"에 저장할 칸(예전 저장본에 없는 칸은 위 기본값) */
 export const BUD_KEYS = ["bon", "inc", "cash", "first", "hm", "dual", "nw", "bb", "k2", "mpay", "rate", "yrs", "etc", "save", "goal", "ltype"] as const;
 export const CHIP = { bud: "내 예산 -", on2: false, apl: "청약", news: 0 };
+/** 지도에 지금 보이는 면적대 */
+export const mapSize = (s: Pick<State, "size" | "szx">) => s.szx || s.size;
 export const SIZES: Pair[] = [["84", "84㎡형"], ["59", "59㎡형"], ["L", "대형"], ["all", "전체 면적"]];
 export const AGES: Pair[] = [["0", "전체"], ["5", "5년 이내"], ["10", "10년 이내"], ["20", "20년 이내"], ["99", "20년 넘음"]];
 /** 생활시설 종류: [지도 표시 글자, 이름] */

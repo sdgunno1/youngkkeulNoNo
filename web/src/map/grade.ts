@@ -3,6 +3,8 @@
 // 점검: (web/) npx esbuild src/map/grade.check.ts --bundle --platform=node --log-level=warning | node
 /** 1급지로 두는 구(시군구 코드): 강남 · 서초 · 송파 · 용산 */
 export const TOP4: readonly string[] = ["11680", "11650", "11710", "11170"];
+/** 화면에 쓰는 이름 */
+export const TOP4_N = "강남·서초·송파·용산구";
 /** 2 · 3 · 4급지가 시작하는 84㎡형 중위가(만원, 이상). 마지막 값 아래는 5급지 */
 export const CUTS: readonly number[] = [120000, 90000, 60000];
 /** 구·시 급지 1~5. 84㎡형 값이 없으면 0(거래 적음) */

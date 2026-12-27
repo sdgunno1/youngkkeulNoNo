@@ -54,6 +54,9 @@ export const SRC = {
   pub6: { title: "공공주택 특별법 시행규칙 별표6", url: "https://www.law.go.kr/LSW/lsBylInfoPLinkR.do?bylSeq=18597867&lsiSeq=291921&viewerPopYn=Y" },
   gj: { title: "청약홈 공고 2026000447(국토교통부 주택기금과-13229 인용)", url: "https://static.applyhome.co.kr/ai/aia/getAtchmnfl.do?houseManageNo=2026000447&pblancNo=2026000447&atchmnflSeqNo=2050138&atchmnflSn=5" },
   reg: { title: "국토교통부 수도권 규제지역 유지(2026-12-18)", url: "https://www.molit.go.kr/USR/NEWS/m_72/dtl.jsp?lcmspage=1&id=95092762" },
+  per: { title: "국토교통부 토지거래허가구역 연장(2026-12-18)", url: "https://www.korea.kr/news/policyNewsView.do?newsId=148978329" },
+  per0: { title: "관계부처 합동 토지거래허가구역 지정(2025-10-15)", url: "https://www.korea.kr/news/policyNewsView.do?newsId=148950973" },
+  per3: { title: "국토교통부 규제지역 추가·경기도 허가구역 지정(2026-06-30)", url: "https://www.korea.kr/news/policyNewsView.do?newsId=148967354" },
 } satisfies Record<string, Src>;
 
 const e = <T,>(value: T, src: Src, eff: string, checked: string, o: Partial<Entry<T>> = {}): Entry<T> => ({ value, src, eff, checked, ...o });
@@ -165,6 +168,12 @@ export const P = {
     ["경기", "과천시|광명시|성남시 분당구|성남시 수정구|성남시 중원구|수원시 영통구|수원시 장안구|수원시 팔달구|안양시 동안구|용인시 수지구|의왕시|하남시", "2025-10-16"],
     ["경기", "화성시 동탄구|용인시 기흥구|구리시", "2026-07-01"],
   ] satisfies [Sd, string, string][]) as [string, string, string][] }, SRC.reg, "2025-10-16", C1, { note: "2025-10-15·2026-06-30 발표, 2026-12-18 유지 발표" })],
+  /** 아파트 토지거래허가구역: [시·도, 시·군·구('*' = 전부), 시작, 끝, 아파트만인지, 출처]. 강남·서초·송파·용산은 이보다 먼저 지정돼 시작일은 화면에 쓰지 않음 */
+  per: [e({ areas: ([
+    ["서울", "*", "2025-10-20", "2027-06-30", false, "per"],
+    ["경기", "과천시|광명시|성남시 분당구|성남시 수정구|성남시 중원구|수원시 영통구|수원시 장안구|수원시 팔달구|안양시 동안구|용인시 수지구|의왕시|하남시", "2025-10-20", "2027-06-30", false, "per"],
+    ["경기", "화성시 동탄구|용인시 기흥구|구리시", "2026-07-05", "2027-12-31", true, "per3"],
+  ] satisfies [Sd, string, string, string, boolean, "per" | "per3"][]) as [string, string, string, string, boolean, "per" | "per3"][] }, SRC.per, "2025-10-20", "2026-12-27", { note: "지정 2025-10-15 발표(SRC.per0), 2026-12-18 연장 발표. 허가 전 계약은 효력 없음(부동산거래신고법 제11조), 거주 2년(같은 법 시행령 제14조)", verify: "동탄·기흥·구리는 국토교통부 발표의 지정 계획과 2026-06-30 경기도 공고 보도로 확인. 공고 원문은 못 읽음" })],
   /** 위축지역(1순위 1개월·전국 청약) */
   wk: [e([] as string[], SRC.r27, "2026-11-24", C1, { verify: "위축지역 지정 목록을 공식 자료에서 확인 못 함" })],
 };
@@ -208,6 +217,11 @@ export const capAt = (p: number, d?: string) => (val("loanCap", d).find(([hi]) =
 /** 투기과열·청약과열 효력일(목록에 없으면 null) */
 export function regSince(s: string, f: string, d?: string): string | null {
   for (const [ss, ff, since] of val("reg", d).areas) if (ss === s && (ff === "*" || ff.split("|").includes(f))) return since;
+  return null;
+}
+/** 아파트 토지거래허가구역이면 끝나는 날·아파트만인지. 끝난 뒤에는 end(연장 확인 필요). 목록에 없거나 시작 전이면 null */
+export function permitOf(s: string, f: string, d: string = todayKST()): { until: string; apt: boolean; end: boolean; src: "per" | "per3" } | null {
+  for (const [ss, ff, a, z, apt, src] of val("per", d).areas) if (ss === s && a <= d && (ff === "*" || ff.split("|").includes(f))) return { until: z, apt, end: d > z, src };
   return null;
 }
 /** 인구감소지역인지(시·도 짧은 이름, 시·군·구 이름) */

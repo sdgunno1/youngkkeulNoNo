@@ -807,7 +807,7 @@ export function readReg(t0: string, P: Places, L: AskLeaf[]): Reg | null {
   if (/비\s*수도권|수도권\s*(밖|외|말고|제외|빼)|지방(?!소득|세)/.test(t)) return { ...LOC_F };
   // '경기 광주'·'광주시'는 경기 광주시(옛 광주광역시가 아님)
   const ws = t.replace(/경기(도)?\s*광주(시)?/g, "경기 ").split(/[\s,·/?!.~]+/).filter((x) => x && !/^광주시/.test(x)), sd = [...new Set(ws.map((x) => SIDO_OF[x] ?? SIDO_OF[strip(x)]).filter(Boolean) as string[])];
-  const r = readSay(t, P), rg = r.chips.flatMap((c) => (c.t === "region" ? [c] : [])), w = WIDE.find(([re]) => re.test(t));
+  const r = readSay(t, P), rg0 = r.chips.flatMap((c) => (c.t === "region" ? [c] : [])), rg = rg0.filter((c) => !rg0.some((y) => y !== c && y.li.length < c.li.length && y.v.startsWith(`${c.v} `) && y.li.every((i) => c.li.includes(i)))), w = WIDE.find(([re]) => re.test(t));
   const amb = !rg.length && r.amb ? r.amb.sd.map((s) => findRegion(`${s} ${r.amb!.n}`, P)).filter(Boolean) as { v: string; li: number[] }[] : [];
   if (/수도권/.test(t) && !rg.length) return { ...CAP_F };
   const li = [...new Set([...rg, ...amb].flatMap((c) => c.li))], of = new Set(li.map((x) => L[x]?.s)), more = sd.filter((x) => !of.has(x));

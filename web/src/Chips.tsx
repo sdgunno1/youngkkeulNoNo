@@ -3,6 +3,7 @@
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { call, useYN } from "./bridge";
+import { mapSize } from "./map/state";
 import { useScrollHint } from "./scrollHint";
 
 /** 크기가 바뀌면 다시 맞춤(탭 버튼 줄은 칩보다 늦게 붙을 수 있어, 처음 보일 때 지켜보기 시작) */
@@ -50,8 +51,9 @@ export function Chips() {
   return createPortal(
     <div className="chips" ref={ref}>
       {S?.bon && <button className="chip bud on2" id="cBud" onClick={() => { call("setTab", "bud"); call("budSheet"); }}>{C?.bud ?? "내 예산 -"}</button>}
+      {!!S?.fdn && <button className="chip fdc" id="cFound" onClick={() => call("findClear")} aria-label={`찾은 ${S.fdn}곳 표시 지우기`}>찾은 {S.fdn}곳 <b>✕</b></button>}
       <button className={`chip wk${S?.work ? " set" : ""}`} id="cWork" onClick={() => call("workSheet")} title={S?.work ? `직장: ${wn} (출퇴근 시간 계산에 씀)` : "직장 위치(출퇴근 시간 계산에 씀)"}>{S?.work ? `직장 ${wn.length > 9 ? wn.slice(0, 8) + "…" : wn}` : "직장 설정"}</button>
-      <button className="chip on" id="cSize" onClick={() => call("cycleSize")}>{yn ? yn.SIZES.find((x) => x[0] === yn.S.size)![1] : "84㎡형"}</button>
+      <button className="chip on" id="cSize" onClick={() => call("cycleSize")}>{yn ? yn.SIZES.find((x) => x[0] === mapSize(yn.S))![1] : "84㎡형"}</button>
       <button className={`chip${S?.layer === "grade" ? " on" : ""}`} id="cGrade" onClick={() => call("setGrade")}>급지</button>
       <button className="chip apl-c" id="cApl" onClick={() => call("aplSheet")}>{C?.apl ?? "청약"}</button>
     </div>,

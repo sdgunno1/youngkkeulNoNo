@@ -10,6 +10,7 @@ import { eokM } from "./util";
 import { man, per, ymd, type AskLeaf, type View } from "./aplAns";
 import type { Row } from "./aptAns";
 import { GRADE_SAY } from "./grade";
+import { areaK } from "./areaAns";
 
 const one = (t: string, v: string, s?: string): Row => ({ t, c: [{ v, ...(s ? { s } : {}) }] });
 const pct = (r: number) => `${Math.round(r * 100)}%`;
@@ -66,7 +67,7 @@ export function jeoSay(s: string, as: Amt[] = readMoney(s)): { dep: number | nul
 export type AskTo = "jeo" | "hug" | "reg";
 export function askTo(s: string, as?: Amt[]): { to: AskTo; dep: number | null } | null {
   if (isHug(s)) return { to: "hug", dep: null };
-  if (isReg(s)) return { to: "reg", dep: null };
+  if (areaK(s)) return { to: "reg", dep: null }; // 규제지역·허가구역·급지는 단지가 있는 구·시로 답함
   if (isSteps(s) && !/사기|깡통/.test(s)) return null;
   const j = jeoSay(s, as);
   return j ? { to: "jeo", dep: j.dep } : null;
@@ -190,7 +191,7 @@ export const isReg = (s: string) => REG_RE.test(s) && !/대출|한도|취득세|
 export const regAll = (s: string) => /어디|어느|목록|전체|전부|현황|몇\s*곳|지정된/.test(s) && !/여기|거기|이\s*(단지|아파트|집|동네|지역|곳)/.test(s);
 const ltvT = (d: string) => { const L = val("ltv", d); return `집값 대비 대출 한도(LTV)는 규제지역 ${pct(L.reg)}, 비규제지역 ${pct(L.base)}예요.`; };
 /** 수원시 장안구·수원시 팔달구 → 수원시 장안·팔달구 */
-function guT(fs: string[]): string {
+export function guT(fs: string[]): string {
   const by = new Map<string, string[]>();
   for (const f of fs) { const [c, g] = f.split(" "), k = g ? c : ""; by.set(k, [...(by.get(k) ?? []), g ?? c]); }
   return [...by].map(([c, gs]) => (c ? `${c} ${gs.map((x, i) => (i < gs.length - 1 ? x.replace(/구$/, "") : x)).join("·")}` : gs.join(", "))).join(", ");
@@ -230,6 +231,7 @@ const TERMS: Term[] = [
   { n: "스트레스 금리", re: /스트레스\s*(금리|DSR)?/i, t: "금리가 오를 때를 대비해 DSR을 계산할 때만 더하는 금리예요. 실제로 내는 이자는 그대로예요.", v: (d) => `지금은 변동금리 기준 수도권·규제지역 ${+stressAdd(true, "var", 30, d).toFixed(2)}%p, 지방 ${+stressAdd(false, "var", 30, d).toFixed(2)}%p를 더해요.`, url: SRC.stress.url },
   { n: "LTV", re: /LTV|엘티브이|담보\s*인정/i, t: "집값에서 대출이 차지하는 비율이에요.", v: (d) => { const L = val("ltv", d); return `지금 한도는 규제지역 ${pct(L.reg)}, 비규제지역 ${pct(L.base)}예요.`; }, url: SRC.ltv.url },
   { n: "전세가율", re: /전세가율/, t: "매매가에서 전세 보증금이 차지하는 비율이에요. 앱은 최근 1년 실거래 중위값으로 계산해요.", v: () => `HUG는 보증금이 시세의 ${pct(HUG_WARN)}를 넘는 집은 피하라고 안내해요.`, url: SRC.hugWarn.url },
+  { n: "토지거래허가구역", re: /토지\s*거래\s*허가(\s*(구역|제|제도|지역))?|토허(\s*(구역|제|지역))?/, t: "집을 사기 전에 시·군·구청 허가를 먼저 받아야 하는 곳이에요.", v: () => "허가 없이 맺은 계약은 효력이 없고, 산 뒤 2년은 직접 살아야 해요.", url: SRC.per0.url, say: ["어디인지 보기", "토지거래허가구역 어디야?"] },
   { n: "급지", re: /급지/, t: "구·시를 집값 수준으로 나눈 5단계예요.", v: () => GRADE_SAY },
   { n: "근저당", re: /근저당(권)?/, t: "집주인 빚 가운데 전세 보증금보다 먼저 돌려받는 대표적인 선순위채권이에요. 등기부등본 을구에 적혀 있어요.", v: (d) => `HUG 보증은 이런 빚이 주택가격의 ${pct(hugRule(d).senior)} 이하일 때만 돼요.`, url: SRC.hug.url },
   { n: "선순위채권", re: /선순위(\s*채권)?/, t: "전세 보증금보다 먼저 돌려받는 빚이에요. 집주인의 근저당이 대표적이고 등기부등본 을구에 적혀 있어요.", v: (d) => `HUG 보증은 이 빚이 주택가격의 ${pct(hugRule(d).senior)} 이하일 때만 돼요.`, url: SRC.hug.url },

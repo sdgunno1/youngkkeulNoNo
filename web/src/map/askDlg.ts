@@ -12,7 +12,8 @@ import { CAPITAL } from "./sido";
 import { readMoney } from "./money";
 import { CARDS, FULL, atAns, budOne, depAns, depFamAns, focAns, fullAns, homeYrAns, incAns, laterAns, laterAsk, laterMe, laterNo, laterTwo, listAns, matchAns, nmOf, noHomeAns, stOf, noticeAns, ntOf, pick, rank1Ans, rankAns, scoreAns, spAns, supOne, tyAns, useTxt, whenAns, type ABtn, type AplData, type AskLeaf, type Filt, type NFoc, type SpR, type UseK, type View } from "./aplAns";
 import { areaIn, findNotice, focN, gotMe, labels, laterKid, laterOf, mergeF, nthOf, onlyAmt, onlyFoc, onlyReg, otherOf, pickOne, readFilt, readHome, readMe, readReg, resOf, spOf, spread, supOf, type Later, type MeQ, type MeRead } from "./aplDlg";
-import { HUG0, REG_RE, hugAns, hugAsk, hugNeed, hugRead, isHug, isJLoan, isReg, isStamp, isSteps, jLoanAns, noTerm, noTermAns, regAll, regAns, stampAns, stepOne, stepsAns, termAns, type Hug, type HugQ } from "./jeoDlg";
+import { HUG0, REG_RE, hugAns, hugAsk, hugNeed, hugRead, isHug, isJLoan, isStamp, isSteps, jLoanAns, noTerm, noTermAns, regAll, stampAns, stepOne, stepsAns, termAns, type Hug, type HugQ } from "./jeoDlg";
+import { areaAns, areaK, type AreaK } from "./areaAns";
 
 /** 대화 바깥에서 넘겨받는 것 */
 export interface AskEnv {
@@ -29,7 +30,7 @@ export type Q = { k: "me"; f: MeQ } | { k: "apl"; ids: number[] } | { k: "hug"; 
 /** 하려던 일. t 특공 유형, i 공고 번호(null이면 공고와 상관없이) */
 export type Goal =
   | { k: "find" } | { k: "one"; foc: NFoc | null } | { k: "score"; /** 앞날의 가점(없으면 지금) */ at?: Later } | { k: "sp"; t: SpKey | null; i: number | null } | { k: "inc"; t: SpKey | null; i: number | null } | { k: "rank"; i: number | null }
-  | { k: "match"; bud: boolean; area: boolean } | { k: "dep"; res: string | null; area: number | null } | { k: "hug" } | /** 곁들여 물은 것. bk 그전에 보던 공고·목록·계산 */ { k: "reg"; bk?: Goal } | { k: "etc"; bk?: Goal };
+  | { k: "match"; bud: boolean; area: boolean } | { k: "dep"; res: string | null; area: number | null } | { k: "hug" } | /** 곁들여 물은 것. bk 그전에 보던 공고·목록·계산 */ { k: "reg"; bk?: Goal; /** 물은 것(없으면 규제지역) */ w?: AreaK } | { k: "etc"; bk?: Goal };
 export interface AskSt {
   /** 들은 내 이야기(있는 칸만) */ me: Partial<AplMe>; /** 지금 무주택이라고만 들음 */ nh: boolean; /** 집이 있거나 있었다고만 들음 */ own2: boolean; /** 부모님과 산다고만 들음 */ parQ: boolean; /** 예전 집을 가졌던 사람이 배우자라고 들음 */ spPast?: boolean; /** 통장이 1년이 안 됐다고만 들음(몇 개월인지 모름) */ aLow?: boolean; /** 65세 이상 부모님을 모신다고만 들음(몇 분인지 모름) */ par1?: boolean; /** 모른다고 한 것 */ unk: MeQ[];
   /** 세전 연봉(만 원) */ inc: number | null; hm: number | null; dual: boolean | null;
@@ -403,15 +404,15 @@ function topic(st: AskSt, s: string, e: AskEnv, r: MeRead, ov: Ov): AskStep | nu
   // 1) 용어
   if (isStamp(s)) return tell(stampAns());
   const so = /찾|구하|이하|이내|근처|깨끗|아파트|단지|매물|추천/.test(s) ? null : stepOne(s); if (so) return tell(so);
-  const tm = termAns(s, d); if (tm) return tell(tm);
+  const ak = areaK(s), tm = ak === "gr" && /[2-5]\s*급지/.test(s) ? null : termAns(s, d); if (tm) return tell(tm);
   if (noTerm(s)) return tell(noTermAns());
-  // 2) 규제지역
-  if (isReg(s)) {
+  // 2) 규제지역·토지거래허가구역·급지
+  if (ak) {
     const at0 = k0 === "one" ? st.cur : e.apl, g = readReg(s, P, L), li = g?.li ?? (g?.sd ? L.map((l, i) => (g.sd!.includes(l.s) ? i : -1)).filter((i) => i >= 0) : null), one = !g && !regAll(s) && (e.apt ? [e.apt.li] : at0 != null && e.A && (HERE.test(s) || !k0 || k0 === "one" || opened(st, e)) ? [L.findIndex((l) => l.f === ntOf(e.A!.rows[at0], L).sgg)] : null);
-    st.goal = side("reg"); st.q = null;
-    return { st, v: one && one[0] >= 0 ? regAns(one, L[one[0]].f, L, d) : regAns(li, g?.rn ?? "", L, d) };
+    st.goal = { ...side("reg"), w: ak } as Goal; st.q = null;
+    return { st, v: one && one[0] >= 0 ? areaAns(ak, s, one, L[one[0]].f, L, d) : areaAns(ak, s, li, g?.rn ?? "", L, d) };
   }
-  if (g0?.k === "reg" && onlyReg(s, P)) { const g = readReg(s, P, L); if (g) return { st: { ...st, goal: g0, q: null }, v: regAns(g.li ?? (g.sd ? L.map((l, i) => (g.sd!.includes(l.s) ? i : -1)).filter((i) => i >= 0) : null), g.rn ?? "", L, d) }; }
+  if (g0?.k === "reg" && onlyReg(s, P)) { const g = readReg(s, P, L); if (g) return { st: { ...st, goal: g0, q: null }, v: areaAns(g0.w ?? "reg", "", g.li ?? (g.sd ? L.map((l, i) => (g.sd!.includes(l.s) ? i : -1)).filter((i) => i >= 0) : null), g.rn ?? "", L, d) }; }
   // 3) 전세보증보험 · 4) 계약 때 확인할 것 · 5) 단지 없이 전세 위험
   if (isHug(s) && !(e.apt && /얼마\s*(야|예요|에요)/.test(s))) {
     const w = s.replace(/전세\s*보증\s*보험|보증\s*보험|반환\s*보증|전세\s*보증(?!금)/g, (x) => " ".repeat(x.length)); st.hug = hugRead(w, k0 === "hug" && !/\d/.test(w) ? st.hug : HUG0, null).h; setMetro(st, w, e);
@@ -583,7 +584,7 @@ function turn0(st0: AskSt, s0: string, e: AskEnv): AskStep | null {
       st.list = q.ids; st.f = {}; st.goal = { k: "find" }; st.q = null; return { st, v: focAns(e.A, q.ids, e.d, e.L, g.foc ?? "date") };
     }
   }
-  if (q?.k === "hug" && !(APL.test(s) || REG_RE.test(s) || termAns(s, e.d) || (NOHUG.test(s) && !isHug(s)))) {
+  if (q?.k === "hug" && !(APL.test(s) || (REG_RE.test(s) || !!areaK(s)) || termAns(s, e.d) || (NOHUG.test(s) && !isHug(s)))) {
     // 이름표 없는 금액은 그 금액을 물었을 때만, 다른 말이 섞였으면 다른 대화의 말이 아닐 때만 답으로 봄
     const x = hugRead(s, st.hug, q.f), was = st.hug.metro, amt = /공시|시세|KB|매매가|실\s*거래가|감정가|집값|근저당|선순위|융자|빚|보증금|전세|월세/i.test(s) || (q.f === "sen" && /빌렸|빌린|잡혀|잡힌|은행|집주인|임대인|등기/.test(s)), ok = x.got && (q.f === "metro" ? amt || x.h.metro !== was : onlyAmt(s) || amt || !e.other?.(s));
     if (ok) st.hug = x.h;
@@ -601,7 +602,7 @@ function turn0(st0: AskSt, s0: string, e: AskEnv): AskStep | null {
   const oth = mq === "par" || mq === "parN" ? null : otherOf(s, { par: (st.me.par ?? 0) > 0 || st.parQ, on: !!q || (!!st.goal && CTX.has(st.goal.k)) });
   if (oth && (q?.k === "me" || APL.test(s) || /순위|통장/.test(s) || (st.goal && CTX.has(st.goal.k))) && !HOMEQ.test(s) && !e.busy) return othAns(st0, e, oth);
   // '아니 광명 7억 이하 보여줘'의 '아니'는 답이 아님
-  const rest = s.replace(YESNO, ""), askT = asks && (APL.test(s) || isHug(s) || REG_RE.test(s) || !!e.other?.(rest)), turn = !!mq && (askT || (rest !== s && (/^\s*[?？]|뭐(?!가)|왜|무슨|뜻/.test(rest) || (rest.length > 3 && !gotMe(readMe(rest, mq, e.d, true)) && !!e.other?.(rest)))));
+  const rest = s.replace(YESNO, ""), askT = asks && (APL.test(s) || isHug(s) || (REG_RE.test(s) || !!areaK(s)) || !!e.other?.(rest)), turn = !!mq && (askT || (rest !== s && (/^\s*[?？]|뭐(?!가)|왜|무슨|뜻/.test(rest) || (rest.length > 3 && !gotMe(readMe(rest, mq, e.d, true)) && !!e.other?.(rest)))));
   const t1 = spOf(s), other1 = !!t1 && st.goal?.k === "sp" && st.goal.t !== t1 && (TYPEQ.test(s) || (CAN.test(s) && asks));
   const r = readMe(s, mq ?? (st.goal?.k === "inc" && /^\s*(가족\S*\s*)?(\d|[한두세네]|다섯|여섯)\s*(명|인|식구)\S*\s*[?!.]*$/.test(s) ? "hm" : st.goal?.k === "rank" && /^\s*\d+\s*(년|개월|달)(\s*\d+\s*개월)?\s*(더\s*)?[가-힣]{0,6}\s*[?!.]*$/.test(s) ? "acct" : null), e.d, turn), got = gotMe(r) || !!readHome(s, e.P, e.L, e.d).res; // '부산 살아요'까지
   if (mq === "acct" && st.aLow && r.me.acct != null && r.me.acct >= 1 && r.me.acct <= 11 && !/년|살/.test(s)) r.me.acct = Math.round((r.me.acct / 12) * 100) / 100; // 몇 개월인지 물었으니 '5'는 다섯 달
@@ -610,7 +611,7 @@ function turn0(st0: AskSt, s0: string, e: AskEnv): AskStep | null {
   if (mq === "sido") { const g = readReg(s, e.P, e.L), v = resOf(g, s, e.L, e.d); if (v) { st.me.sido = v; return go(st, e, ov, r.info); } if (g?.rn === "전남광주" || (g?.sd ?? []).includes("전남광주")) return { st, v: { t: "광주예요, 전남이에요?", btns: b("광주", "전남") } }; }
   // 물어본 것의 답(다른 것을 새로 묻는 말이면 주제부터)
   const did = mq != null && (answered(mq, r, st) || (idk && OKUNK.includes(mq)));
-  if (did && !other1 && !(asks && (APL.test(s) || isHug(s) || REG_RE.test(s) || (HOMEQ.test(s) && !!e.other?.(s))))) return go(st, e, ov, r.info);
+  if (did && !other1 && !(asks && (APL.test(s) || isHug(s) || (REG_RE.test(s) || !!areaK(s)) || (HOMEQ.test(s) && !!e.other?.(s))))) return go(st, e, ov, r.info);
 
   const v = topic(st, s, e, r, ov);
   if (v) return v;

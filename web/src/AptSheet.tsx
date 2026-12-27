@@ -46,7 +46,7 @@ export function NewsBox({ v }: { v: NewsV }) {
 export interface Chip { ic: string; t: string; tip: string; go: { school?: string; la?: number; lo?: number; n?: string } }
 export interface Apt {
   /** s 시·도 · go 열면서 바로 보일 칸(바로 열기 링크) */
-  i: number; key: string; s: string; go: "cost" | "jeonse" | null; news: NewsV | null; name: string; grade: string; f: string; umd: string; age: number | null; reg: boolean; approx: boolean; nopos?: boolean; lead?: string | null; fav: boolean;
+  i: number; key: string; s: string; go: "cost" | "jeonse" | null; news: NewsV | null; name: string; grade: string; f: string; umd: string; age: number | null; reg: boolean; /** 아파트 토지거래허가구역(아니면 null) */ per: { until: string; end: boolean; apt: boolean; url: string } | null; approx: boolean; nopos?: boolean; lead?: string | null; fav: boolean;
   sizes: string[]; fa: string; big: string; lastSub: string; lastT?: string; med: string; cnt: number; chart: string;
   peak: { v: string; s: string } | null; jr: string; jSub: string;
   K: { hh: number; dong: number; ym: string; fl: number; park: number; kind: string } | null;
@@ -106,6 +106,12 @@ export function AptSheet({ a }: { a: Apt }) {
             : a.approx && <> <span className="tag" title="지도 위치는 동·지번 대표점 근사">위치 근사</span></>}
         </div>
         {a.lead && <div className="leadl">👑 {a.lead}</div>}
+        {a.per && (
+          <details className="perl">
+            <summary>토지거래허가구역 · 계약 전에 시·군·구청 허가</summary>
+            <div>허가를 받은 뒤에 계약해야 효력이 있고, 산 뒤 2년은 직접 살아야 해요. {a.per.end ? `지정 기간이 ${a.per.until}에 끝났으니 연장됐는지 확인해 주세요.` : `지정 기간은 ${a.per.until}까지예요.`} 대지 지분이 작은 집이나 세입자가 있는 집은 예외가 있을 수 있어 시·군·구청에 확인해 주세요. <a href={a.per.url} target="_blank" rel="noopener noreferrer">출처</a></div>
+          </details>
+        )}
         <div className="act">
           <button onClick={() => shareApt(a)} aria-label="이 단지 공유"><Icon n="share" s={17} /></button>
           <button onClick={() => call("toggleFav", a.i)} aria-label={a.fav ? "관심단지에서 빼기" : "관심단지에 넣기"} aria-pressed={a.fav} className={a.fav ? "favon" : ""}><Icon n="star" s={17} fill={a.fav} /></button>

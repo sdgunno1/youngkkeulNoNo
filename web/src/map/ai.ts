@@ -6,7 +6,7 @@ import { CHIPS, PRI_KEYS, type Chip, type Pri, type Size } from "./rank";
 import { SIDO_OF } from "./sido";
 
 /** 앱 자료의 장소 목록. lv: [번호, 시·도, 이름, 표시 이름] · st: [역 이름, 위도, 경도] · jb: [사업장 이름, 위도, 경도] */
-export interface Places { /** 구·시 번호별 [규제지역, 지방, 단지 수] */ rj?: [boolean, boolean, number][]; lv: [number, string, string, string][]; st: [string, number, number][]; jb: [string, number, number][] }
+export interface Places { /** 구·시 번호별 [규제지역, 지방, 단지 수, 급지(0 = 거래 적음), 84㎡형 중위가(만 원)] */ rj?: [boolean, boolean, number, number?, (number | null)?][]; lv: [number, string, string, string][]; st: [string, number, number][]; jb: [string, number, number][] }
 
 /** AI에 보내는 글 최대 길이 */
 export const QMAX = 200;

@@ -188,7 +188,7 @@ export function AiChat() {
     call("findClear");
     if (!mob()) inp.current?.focus();
   };
-  const top10 = (R: Ranked | null) => call("rankMark", R ? R.hits.map((h) => h.r.i) : [], false, R?.size);
+  const top10 = (R: Ranked | null) => call("rankMark", R ? R.hits.map((h) => h.r.i) : [], false, R?.size, R?.js);
 
   /** 지금 앱 값(장소 목록·저장한 내 예산·직장). 장소 목록은 지도 자료를 다 받은 뒤에 차므로 쓸 때마다 새로 받음 */
   const envOf = (): Env | null => {
@@ -346,7 +346,7 @@ export function AiChat() {
   const toApt = (a: AptRef, fa: string | null) => { put({ ...dr.current, ap: { ...dr.current.ap, cur: a, seen: a.i } }); leave(); call("goApt", a.i, a.li, { fa: fa ?? undefined }); };
   const showAll = (R: Ranked) => {
     const rows = R.hits.map((h) => h.r);
-    if (mob()) { setOpen(false); markFit(rows, R.size, [[40, 120], [40, 150]]); } else markFit(rows, R.size, [[80, 90], [(sheetOpen() ? 440 : 0) + 420, 40]]);
+    if (mob()) { setOpen(false); markFit(rows, R.size, R.js, [[40, 120], [40, 150]]); } else markFit(rows, R.size, R.js, [[80, 90], [(sheetOpen() ? 440 : 0) + 420, 40]]);
   };
 
   const host = document.getElementById("app");
