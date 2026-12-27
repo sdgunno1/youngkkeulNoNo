@@ -1,5 +1,5 @@
 // rank.ts·ai.ts 자가 점검(정해진 입력 → 정해진 결과). 실행: (web/) npx esbuild src/map/rank.check.ts --bundle --platform=node --log-level=warning | node
-import { mergeChips, mergePri, type Chip, rank, filter, parts, score, lin, notes, plainSum, facts, PRI0, REGION_NA, type RRow, type Opt, type Pri } from "./rank";
+import { budLo, mergeChips, mergePri, type Chip, rank, filter, parts, score, lin, notes, plainSum, facts, PRI0, REGION_NA, type RRow, type Opt, type Pri } from "./rank";
 import { priGiven, parseChips, checkSum, findRegion, findPlace, nums, type Places } from "./ai";
 import { ASKBAN, localChips } from "./say";
 import { budgetOf } from "./loan";
@@ -71,6 +71,14 @@ const rr = [row(53, { b: { "84": { p: 54000, jr: 1 } } }), row(54, { reg: true, 
 eq("지역 종류별 예산 판정", rank(rr, O({ bm: bmR })).hits.sort((a, b) => a.r.i - b.r.i).map((h) => h.fit), ["in", "out", "in", "in", "near"]);
 eq("예산 칩: 지역 종류별 최대 이하만", filter(rr, O({ bm: bmR, chips: [{ t: "bud" }] })).map((x) => x.r.i).sort(), [53, 55, 56]);
 eq("예산 칩만 있고 0곳이면 '예산 안'을 빼라고 알려 줌", rank([row(58, { reg: true, b: { "84": { p: 90000, jr: 1 } } })], O({ bm: bmR, chips: [{ t: "bud" }] })).relax?.c, { t: "bud" });
+// 예산과 크게 차이 나게 싼 단지는 추천하지 않음(최대 집값의 80%부터). '많이 싼 곳도'(all)를 고르면 모두
+const lr = [25100, 39900, 40000, 47200, 50000, 50100].map((p, k) => row(70 + k, { b: { "84": { p, jr: 1 } } })), ids = (cs: any[], b = bm) => filter(lr, O({ bm: b, chips: cs })).map((x) => x.r.i).sort();
+eq("예산 5억 → 4억~5억만", ids([{ t: "bud" }]), [72, 73, 74]);
+eq("많이 싼 곳도 → 5억 이하 모두", ids([{ t: "bud", all: true }]), [70, 71, 72, 73, 74]);
+eq("말한 최대 가격이 예산보다 낮으면 그 값의 80%부터", ids([{ t: "bud" }, { t: "pmax", v: 4.5 }]), [71, 72]);
+eq("예산 조건 없이 가격만 말하면 아래쪽은 그대로", ids([{ t: "pmax", v: 5 }]), [70, 71, 72, 73, 74]);
+eq("아래쪽 값은 80% 아래로 내려가지 않음", [budLo(5.63, [{ t: "bud" }]), budLo(5, [{ t: "bud" }]), budLo(5, [{ t: "bud", all: true }]), budLo(5, [])], [4.51, 4, 0, 0]);
+{ const R = rank(lr.slice(0, 2), O({ bm, chips: [{ t: "bud" }] })); eq("싼 곳뿐이면 '많이 싼 곳도'를 권함", [R.pass, R.relax], [0, { c: { t: "bud" }, n: 2, lo: true }]); }
 // 내 예산 운영자 사례(연봉 7000만·모은 돈 2억·월 200만·30년·4% 변동, 2026-12-24 규칙): 대출 규칙만 본 최대와 세금·중개·월 상환까지 본 최종(budget.ts budMax와 같은 식)
 const BD = "2026-12-24", BX = { inc: 7000, cash: 2, first: false, rate: 4, ltype: "var" as const };
 const blim = (reg: boolean, jb: boolean, mpay: number): Lim => { const b = budgetOf(BX, reg, jb, BD); return { ltv: b.ltv, loanCap: b.dsr, payCap: mpay > 0 ? loanFromPay(mpay, 4, 30) : Infinity, caps: b.caps ?? undefined }; };

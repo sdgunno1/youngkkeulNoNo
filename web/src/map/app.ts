@@ -778,11 +778,11 @@ async function goKey(k,go){const li=LEAF.findIndex(l=>l.c===String(k).split("|")
 const FMAX=12,CMAX=20;let FLAST=null,SCHE=null;const gFind=L.layerGroup().addTo(map);
 /** (bud에 함수를 넣으면 내 예산 대신 그 최대 집값으로 — AI 대화) 찾을 구·시 고르기(조건 겹쳐 찾기·내 조건으로 찾기). ls: 가까운 순 후보 · cap: 최대 곳 수 · bud: 예산 안 단지가 있는 곳만 · sz: 면적 · b: 이 지도 화면 안 단지만 셈.
  *  예산이면 고른 면적 중위가가 최대 집값의 2배를 넘는 곳은 받지 않고(그런 곳은 예산 안 단지가 거의 없음), 가까운 곳부터 받아 예산 안 단지가 1곳 이상인 곳만 cap곳까지
- *  (받는 곳은 모두 cap×2곳까지). 하나도 없으면 none: 예산 없이 가까운 cap곳 */
-async function areaPick(ls,cap,bud,sz,b){if(!bud)return {ls:ls.slice(0,cap),none:false};
-  const k=sz||"84",mf=typeof bud==="function"?bud:budMax,mx=l=>mf(l.reg>0,!(l.m??1)),pre=ls.filter(l=>l.med&&l.med[k]!=null&&l.med[k]/10000<=mx(l)*2),out=[];
+ *  (받는 곳은 모두 cap×2곳까지). lo: 최대 집값 → 추천할 가장 낮은 값(rank.ts budLo), 없으면 아래쪽은 보지 않음. 하나도 없으면 none: 예산 없이 가까운 cap곳 */
+async function areaPick(ls,cap,bud,sz,b,lo){if(!bud)return {ls:ls.slice(0,cap),none:false};
+  const k=sz||"84",mf=typeof bud==="function"?bud:budMax,mx=l=>mf(l.reg>0,!(l.m??1)),mn=l=>lo?lo(mx(l)):0,pre=ls.filter(l=>l.med&&l.med[k]!=null&&l.med[k]/10000<=mx(l)*2&&l.med[k]/10000>=mn(l)/3),out=[];
   for(let i=0;i<pre.length&&i<cap*2&&out.length<cap;){const bt=pre.slice(i,Math.min(i+cap-out.length,cap*2));i+=bt.length;await Promise.all(bt.map(l=>loadLeaf(l.i)));
-    bt.forEach(l=>{if(out.length<cap&&(l.apts||[]).some(a=>{const r=a.rep[k];return r&&r.p/10000<=mx(l)&&(!b||b.contains([a.lat,a.lng]));}))out.push(l);});}
+    bt.forEach(l=>{if(out.length<cap&&(l.apts||[]).some(a=>{const r=a.rep[k];return r&&r.p/10000<=mx(l)&&r.p/10000>=mn(l)&&(!b||b.contains([a.lat,a.lng]));}))out.push(l);});}
   return out.length?{ls:out,none:false}:{ls:ls.slice(0,cap),none:true};}
 function findSheet(){setTab("bud");closePop();showR("find",{last:FLAST},"full");}
 /** 배정 초등학교 이름 → 학교 위치 후보(goSchool과 같은 이름 맞추기) */
@@ -829,10 +829,10 @@ async function rankRun(o){o=o||{};
   let ls,pk=null;
   if(byCm){const R=Math.min(45,(o.cmMin||60)*0.55),w={lat:o.cmw.lat,lng:o.cmw.lng};
     const cs=LEAF.filter(l=>l.bounds).map(l=>[l,km(w,{lat:l.lat,lng:l.lng})]).filter(x=>x[1]<=R).sort((x,y)=>x[1]-y[1]).map(x=>x[0]);
-    const r=await areaPick(cs,CMAX,bud,o.sz||S.size,null);ls=r.ls;if(cs.length>ls.length||r.none)pk={of:cs.length,n:ls.length,by:o.cmw.n,bud:!!bud,none:r.none};}
+    const r=await areaPick(cs,CMAX,bud,o.sz||S.size,null,o.lo);ls=r.ls;if(cs.length>ls.length||r.none)pk={of:cs.length,n:ls.length,by:o.cmw.n,bud:!!bud,none:r.none};}
   else ls=inView?LEAF.filter(l=>l.bounds&&b.intersects(l.bounds)):[...new Set(o.lis)].map(i=>LEAF[i]).filter(Boolean);
   if(inView&&ls.length>FMAX){const w=bud?S.work:null,c=map.getCenter(),of=ls.length;
-    const r=await areaPick(ls.map(l=>[l,w?km(w,{lat:l.lat,lng:l.lng}):c.distanceTo(l.bounds.getCenter())/1000]).sort((x,y)=>x[1]-y[1]).map(x=>x[0]),FMAX,bud,o.sz||S.size,b);
+    const r=await areaPick(ls.map(l=>[l,w?km(w,{lat:l.lat,lng:l.lng}):c.distanceTo(l.bounds.getCenter())/1000]).sort((x,y)=>x[1]-y[1]).map(x=>x[0]),FMAX,bud,o.sz||S.size,b,o.lo);
     ls=r.ls;pk={of,n:ls.length,by:w?w.n.slice(0,12):"",bud:!!bud,none:r.none};}
   if(!ls.length)return {err:"지금 화면에 단지 자료가 있는 지역이 없어요"};
   if(ls.length>(byCm?CMAX:FMAX))return {err:inView?`지금 지도 화면에 구·시가 ${ls.length}곳 걸쳐 있어요. 지역 조건을 넣거나 지도를 더 확대해 주세요`:`지역이 ${ls.length}곳이에요. ${FMAX}곳 이하로 줄여 주세요`};

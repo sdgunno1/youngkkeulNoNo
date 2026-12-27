@@ -8,7 +8,7 @@ import { dropNames } from "./map/aptDlg";
 import type { Ix } from "./map/aptName";
 import type { Env } from "./map/dlg";
 import { clientId } from "./map/visit";
-import { PRI0, filter, rank, type Chip, type Opt, type Pri, type Ranked, type RRow, type Size } from "./map/rank";
+import { PRI0, budLo, filter, rank, type Chip, type Opt, type Pri, type Ranked, type RRow, type Size } from "./map/rank";
 import type { State } from "./map/state";
 import type { Places } from "./map/ai";
 import { eok } from "./map/util";
@@ -47,18 +47,19 @@ export function scopeOf(cs: Chip[], S: State | undefined, x?: Bud | null) {
   // 예산 조건은 내 예산을 저장했을 때만(지도 색칠과 상관없음). 면적·최대 집값이 바뀌면 찾을 구·시가 달라질 수 있어 key에 넣음
   const cmMin = cmc?.v ?? 0, bud = cs.some((c) => c.t === "bud") && (!!x || budSaved());
   const sz = (cs.find((c) => c.t === "size") as Extract<Chip, { t: "size" }> | undefined)?.v ?? S?.size;
-  const bk = bud ? [budMax(false, false, x ?? S), budMax(true, false, x ?? S), budMax(false, true, x ?? S)].map((v) => Math.round(v * 1e4)) : 0;
+  const bk = bud ? [budMax(false, false, x ?? S), budMax(true, false, x ?? S), budMax(false, true, x ?? S)].flatMap((v) => [v, budLo(v, cs)]).map((v) => Math.round(v * 1e4)) : 0;
   return { lis, cmw, cmMin, bud, sz, cmOn: !!cmw || !!S?.work, key: JSON.stringify([lis, cmw && [cmw.lat, cmw.lng], cmMin, bk, S?.work && [S.work.lat, S.work.lng], sz]) };
 }
-/** '예산 안' 칩 글: 고른 지역이 모두 같은 종류(규제·비규제·지방)면 그 최대 집값, 섞였으면 숫자 없이, 지역이 없으면 수도권 비규제 */
+/** '예산 안' 칩 글(찾는 가격 범위): 고른 지역이 모두 같은 종류(규제·비규제·지방)면 그 최대 집값, 섞였으면 숫자 없이, 지역이 없으면 수도권 비규제 */
 export const budTxt = (cs: Chip[], P: Places | null, x?: Bud): string => {
-  const ms = [...new Set(cs.flatMap((c) => (c.t === "region" ? c.li : [])).map((l) => { const r = P?.rj?.[l]; return eok(budMax(!!r?.[0], !!r?.[1], x)); }))];
-  return ms.length > 1 ? "예산 안" : `예산 안 ${ms[0] ?? eok(budMax(false, false, x))}`;
+  const T = (m: number) => { const lo = budLo(m, cs); return lo > 0 ? `${eok(lo)}~${eok(m)}` : eok(m); };
+  const ms = [...new Set(cs.flatMap((c) => (c.t === "region" ? c.li : [])).map((l) => { const r = P?.rj?.[l]; return T(budMax(!!r?.[0], !!r?.[1], x)); }))];
+  return ms.length > 1 ? "예산 안" : `예산 안 ${ms[0] ?? T(budMax(false, false, x))}`;
 };
 /** 단지 값 만들기(지도 코드). x: 저장한 내 예산 대신 쓸 돈(AI 대화) */
 export const runScope = (cs: Chip[], S: State | undefined, x?: Bud | null) => {
   const { lis, cmw, cmMin, bud, sz } = scopeOf(cs, S, x);
-  return Promise.resolve(call("rankRun", { lis, cmw, cmMin, bud, sz, bm: x ? (r: boolean, j: boolean) => budMax(r, j, x) : undefined }) as Promise<Res>).catch(() => ({ err: "자료를 불러오지 못했어요" }));
+  return Promise.resolve(call("rankRun", { lis, cmw, cmMin, bud, sz, lo: (m: number) => budLo(m, cs), bm: x ? (r: boolean, j: boolean) => budMax(r, j, x) : undefined }) as Promise<Res>).catch(() => ({ err: "자료를 불러오지 못했어요" }));
 };
 /** 거르기·점수(rank.ts) — 내 예산·면적은 지금 앱 설정. 예산 판정(카드 점·'예산 안' 칩)은 내 예산을 저장했으면 지도 색칠과 상관없이 씀 */
 export const rankWith = (rows: RRow[], cs: Chip[], pri: Pri, S: State, top?: number, x?: Bud | null): Ranked => rank(rows, optOf(cs, pri, S, top, x));

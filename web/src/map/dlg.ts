@@ -8,7 +8,7 @@ import { flip } from "./neg";
 import { isFamily, keepIn, norm, readMoney, safeOut, type Amt, type SafeText } from "./money";
 import { budMax, type Bud } from "./budget";
 import { KINDS, costAns, incTxt, loanAns, maxAns, priceAns, saveAns, type Kind, type Table } from "./dlgMoney";
-import { JALL, PRI0, PRI_KEYS, chipTxt, isJ, mergeChips, type Chip, type Pri } from "./rank";
+import { JALL, PRI0, PRI_KEYS, budAll, chipTxt, isJ, mergeChips, type Chip, type Pri } from "./rank";
 import { band, eok, eokM } from "./util";
 import { AP0, aptAskOut, aptStep, curApt, dropNames, putCmp, settle, wantsIx, type ApSt, type AptAsk, type AptGoal, type Help, type Near, type Wk } from "./aptDlg";
 import { josa, type AptRef, type Ix } from "./aptName";
@@ -557,7 +557,7 @@ function talk(d: Dlg, d0: Dlg, s: string, e: Env, mute: ReturnType<typeof quiet>
     return go(d, e);
   }
   const wants = /찾아|보여|어디|단지|아파트|(^|\s)집(?!값)|곳/.test(s);
-  const only = !r.chips.length && !r.rm.length && !r.left && !r.bud && !r.budQ && !r.cheaper && !r.cmD && !r.js;
+  const only = !r.chips.length && !r.rm.length && !r.left && !r.bud && !r.budQ && !r.cheaper && !r.low && !r.cmD && !r.js;
   if (last?.k === "money" && only && !wants && (r.amts.length || r.first != null) && !r.amts.some((a) => a.k === "price" && !last.p)) {
     // '5천만 원 더 있으면?' '7억이면?' → 같은 계산을 다시
     takeMoney(d, r.amts, s, e, r);
@@ -578,6 +578,7 @@ function talk(d: Dlg, d0: Dlg, s: string, e: Env, mute: ReturnType<typeof quiet>
   if (r.bud && !d.chips.some((c) => c.t === "bud")) { if (!r.chips.some((c) => c.t === "pmax")) d.chips = d.chips.filter((c) => c.t !== "pmax"); d.chips.push({ t: "bud" }); }
   const hadCm = d.chips.some((c) => c.t === "cm");
   putChips(d, r);
+  if (r.low) d.chips = budAll(d.chips);
   // 보증금을 말하지 않았으면 물어봄('전세 얼마야?'는 보증금을 보지 않고 찾음)
   const noJ = r.js && !isJ(d.chips); if (noJ) d.chips = mergeChips(d.chips, [{ t: "jmax", v: JALL }]);
   d.pri = addPri(d.pri, r.pri);
@@ -599,7 +600,7 @@ function talk(d: Dlg, d0: Dlg, s: string, e: Env, mute: ReturnType<typeof quiet>
   if (no.length && !r.chips.length) d.info.push(`${no.join("·")} 조건은 지금 없어요`);
   if (!r.cmV && !hadCm && r.chips.some((c) => c.t === "cm" && c.n)) d.info.push("출퇴근 시간은 60분으로 넣었어요");
   d.left = r.left;
-  const did = cond || r.chips.some((c) => c.t !== "miss") || r.amts.length > 0 || r.bud || r.budQ || r.cheaper || r.sido || r.amb || r.workMiss || r.cmD || r.first != null || r.js || (hadJ && r.ms);
+  const did = cond || r.chips.some((c) => c.t !== "miss") || r.amts.length > 0 || r.bud || r.budQ || r.cheaper || r.low || r.sido || r.amb || r.workMiss || r.cmD || r.first != null || r.js || (hadJ && r.ms);
   if (r.left && (mute.hold || J)) {
     if (!did && (mute.qa || APLW2.test(s))) { d.goal = last; d.info = []; d.left = ""; return { d, out: /(집|아파트)(을|를)?\s*(사|살(?![고아았])|구하|구할|옮|알아)|사려|이사|매수/.test(s) ? help() : askHelp() }; }
     noRead(d, r.left); d.left = "";
@@ -653,6 +654,7 @@ export interface Alt { t: string; n: number; chips: Chip[]; /** 모은 돈 더�
 /** 이미 받은 단지 자료로 센 대안. count: 그 조건으로 맞는 곳 수(부르는 쪽이 넣음). 늘어나지 않는 것은 뺌 */
 export function altsOf(chips: Chip[], now: number, cash: number | null, count: (chips: Chip[], addCash: number) => number): Alt[] {
   const o: Alt[] = [], push = (t: string, cs: Chip[], c = 0) => { const n = count(cs, c); if (n > now) o.push({ t, n, chips: cs, ...(c ? { cash: c } : {}) }); };
+  if (chips.some((c) => c.t === "bud" && !c.all)) push("예산보다 많이 싼 곳도", budAll(chips));
   if (chips.some((c) => c.t === "bud") && cash != null) push("모은 돈 5천만 원 더", chips, 0.5);
   const up = (t: "pmax" | "jmax" | "cm", v: number, s: string) => { if (chips.some((c) => c.t === t)) push(s, chips.map((c) => (c.t === t ? { ...c, v: Math.round((c.v + v) * 100) / 100 } : c) as Chip)); };
   up("pmax", 0.5, "가격 5천만 원 더");

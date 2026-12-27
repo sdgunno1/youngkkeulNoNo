@@ -30,7 +30,7 @@ export interface Read {
   /** 출퇴근 시간 더하기(분) */ cmD: number;
   first: boolean | null;
   /** 내 예산으로 찾기 */ bud: boolean; /** '예산'이 내 예산인지 예산군인지 모름 */ budQ: boolean;
-  /** 더 싼 곳 */ cheaper: boolean;
+  /** 더 싼 곳 */ cheaper: boolean; /** 예산보다 많이 싼 곳도 */ low: boolean;
   /** 전세로 찾자는 말 */ js: boolean; /** 월세로 찾자는 말(아직 없음) */ wol: boolean; /** 매매라고 말함 */ ms: boolean;
   /** 앱이 못 읽은 말 */ left: string;
 }
@@ -109,7 +109,7 @@ const FILL2 = /^(옆에|거주(중|하|해|$)|팔고|팔면|팔아서|처분하|
 /** 한 줄 읽기. cur: 지금 조건('40분으로'처럼 앞 조건을 고치는 말을 읽을 때 씀). mo.j: 전세 보증금을 찾기 조건(jmax)으로 읽음 — 단지 요약·비교(aptDlg)는 켜지 않음 */
 export function readSay(t: string, P: Places, cur: Chip[] = [], mo: MoneyOpt = {}): Read {
   const s = flip(norm(t), cur).replace(SHY, (x) => " ".repeat(x.length));
-  const r: Read = { s, chips: [], pri: {}, rm: [], amts: [], addR: false, amb: null, sido: null, workMiss: null, work2: null, cmV: false, cmD: 0, first: null, bud: false, budQ: false, cheaper: false, js: false, wol: false, ms: false, left: "" };
+  const r: Read = { s, chips: [], pri: {}, rm: [], amts: [], addR: false, amb: null, sido: null, workMiss: null, work2: null, cmV: false, cmD: 0, first: null, bud: false, budQ: false, cheaper: false, low: false, js: false, wol: false, ms: false, left: "" };
   let w = s;
   const gap = (t: string) => " ".repeat(t.length);
   /** 맞는 말을 읽고 그 자리를 비움. f가 false를 주면 읽지 않은 것으로 */
@@ -200,6 +200,7 @@ export function readSay(t: string, P: Places, cur: Chip[] = [], mo: MoneyOpt = {
   if (jc) w = w.replace(J_LIVE, gap).replace(/(올려|높여|늘려|낮춰|내려|줄여)(\s*(줘|주세요|봐))?(?=[\s,.?!]|$)/g, gap).replace(/(전세|전셋)\s*(보증금|집|값|가|금)?(으로|로|를|을|는|은|이|가|도|만|의|에|든|이든|나)?(?=[\s,.?!]|$)|매매(든|나|이든)(?=[\s,.?!]|$)|보증금(은|이|을|도|으로)?(?=[\s,.?!]|$)/g, gap);
   // 집값(더·덜 아닌 것)은 최대 가격 조건. 최저 가격 조건은 앱에 없음
   for (const a of r.amts) if (a.k === "price" && !a.d && !a.j && !(jc && isJ(r.chips))) { if (a.lo) r.chips.push({ t: "miss", v: `${eok(a.v / 1e4)} 이상` }); else if (a.v >= 5e3 && a.v <= 1e6) put({ t: "pmax", v: Math.round(a.v / 100) / 100 }); }
+  if (cur.some((c) => c.t === "bud")) take(/(?:(?:더|좀|훨씬|많이|아주)\s*)*(?:싼|저렴한|낮은\s*가격)\s*(?:곳|데|거|것|집|단지|아파트|매물)(?:들)?도(?=\s|$|[,.?!])/, () => { r.low = true; });
   if (/(더|좀)\s*(싼|저렴|싸게|낮은\s*가격)/.test(w)) { take(/(더|좀)\s*(싼|저렴|싸게|낮은\s*가격)[가-힣]*/, () => { r.cheaper = true; }); }
 
   // 4) 내 예산 / 예산군

@@ -32,7 +32,7 @@ export const PRI0: Pri = { job: 5, tr: 4, edu: 3, green: 2, life: 1 };
 
 /** 조건 칩. 값의 단위: 억(pmax·jmax) · km(stn·sch·aca·place) · 분(cm) · 년차(age) · 세대(hh) · %(jr) */
 export type Chip =
-  | { t: "bud" }
+  | { t: "bud"; /** 예산보다 많이 싼 곳도 모두(기본은 예산에 가까운 값만, BUD_LO) */ all?: boolean }
   | { t: "pmax"; v: number }
   /** 전세로 찾기: 전세 보증금 중위값이 이 값 이하(JALL이면 보증금은 안 봄). 있으면 매매가 대신 전세로 찾고, 매매 조건(pmax·bud)과 함께 쓰지 않음 */
   | { t: "jmax"; v: number }
@@ -75,10 +75,20 @@ export const isJ = (cs: Chip[]) => cs.some((c) => c.t === "jmax");
 /** 새 조건 c와 함께 쓸 수 없는 조건을 뺌: 전세 보증금 ↔ 최대 가격·예산 안 */
 export const noClash = (cs: Chip[], c: Chip) => (c.t === "jmax" ? cs.filter((x) => x.t !== "pmax" && x.t !== "bud") : c.t === "pmax" || c.t === "bud" ? cs.filter((x) => x.t !== "jmax") : cs);
 
+/** '예산 안'으로 찾을 때 최대 집값의 이 비율보다 싼 단지는 추천하지 않음(운영자 결정 2026-12-27: 감당할 수 있는 금액과 크게 차이 나는 단지는 빼기) */
+export const BUD_LO = 0.8;
+/** '예산 안'의 가장 낮은 값(억, 0.01 단위로 올림). m 최대 집값. 말한 최대 가격이 더 낮으면 그 값의 80%. 거르지 않으면 0 */
+export function budLo(m: number, cs: Chip[]): number {
+  const b = cs.find((c) => c.t === "bud") as Extract<Chip, { t: "bud" }> | undefined, pm = (cs.find((c) => c.t === "pmax") as { v: number } | undefined)?.v;
+  return !b || b.all ? 0 : Math.ceil(Math.min(m, pm || m) * BUD_LO * 100 - 1e-6) / 100;
+}
+/** 예산보다 많이 싼 곳도 보기 */
+export const budAll = (cs: Chip[], all = true): Chip[] => cs.map((c) => (c.t === "bud" ? (all ? { t: "bud", all: true } : { t: "bud" }) : c));
+
 /** 칩 한 개를 짧은 글자로 */
 export function chipTxt(c: Chip): string {
   switch (c.t) {
-    case "bud": return "예산 안";
+    case "bud": return c.all ? "예산 안 전체" : "예산 안";
     case "pmax": return `${c.v}억 이하`;
     case "jmax": return c.v >= JALL ? "전세" : `전세 ${c.v}억 이하`;
     case "region": return c.v;
@@ -147,7 +157,7 @@ export interface Hit {
   score: number; parts: Record<PriKey, Part>;
   /** 맞는 점(최대 2개) · 아쉬운 점(최대 1개) */ good: string[]; bad: string | null;
 }
-export interface Ranked { hits: Hit[]; total: number; pass: number; size: Size; /** 전세로 찾음 */ js?: boolean; relax: { c: Chip; n: number } | null }
+export interface Ranked { hits: Hit[]; total: number; pass: number; size: Size; /** 전세로 찾음 */ js?: boolean; relax: { c: Chip; n: number; /** 빼는 대신 예산보다 많이 싼 곳도 보면 */ lo?: boolean } | null }
 
 const fitOf = (p: number, m: number): "in" | "near" | "out" => (p / 1e4 <= m ? "in" : p / 1e4 <= m * 1.1 ? "near" : "out");
 
@@ -174,6 +184,7 @@ export function filter(rows: RRow[], o: Opt): { r: RRow; p: number; jn?: number;
   return pick(rs, crit).map((x) => m.get(x.i)!).filter((x) => {
     const r = x.r;
     if (pmax > 0 && x.p! > pmax * 1e4) return false;
+    if (crit.bud && x.p! < budLo(o.bm!(r.reg, r.jb), ch) * 1e4) return false;
     if (reg.length && !reg.includes(r.li)) return false;
     if (aca > 0 && (!r.aca || r.aca.d > aca)) return false;
     if (jr > 0 && (x.jr == null || x.jr > jr)) return false;
@@ -194,7 +205,9 @@ export function rank(rows: RRow[], o: Opt): Ranked {
   sc.sort((a, b) => b.score - a.score || a.p - b.p || a.r.name.localeCompare(b.r.name, "ko") || a.r.i - b.r.i);
   const hits: Hit[] = sc.slice(0, o.top ?? 10).map((x, k) => ({ ...x, rank: k + 1, ...notes(x.parts, o.pri) }));
   let relax: Ranked["relax"] = null;
-  if (!ok.length && rows.length) {
+  const bc = o.chips.find((c) => c.t === "bud" && !c.all), nLo = !ok.length && bc ? filter(rows, { ...o, chips: budAll(o.chips) }).length : 0;
+  if (nLo) relax = { c: bc!, n: nLo, lo: true };
+  else if (!ok.length && rows.length) {
     o.chips.forEach((c) => {
       if (c.t === "miss" || c.t === "size" || c.t === "jmax") return;
       const n = filter(rows, { ...o, chips: o.chips.filter((d) => d !== c) }).length;

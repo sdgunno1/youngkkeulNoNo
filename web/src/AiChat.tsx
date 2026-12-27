@@ -10,7 +10,7 @@ import { call, useYN } from "./bridge";
 import { Icon } from "./viz";
 import { eokM } from "./map/util";
 import { budSaved, type Bud } from "./map/budget";
-import { CHIPS, JALL, PRI_KEYS, chipTxt, isJ, keyFacts, srchQ, type Chip, type Pri, type Ranked, type RRow, type Size } from "./map/rank";
+import { CHIPS, JALL, PRI_KEYS, budAll, chipTxt, isJ, keyFacts, srchQ, type Chip, type Pri, type Ranked, type RRow, type Size } from "./map/rank";
 import { QMAX, type Places } from "./map/ai";
 import { DLG0, EX, addCmp, afterAi, afterThan, altsOf, budOf, cashOf, cmpApts, eokT, incOf, needsApl, needsIx, setChips, setMoney, step, sumApt, unsaved, type Alt, type Btn, type Dlg, type Env, type Step } from "./map/dlg";
 import type { Table } from "./map/dlgMoney";
@@ -67,7 +67,8 @@ function Conds({ d, e, busy, onChips, onMoney, money }: {
   else if (c) row = (
     <>
       {c.t === "size" ? (["59", "84", "L"] as Size[]).map((v) => b(chipTxt({ t: "size", v }), () => set({ t: "size", v }), v === c.v))
-        : c.t !== "bud" && c.t !== "region" && c.t !== "miss" && [...new Set([...CHIPS[c.t].opts!, c.v, ...(c.t === "jmax" ? [JALL] : [])])].sort((p, q) => p - q).map((v) => b(c.t === "jmax" && v >= JALL ? "보증금 상관없이" : chipTxt({ ...c, v } as Chip).replace(/^.* (?=출퇴근|\S+ 안$)/, ""), () => set({ ...c, v } as Chip), v === c.v))}
+        : c.t === "bud" ? ([[false, "예산에 가까운 곳만"], [true, "많이 싼 곳도"]] as [boolean, string][]).map(([v, t]) => b(t, () => { setEd(null); onChips(budAll(cs, v), t); }, v === !!c.all))
+        : c.t !== "region" && c.t !== "miss" && [...new Set([...CHIPS[c.t].opts!, c.v, ...(c.t === "jmax" ? [JALL] : [])])].sort((p, q) => p - q).map((v) => b(c.t === "jmax" && v >= JALL ? "보증금 상관없이" : chipTxt({ ...c, v } as Chip).replace(/^.* (?=출퇴근|\S+ 안$)/, ""), () => set({ ...c, v } as Chip), v === c.v))}
       {b("빼기", () => { setEd(null); onChips(cs.filter((y) => y !== c), `'${chipTxt(c)}' 빼기`); })}
     </>
   );

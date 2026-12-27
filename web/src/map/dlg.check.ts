@@ -153,6 +153,11 @@ Promise.all([import("./dlg"), import("./money"), import("./say"), import("./budg
   const cnt = (c: Chip[], add: number) => (add ? 4 : !c.some((x) => x.t === "stn") ? 9 : !c.some((x) => x.t === "bud") ? 6 : c.some((x) => x.t === "cm" && x.v === 50) ? 1 : 1);
   eq("대안", D.altsOf(ch, 1, 2, cnt).map((x) => [x.t, x.n]), [["모은 돈 5천만 원 더", 4], ["'역 500m 안' 빼기", 9], ["'예산 안' 빼기", 6]]);
 
+  eq("대안: 많이 싼 곳도", D.altsOf([{ t: "bud" }], 2, 2, (c) => (c.some((x) => x.t === "bud" && x.all) ? 8 : 2))[0], { t: "예산보다 많이 싼 곳도", n: 8, chips: [{ t: "bud", all: true }] });
+  { const A = "연봉 7천 현금 2억, 잠실역 40분", bc = (ts: string[]) => { const s = talk(ts); return [s.out.k, s.d.chips.find((c) => c.t === "bud") ?? null, s.d.ask?.k ?? null]; };
+    eq("더 싼 곳도 보여줘", ["더 싼 곳도 보여줘", "싼 곳도 보여줘", "저렴한 단지도"].map((t) => bc([A, t])), Array(3).fill(["find", { t: "bud", all: true }, null]));
+    eq("처음엔 예산에 가까운 곳만", bc([A]), ["find", { t: "bud" }, null]); eq("'더 싼 곳'은 가격을 물음", bc([A, "더 싼 곳 보여줘"])[2], "price"); }
+
   // ── 9. 곳 이름 바로 옆의 시간(20분 이상)은 출퇴근(2026-12-25). 기대값은 고치기 전에 정함 ──
   const CM: [string, string][] = [
     ["강남역 40분", "찾기 cm:강남역40"], ["강남역 1시간 안쪽", "찾기 cm:강남역60"], ["강남역 1시간", "찾기 cm:강남역60"], ["강남역에서 40분", "찾기 cm:강남역40"], ["강남역 40분 안쪽 신축", "찾기 age:5 cm:강남역40"], ["강남역 40분 신축", "찾기 age:5 cm:강남역40"],

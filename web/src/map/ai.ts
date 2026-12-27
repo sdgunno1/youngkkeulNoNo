@@ -86,7 +86,7 @@ export function parseChips(raw: unknown, P: Places): Parsed | null {
     if (t !== "region" && seen.has(t)) { dropped++; continue; }
     const v = c.value;
     const inR = (x: unknown): x is number => isNum(x) && x >= def.min! && x <= def.max!;
-    if (t === "bud") { out.push({ t: "bud" }); seen.add(t); continue; }
+    if (t === "bud") { out.push(v === "all" ? { t: "bud", all: true } : { t: "bud" }); seen.add(t); continue; }
     if (t === "size") {
       const b0 = band(parseFloat(String(v))), sv = String(v) === "L" || b0 === "etc" ? String(v) : b0; // "85"·"84.9㎡"처럼 와도 드는 면적대로
       if (["59", "84", "L"].includes(sv)) { out.push({ t: "size", v: sv as Size }); seen.add(t); } else dropped++;

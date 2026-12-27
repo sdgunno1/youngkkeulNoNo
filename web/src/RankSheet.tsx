@@ -15,7 +15,7 @@ import { keepIn } from "./map/money";
 import { eokT } from "./map/dlg";
 import { need } from "./map/costs";
 import { eok, eokM, dist } from "./map/util";
-import { CHIPS, JALL, PRI0, PRI_KEYS, PRI_NAME, RULES, REGION_NA, chipTxt, isJ, keyFacts, noClash, srchQ, type Chip, type ChipT, type Hit, type Pri, type PriKey, type Size } from "./map/rank";
+import { CHIPS, JALL, PRI0, PRI_KEYS, PRI_NAME, RULES, REGION_NA, budAll, budLo, chipTxt, isJ, keyFacts, noClash, srchQ, type Chip, type ChipT, type Hit, type Pri, type PriKey, type Size } from "./map/rank";
 import { QMAX, findPlace, parseChips, type Places } from "./map/ai";
 import { askAi, budTxt, goMap, rankWith, runScope, scopeOf, type RankPre, type Res } from "./rankCore";
 import { useNavState } from "./navMem";
@@ -27,7 +27,7 @@ const LS = "ynRank";
 function ser(chips: Chip[], P: Places | null) {
   return {
     chips: chips.filter((c) => c.t !== "miss").map((c) => {
-      if (c.t === "bud") return { type: "bud" };
+      if (c.t === "bud") return c.all ? { type: "bud", value: "all" } : { type: "bud" };
       if (c.t === "region") { const sd = P?.lv.find((x) => x[0] === c.li[0])?.[1]; return { type: "region", value: sd ? `${sd} ${c.v}` : c.v }; }
       if (c.t === "place") return { type: "place", value: c.v, place: c.n };
       if (c.t === "cm") return c.n ? { type: "cm", value: c.v, place: c.n } : { type: "cm", value: c.v };
@@ -149,7 +149,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
     const mine = own ? " · 연봉·모은 돈은 보내지 않았어요(내 예산에 적으면 써요)" : "";
     /** 조건 바꾸기. 내 예산 칩은 사용자가 켜 둔 설정이라 말에 없어도 남김 */
     const apply = (cs: Chip[], p2: Pri, dropped = 0, tail = "") => {
-      const c1 = cs.filter((c) => c.t !== "bud"), nc = bs && !isJ(c1) && (a.bud || chips.some((c) => c.t === "bud")) ? [{ t: "bud" } as Chip, ...c1] : c1;
+      const c1 = cs.filter((c) => c.t !== "bud"), nc = bs && !isJ(c1) && (a.bud || chips.some((c) => c.t === "bud")) ? [chips.find((c) => c.t === "bud") ?? ({ t: "bud" } as Chip), ...c1] : c1;
       set(nc, p2); setEdit(null); setAdding(null);
       const miss = nc.filter((c) => c.t === "miss").length;
       setAiNote({ k: "ok", t: `조건 ${nc.length - miss}개로 바꿨어요${miss ? ` · 못 찾은 말 ${miss}개` : ""}${dropped ? ` · 쓸 수 없는 값 ${dropped}개 뺌` : ""}${tail}${mine}` });
@@ -245,7 +245,10 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
         )}
         {ec && ec.t !== "miss" && (
           <div className="red">
-            {ec.t === "bud" ? <div className="cap">{bs ? `최대 집값 이하만 남겨요: 수도권 비규제 ${eok(budMax(false, false, px))} · 규제지역 ${eok(budMax(true, false, px))} · 지방 ${eok(budMax(false, true, px))}` : "내 예산을 정해야 적용돼요"}</div>
+            {ec.t === "bud" ? (bs ? <>
+              <Seg items={[["0", "예산에 가까운 곳만"], ["1", "많이 싼 곳도"]]} cur={ec.all ? "1" : "0"} on={(v) => set(budAll(chips, v === "1"))} />
+              <div className="cap">{([["수도권 비규제", false, false], ["규제지역", true, false], ["지방", false, true]] as [string, boolean, boolean][]).map(([t, r, j]) => { const m = budMax(r, j, px), lo = budLo(m, chips); return `${t} ${lo > 0 ? eok(lo) + "~" : ""}${eok(m)}${lo > 0 ? "" : " 이하"}`; }).join(" · ")}</div>
+            </> : <div className="cap">내 예산을 정해야 적용돼요</div>)
               : ec.t === "region" ? <div className="cap">지역은 3곳까지 더할 수 있어요(어느 한 곳이면 맞음)</div>
               : ec.t === "size" ? <Seg items={SIZE_OPT} cur={ec.v} on={(v) => upd(edit!, { t: "size", v: v as Size })} />
               : (
@@ -266,7 +269,7 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
           {PRI_KEYS.map((k) => <PriBar key={k} k={k} v={pri[k]} on={(n) => setPri(k, n)} />)}
           <button className="rreset" onClick={() => set(chips, PRI0)}>기본값으로</button>
         </More>
-        {(chips.length !== (bs ? 1 : 0) || chips.some((c) => c.t !== "bud") || PRI_KEYS.some((k) => pri[k] !== PRI0[k])) && (
+        {(chips.length !== (bs ? 1 : 0) || chips.some((c) => c.t !== "bud" || c.all) || PRI_KEYS.some((k) => pri[k] !== PRI0[k])) && (
           <ResetBtn t="조건 초기화" what={`조건과 우선순위를 처음 값으로 돌려요${bs ? "('예산 안'은 남겨요)" : ""}`}
             on={() => { nbSet(false); set(bs ? [{ t: "bud" }] : [], PRI0); setEdit(null); setAdding(null); }} />
         )}
@@ -323,8 +326,8 @@ export function RankSheet({ d }: { d: { from?: string; pre?: RankPre } }) {
             <b>{R.total ? "조건에 맞는 단지가 없어요" : "이 범위에 가격 자료가 있는 단지가 없어요"}</b>
             {R.relax ? (
               <>
-                <div className="cap">'{chipTxt(R.relax.c)}' 조건을 빼면 {R.relax.n.toLocaleString()}곳이 맞아요</div>
-                <button className="qb" onClick={() => { if (R.relax!.c.t === "bud") nbSet(true); set(chips.filter((c) => c !== R.relax!.c)); }}>이 조건 빼기</button>
+                <div className="cap">{R.relax.lo ? "예산보다 많이 싼 곳도 보면" : `'${chipTxt(R.relax.c)}' 조건을 빼면`} {R.relax.n.toLocaleString()}곳이 맞아요</div>
+                <button className="qb" onClick={() => { if (R.relax!.lo) return set(budAll(chips)); if (R.relax!.c.t === "bud") nbSet(true); set(chips.filter((c) => c !== R.relax!.c)); }}>{R.relax.lo ? "많이 싼 곳도 보기" : "이 조건 빼기"}</button>
               </>
             ) : R.total ? <div className="cap">조건을 하나씩 빼 보거나 지도를 옮겨 다시 찾아 주세요</div> : <div className="cap">지역 조건을 바꾸거나 지도를 옮겨 주세요</div>}
           </div>
