@@ -12,7 +12,7 @@ const MSG: Record<FlowErr | "index", string> = {
   region: "일부 지역 자료를 불러오지 못했어요.",
   rings: "나이테 자료를 불러오지 못했어요.",
 };
-const NOTE = "1km 칸의 ㎡당 가격으로만 매겨서, 구·시 급지와 한 단계쯤 다를 수 있습니다.";
+const NOTE = "1km 칸마다 매겨서, 2~5급지는 구·시 급지와 한 단계쯤 다를 수 있습니다.";
 const PLAY_MS = 800;
 
 const Svg = ({ d, s = 14 }: { d: string; s?: number }) => (
@@ -93,15 +93,16 @@ export default function FlowPanel() {
         <div className="fl-ex">
           {rings ? (
             <>
-              <h5>나이테 — 해마다 1급지 경계</h5>
+              <h5>나이테 — 해마다 2급지 이상 경계</h5>
               {idx.ringYears.map((ry, ri) => { const w = P.win[P.years.indexOf(ry)]; return <p key={ry}><Line col={RING_COL[ri] ?? RING_COL[4]} w={RING_W[ri] ?? 3} />{ry}년{w ? ` (${winText(w)})` : ""}</p>; })}
               <p><Line col={LIVE_COL} w={2.2} dash />지금 보는 해의 경계(재생·막대로 바뀜)</p>
-              <p><i className="sw" style={{ background: LIVE_COL, opacity: 0.25 }} />지금 보는 해의 1급지 칸</p>
+              <p><i className="sw" style={{ background: LIVE_COL, opacity: 0.25 }} />지금 보는 해의 1·2급지 칸</p>
               <p className="fl-mu">2칸 이하 작은 덩어리·구멍은 숨김</p>
             </>
           ) : (
             <>
-              <h5>급지 = 칸 ㎡당 중위가 ÷ 그 해 강남 3구·용산 중위가</h5>
+              <h5>1급지는 강남 3구·용산, 나머지는 그 중위가의 몇 %인지로</h5>
+              <p><Sw t={1} /><b>{tierName(1)}</b> 강남·서초·송파·용산구</p>
               {tierRanges(idx.bins, idx.ref[k]).map(([t, r, w]) => (
                 <p key={t}><Sw t={t} /><b>{tierName(t)}</b> {r} · 84㎡ 약 {w}</p>
               ))}

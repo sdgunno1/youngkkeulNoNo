@@ -2,11 +2,11 @@
 // - 좌표: 격자는 EPSG:5179(횡메르카토르, GRS80) 위 뾰족한 위 육각 칸. 역변환·정변환은 index.json grid.proj4 값으로(pyproj와 1mm 안)
 // - 자료: docs/data/flow/(index.json + 권역 8 + 나이테 8). 원본은 research/grade_flow(수동으로 다시 만듦) → input/flow → build.py가 복사
 // - 급지 = 칸 ㎡당 중위가 ÷ 그 해 강남·서초·송파·용산구 ㎡당 중위가(index.json ref). 구간은 index.json bins(모든 해 같음): 80·50·37·25%
-//   2026년 84.9㎡로 치면 19.6·12.2·9.1·6.1억 — 구·시 급지(grade.ts)와 같은 금액. 구·시와 달리 네 구를 1급지로 고정하지 않고 값대로 매김
+//   2026년 84.9㎡로 치면 12.2·9.1·6.1억 — 구·시 급지(grade.ts)와 같은 금액. 구·시와 같이 네 구 칸(index.json fix)은 1급지로 고정, 그 밖은 아무리 비싸도 2급지까지
 // 점검: (web/) npx esbuild src/map/flow.check.ts --bundle --platform=node --log-level=warning | node
 
 /** 자료 판: 구간·기준처럼 자료의 뜻이 바뀌면 함께 올림(브라우저·서비스워커에 남은 옛 자료와 새 화면이 섞이지 않게 주소에 붙임) */
-export const DATA_V = "20261227";
+export const DATA_V = "20261227b";
 /** 화면 단계 이름 */
 export const tierName = (t: number): string => `${t}급지`;
 
@@ -16,12 +16,13 @@ export type BBox = [number, number, number, number];
 export interface Grid { crs: string; proj4: string; d: number; ox: number; oy: number }
 export interface Period { kind: string; years: number[]; win: [number, number][] }
 export interface Group { id: string; label: string; file: string; rings: string; bbox: BBox; cells: number; gz: number; ringsGz: number }
-export interface FlowIndex { src: string; filters: string; grid: Grid; period: Period; minN: number; bins: number[]; ref: number[]; ringYears: number[]; groups: Group[] }
+export interface FlowIndex { src: string; filters: string; grid: Grid; period: Period; minN: number; bins: number[]; /** 1급지로 고정한 구(이름표 앞부분) */ fix: string[]; ref: number[]; ringYears: number[]; groups: Group[] }
 /** 권역 파일: 칸 i의 (q,r)·이름표 번호, 해 k마다 g(급지 숫자 글자 '0'~'5')·s(점수×100)·n(거래 수)·m(㎡당 중위가, 만원) */
 export interface FlowRegion { region: string; labels: string[]; q: number[]; r: number[]; lab: number[]; g: string[]; s: number[][]; n: number[][]; m: number[][] }
 /** 나이테 덩어리: c 칸 수, r 고리들(첫째 = 바깥, 나머지 = 구멍, [위도, 경도]), h 구멍마다 칸 수 */
 export interface RingComp { c: number; r: [number, number][][]; h: number[] }
-export interface RingYear { y: number; t1: RingComp[] }
+/** t2 = 2급지 이상(1·2급지) 덩어리 — 1급지는 네 구로 고정이라 경계가 움직이지 않으므로 나이테는 이것으로 그림 */
+export interface RingYear { y: number; t2: RingComp[] }
 export interface FlowRings { region: string; rings: RingYear[] }
 
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
@@ -31,7 +32,7 @@ export function okIndex(x: any): x is FlowIndex {
   const p = x?.period, g = x?.grid;
   return !!x && typeof x.src === "string" && !!g && typeof g.proj4 === "string" && [g.d, g.ox, g.oy].every(isNum) && g.d > 0
     && !!p && isArr(p.years) && p.years.length > 0 && p.years.every(isNum) && isArr(p.win) && p.win.length === p.years.length
-    && isArr(x.bins) && x.bins.length === 4 && x.bins.every(isNum) && isArr(x.ref) && x.ref.length === p.years.length && x.ref.every(isNum) && isNum(x.minN) && isArr(x.ringYears)
+    && isArr(x.bins) && x.bins.length === 4 && x.bins.every(isNum) && isArr(x.fix) && x.fix.length > 0 && isArr(x.ref) && x.ref.length === p.years.length && x.ref.every(isNum) && isNum(x.minN) && isArr(x.ringYears)
     && isArr(x.groups) && x.groups.every((o: any) => o && typeof o.id === "string" && typeof o.file === "string" && typeof o.rings === "string" && isArr(o.bbox) && o.bbox.length === 4 && o.bbox.every(isNum));
 }
 /** 권역 파일 모양 확인(해 수는 index.json과 같아야 함) */
@@ -42,7 +43,7 @@ export function okRegion(x: any, years: number): x is FlowRegion {
     && x.g.every((v: unknown) => typeof v === "string" && v.length === n) && ["s", "n", "m"].every((k) => x[k].every((v: unknown) => isArr(v) && v.length === n));
 }
 /** 나이테 파일 모양 확인 */
-export const okRings = (x: any): x is FlowRings => !!x && isArr(x.rings) && x.rings.every((o: any) => o && isNum(o.y) && isArr(o.t1));
+export const okRings = (x: any): x is FlowRings => !!x && isArr(x.rings) && x.rings.every((o: any) => o && isNum(o.y) && isArr(o.t2));
 
 // ── 좌표 변환(횡메르카토르, Snyder 급수) ──
 export interface TM { lat0: number; lon0: number; k0: number; x0: number; y0: number; a: number; f: number }
@@ -117,16 +118,18 @@ export const vkXY = (k: number): [number, number] => [Math.floor(k / 8192) - 409
 export const groupsIn = (gs: Group[], b: BBox): Group[] => gs.filter((g) => g.bbox[0] <= b[2] && g.bbox[2] >= b[0] && g.bbox[1] <= b[3] && g.bbox[3] >= b[1]);
 
 // ── 급지 ──
-/** 점수(×100 정수 = 네 구 중위가의 %) → 1~5급지. bins(4개)는 index.json 값. 경계값은 위 단계(이상) */
-export function tierOf(s100: number, bins: number[]): number {
+/** 네 구(1급지 고정) 칸인지: 이름표 '서울 강남구 일원동' */
+export const isTop = (label: string, fix: string[]): boolean => fix.some((f) => label.startsWith(f + " "));
+/** 점수(×100 정수 = 네 구 중위가의 %) → 1~5급지. bins 앞 3개(5·4·3·2급지 사이)만 씀. top = 네 구 칸. 경계값은 위 단계(이상) */
+export function tierOf(s100: number, bins: number[], top = false): number {
   const B = bins.map((b) => Math.round(b * 100));
-  return s100 >= B[3] ? 1 : s100 >= B[2] ? 2 : s100 >= B[1] ? 3 : s100 >= B[0] ? 4 : 5;
+  return top ? 1 : s100 >= B[2] ? 2 : s100 >= B[1] ? 3 : s100 >= B[0] ? 4 : 5;
 }
-/** 범례 구간 글자: [단계, 네 구 중위가의 %, 그 해 값을 84㎡형으로 치면 얼마(ref = 그 해 네 구 ㎡당 중위가, 만원)] (1급지부터) */
+/** 범례 구간 글자: [단계, 네 구 중위가의 %, 그 해 값을 84㎡형으로 치면 얼마(ref = 그 해 네 구 ㎡당 중위가, 만원)] (2급지부터. 1급지는 네 구 고정) */
 export function tierRanges(bins: number[], ref: number): [number, string, string][] {
   const p = (i: number) => String(Math.round(bins[i] * 100)), w = (i: number) => (bins[i] * ref * 84.9 / 10000).toFixed(1);
   const mid = (t: number, i: number): [number, string, string] => [t, `${p(i)}~${p(i + 1)}%`, `${w(i)}~${w(i + 1)}억`];
-  return [[1, `${p(3)}% 이상`, `${w(3)}억 이상`], mid(2, 2), mid(3, 1), mid(4, 0), [5, `${p(0)}% 미만`, `${w(0)}억 미만`]];
+  return [[2, `${p(2)}% 이상`, `${w(2)}억 이상`], mid(3, 1), mid(4, 0), [5, `${p(0)}% 미만`, `${w(0)}억 미만`]];
 }
 
 // ── 글자 ──

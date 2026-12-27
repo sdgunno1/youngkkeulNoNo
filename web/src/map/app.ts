@@ -19,6 +19,7 @@ import { LOADF, readFavP } from "./favDlg";
 import { P5_S, P5_T, areaT, nearDevOf, stnsOf } from "./devDlg";
 import { indNote, jrOf, mig12, schOf, supYrs } from "./hoodDlg";
 import { gradeOf, GRADE_RULE } from "./grade";
+import { qOf, qFull } from "./cmpHist";
 import { DotCanvas, DotM, DOT_COL, dotOpts } from "./dots";
 declare const L: any;
 
@@ -741,10 +742,9 @@ function setZoneOn(on){S.zone=on;localStorage.ynZone=on?"1":"0";setZone();}
 /** o(AI 대화): 면적대 size·대화에서 말한 직장 work로 보기(저장한 값은 그대로) */
 function cmpSheet(ids,o){if(ids.length<2||ids.length>4){alertBox("2~4곳을 골라 주세요");return;}const A=ids.map(i=>AP[i]),k=(o&&o.size)||(S.size==="all"?"84":S.size),ow=S.work,C=["#4c6ef5","#f76707","#12b886","#ae3ec9"];
   const T=a=>a.T.filter(t=>!t.x&&band(t.a)===k),T1=a=>T(a).filter(t=>t.d>=0);
-  const mm=a=>{const by={};T(a).forEach(t=>{const q=Math.floor((t.d-HD0)/91);(by[q]=by[q]||[]).push(t.p);});return Object.entries(by).map(([q,v])=>[+q,med(v)]);};
-  const all=A.flatMap(a=>mm(a).map(x=>x[1])),lo=Math.min(...all),hi=Math.max(...all),W=340,H=140,pl=38,nq=Math.ceil((365-HD0)/91),x=q=>pl+(W-pl-8)*q/(nq-1||1),y=v=>8+(H-26)*(1-(v-lo)/((hi-lo)||1));
-  const chart=all.length?{W,H,pl,hi:[y(hi)+3,eokM(hi)],lo:[y(lo)+3,eokM(lo)],lines:A.map(a=>mm(a).sort((u,v)=>u[0]-v[0]).map(([q,v])=>[x(q),y(v)])),
-    xl:[0,4,8].filter(q=>q<nq).map(q=>[x(q),dstr(HD0+q*91).slice(2,7)])}:null;
+  const mm=a=>{const by={};T(a).filter(t=>!t.r).forEach(t=>{const e=new Date(T0.getTime()+t.d*864e5),q=qOf(e.getFullYear(),e.getMonth()+1);(by[q]=by[q]||[]).push(t.p);});return Object.entries(by).map(([q,v])=>[+q,med(v)]).sort((u,v)=>u[0]-v[0]);};
+  // 그래프: 최근 분기값만 만들어 넘기고, 기간 늘리기·옛 자료 받기·그림은 화면(FavSheet.tsx)과 cmpHist.ts가 함
+  const ym=s=>[+s.slice(0,4),+s.slice(4)],chart={b:k,q0:qFull(...ym(META.hist)),q1:qOf(...ym(META.end)),as:A.map(a=>({c:LEAF[a.li].c,k:a.key.slice(LEAF[a.li].c.length+1)+"|"+a.by,r:mm(a)}))};
   const fmtJ=a=>{const r=bandVal(a,k).jr;return r!=null?r+"%":"-";};
   const drop=a=>{const t=T(a);if(!t.length)return "-";const pk=Math.max(...t.map(u=>u.p)),la=t.sort((u,v)=>v.d-u.d)[0].p;return la===pk?"최고가":Math.round((la/pk-1)*100)+"%";};
   // 칸 하나 = {l: 줄들, s: 아래 작은 글씨}
@@ -949,7 +949,12 @@ function favBack(un){const xs=un.xs.filter(x=>S.fav.has(x.key)===un.on);let save
   else if(xs.length){const ls=[...S.fav];[...xs].sort((a,b)=>a.at-b.at).forEach(x=>{ls.splice(Math.min(x.at,ls.length),0,x.key);if(x.nw)NEWS[x.key]=x.nw;if(x.fp)FP[x.key]=x.fp;if(x.nf)FNEW.add(x.key);});
     S.fav.clear();ls.forEach(k=>S.fav.add(k));newsSave();saved=favSave();newsCount();}
   if(xs.length)favDraw();return {n:xs.length,saved};}
-register({favRefs,favFacts,favPut,favDel,favBack});
+/** 관심단지 목록의 휴지통: 바로 빼고 6초 동안 되돌리기를 보여 줌 */
+async function favDrop(k){const r=await favDel([k]);if(!r.un)return;undoBox(`${r.un.xs[0].n} 삭제했어요`,()=>favBack(r.un));}
+let _ub=null;
+function undoBox(t,fn){if(_ub)_ub();const d=document.createElement("div"),b=document.createElement("button");d.className="toast undo";d.setAttribute("role","status");d.textContent=t;b.textContent="되돌리기";d.append(b);document.body.appendChild(d);
+  const h=setTimeout(()=>_ub&&_ub(),6000);_ub=()=>{clearTimeout(h);d.remove();_ub=null;};b.onclick=()=>{_ub&&_ub();fn();};}
+register({favRefs,favFacts,favPut,favDel,favBack,favDrop});
 function blogSheet(){showR("blog",true,"full");}
 // 하단 탭 화면은 React(web/src/TabBar.tsx)가 그린다. setTab은 선택 표시 신호만, goTab은 탭을 눌렀을 때 할 일
 function setTab(t){dispatchEvent(new CustomEvent("yn:tab",{detail:t}));}

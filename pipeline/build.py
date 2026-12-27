@@ -724,6 +724,11 @@ if (IN / "flow").is_dir():
     shutil.copytree(IN / "flow", OUT / "data" / "flow")
 else:
     print("경고: input/flow 없음 — 급지 흐름 자료를 건너뜀(지도에서는 '자료를 불러오지 못했어요' 안내가 뜸)")
+# 단지 비교 그래프의 과거 분기값(2006년~): research/grade_flow/cmp_hist.py로 따로 만들어 input/cmph에 넣은 파일을 그대로 복사(최근 3년은 앱이 단지 자료로 덮음)
+if (IN / "cmph").is_dir():
+    shutil.copytree(IN / "cmph", OUT / "data" / "cmph")
+else:
+    print("경고: input/cmph 없음 — 단지 비교는 최근 3년만 보임")
 byleaf = defaultdict(list)
 SEARCH = []
 from datetime import timedelta

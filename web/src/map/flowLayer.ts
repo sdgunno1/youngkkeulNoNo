@@ -147,17 +147,17 @@ export class FlowMap {
     return a;
   }
   private addRings(R: Reg, J: FlowRings) {
-    R.rings = J.rings.map((o) => o.t1.map((c) => ({ c: c.c, outer: this.px(c.r[0]), draw: ringsToDraw(c.c, c.r, c.h).map((r) => sm(this.px(r))) })));
+    R.rings = J.rings.map((o) => o.t2.map((c) => ({ c: c.c, outer: this.px(c.r[0]), draw: ringsToDraw(c.c, c.r, c.h).map((r) => sm(this.px(r))) })));
     RV++;
   }
-  /** 그 해 1급지 경계(live: 나이테 '지금 해' 점선 — 작은 덩어리를 숨기고 다듬음, 아니면 칸 모양 그대로 흰 선). 받은 권역 전체에서 계산하고 해마다 기억 */
+  /** 그 해 경계: 칸 색 보기 = 1급지, live(나이테 '지금 해' 점선) = 2급지 이상(작은 덩어리를 숨기고 다듬음, 아니면 칸 모양 그대로 흰 선). 받은 권역 전체에서 계산하고 해마다 기억 */
   private outl(k: number, live: boolean): Arr[] {
     const C = live ? this.liveC : this.edgeC, got = C.get(k);
     if (got) return got;
     const set = new Set<number>();
     for (const R of REG.values()) {
       const gs = R.D.g[k];
-      for (let i = 0; i < R.n; i++) if (gs.charCodeAt(i) === 49) set.add(R.K[i]);
+      for (let i = 0; i < R.n; i++) if (gs.charCodeAt(i) === 49 || (live && gs.charCodeAt(i) === 50)) set.add(R.K[i]);
     }
     const has = (key: number) => { const o = CELL.get(key); return !!o && o[0].D.g[k].charCodeAt(o[1]) !== 48; };
     const out: Arr[] = [];
@@ -176,7 +176,7 @@ export class FlowMap {
     if (!b || map._animatingZoom) return;
     const z = map.getZoom(), s = 2 ** z, o = map.getPixelOrigin(), ox = o.x, oy = o.y, k = this.k, rg = this.rings;
     const bx0 = b.min.x, by0 = b.min.y, bx1 = b.max.x, by1 = b.max.y;
-    // 1) 칸: 단계마다 경로 하나로 모아 한 번에 칠함(나이테를 켜면 1급지 칸 = 옅은 검정, 나머지 = 흰 막)
+    // 1) 칸: 단계마다 경로 하나로 모아 한 번에 칠함(나이테를 켜면 2급지 이상 칸 = 옅은 검정, 나머지 = 흰 막)
     const regs = [...REG.values()], B: number[][] = [[], [], [], [], [], []];
     regs.forEach((R, ri) => {
       const gs = R.D.g[k], C = R.C, rr = R.rad * s;
@@ -185,7 +185,7 @@ export class FlowMap {
         if (g <= 0) continue;
         const x = C[i * 2] * s - ox, y = C[i * 2 + 1] * s - oy;
         if (x < bx0 - rr || x > bx1 + rr || y < by0 - rr || y > by1 + rr) continue;
-        B[rg ? (g === 1 ? 1 : 2) : g].push(ri, i);
+        B[rg ? (g <= 2 ? 1 : 2) : g].push(ri, i);
       }
     });
     const hexes = (L2: number[]) => {
@@ -223,7 +223,7 @@ export class FlowMap {
       const T = z >= 10 ? this.outl(k, false) : [];
       if (T.length) { rings(c, T); line(c, 3.6, "#2a0610", 0.9); line(c, 1.6, "#fff", 1); }
     } else {
-      // 2) 나이테: 5개 해의 1급지 경계(오래된 해 밝음 → 최근 어두움, 흰 테두리) + 지금 해 점선 + 연도 글자
+      // 2) 나이테: 5개 해의 2급지 이상 경계(오래된 해 밝음 → 최근 어두움, 흰 테두리) + 지금 해 점선 + 연도 글자
       //    5개 해 경계는 해와 상관없어서, 지도 위치가 같으면 한 번 그린 그림(rb)을 그대로 붙임(해 바꿀 때 굵은 선 다시 그리기를 아낌)
       const cv = c.canvas, key = [z, ox, oy, bx0, by0, bx1, by1, cv.width, cv.height, RV].join("|");
       if (!this.rb || key !== this.rbKey) {

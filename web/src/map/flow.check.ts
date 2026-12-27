@@ -2,7 +2,7 @@
 // 실행: (web/) npx esbuild src/map/flow.check.ts --bundle --platform=node --log-level=warning | node
 import {
   tierName, okIndex, okRegion, okRings, tmOf, tmInv, tmFwd, vtx, vxy, cxy, axial, ck, groupsIn, tierOf, tierRanges, TIER_COL, TIER_ORDER,
-  winText, periodOf, disclaimer, tipLines, outline, ringsOf, ringsToDraw, vkXY, comma,
+  winText, periodOf, disclaimer, tipLines, isTop, outline, ringsOf, ringsToDraw, vkXY, comma,
   type FlowIndex, type FlowRegion, type FlowRings,
 } from "./flow";
 import { CUTS } from "./grade";
@@ -64,17 +64,19 @@ for (const [, q, r] of REF) {
 }
 eq("칸 찾기(가운데·꼭짓점 쪽·이웃 쪽)", `${hitOk}/${hitN}`, `${hitN}/${hitN}`);
 
-// ── 급지 구간(모든 해 같음, 그 해 강남·서초·송파·용산구 ㎡당 중위가의 %): 5급지 < 25 ≤ 4급지 < 37 ≤ 3급지 < 50 ≤ 2급지 < 80 ≤ 1급지 ──
+// ── 급지 구간(모든 해 같음, 그 해 강남·서초·송파·용산구 ㎡당 중위가의 %): 5급지 < 25 ≤ 4급지 < 37 ≤ 3급지 < 50 ≤ 2급지, 네 구 칸은 1급지 고정 ──
 eq("구간 값(index.json)", idx.bins, [0.25, 0.37, 0.5, 0.8]);
 const T = (s: number) => tierOf(s, idx.bins), refL = idx.ref[idx.ref.length - 1];
 eq("경계: 0·24 → 5급지", [T(0), T(24)], [5, 5]);
 eq("경계: 25·36 → 4급지", [T(25), T(36)], [4, 4]);
 eq("경계: 37·49 → 3급지", [T(37), T(49)], [3, 3]);
-eq("경계: 50·79 → 2급지", [T(50), T(79)], [2, 2]);
-eq("경계: 80·400 → 1급지", [T(80), T(400)], [1, 1]);
-eq("기준값이 없는 옛 자료는 받지 않음", okIndex({ ...idx, ref: undefined }), false);
+eq("경계: 50·80·400 → 2급지(네 구 밖은 아무리 비싸도)", [T(50), T(80), T(400)], [2, 2, 2]);
+eq("네 구 칸은 값과 상관없이 1급지", [tierOf(20, idx.bins, true), tierOf(120, idx.bins, true)], [1, 1]);
+eq("고정한 구", idx.fix, ["서울 강남구", "서울 서초구", "서울 송파구", "서울 용산구"]);
+eq("네 구 칸 가리기", ["서울 강남구 일원동", "서울 강동구 천호동", "경기 과천시 별양동", "부산 강서구 명지동"].map((s) => isTop(s, idx.fix)), [true, false, false, false]);
+eq("기준값·고정한 구가 없는 옛 자료는 받지 않음", [okIndex({ ...idx, ref: undefined }), okIndex({ ...idx, fix: undefined })], [false, false]);
 eq("마지막 해 2·3·4급지 시작 값(84.9㎡) = 구·시 급지 기준(12·9·6억)과 5% 안", [2, 1, 0].map((i, j) => Math.abs(idx.bins[i] * refL * 84.9 / CUTS[j] - 1) < 0.05), [true, true, true]);
-eq("범례 구간 글자(마지막 해)", tierRanges(idx.bins, refL), [[1, "80% 이상", "19.6억 이상"], [2, "50~80%", "12.2~19.6억"], [3, "37~50%", "9.1~12.2억"], [4, "25~37%", "6.1~9.1억"], [5, "25% 미만", "6.1억 미만"]]);
+eq("범례 구간 글자(마지막 해)", tierRanges(idx.bins, refL), [[2, "50% 이상", "12.2억 이상"], [3, "37~50%", "9.1~12.2억"], [4, "25~37%", "6.1~9.1억"], [5, "25% 미만", "6.1억 미만"]]);
 eq("단계 이름·색", [tierName(1), tierName(5), TIER_ORDER.map((t) => TIER_COL[t]).length, new Set(TIER_COL.slice(1)).size, TIER_COL.length], ["1급지", "5급지", 5, 5, 6]);
 
 // ── 자료와 대조: 모든 권역·해·칸에서 점수 → 급지가 자료의 g와 같고, 색 = 거래 minN건 이상, 해마다 칸 수 = index.json 요약 ──
@@ -91,7 +93,7 @@ for (const g of idx.groups) {
     if ((gv > 0) !== (D.n[k][i] >= idx.minN)) nBad++;
     if (!gv) continue;
     colored++;
-    if (T(s) !== gv) tierBad++;
+    if (tierOf(s, idx.bins, isTop(D.labels[D.lab[i]], idx.fix)) !== gv) tierBad++;
     cnt[gv - 1][k]++;
   }
 }
@@ -99,9 +101,10 @@ eq(`점수 → 급지 = 자료 g (색칠한 칸·해 ${comma(colored)}개)`, tie
 eq(`색칠 = 거래 ${idx.minN}건 이상 (칸·해 ${comma(cells * Y)}개)`, nBad, 0);
 const S = (idx as any).summary.all;
 eq("해마다 1~5급지 칸 수 = index.json 요약", cnt.map((c, j) => c.every((v, k) => v === S[`g${j + 1}`][k])), [true, true, true, true, true]);
+eq("1급지 칸은 모두 네 구", [...new Set(Object.values(regs).flatMap((D) => D.q.flatMap((_, i) => (D.g.some((g) => g[i] === "1") ? [D.labels[D.lab[i]].split(" ").slice(0, 2).join(" ")] : []))))].sort(), [...idx.fix].sort());
 eq(`1급지 칸은 해마다 90~150개 사이(기준이 한 해만 튀지 않음, 지금 ${Math.min(...cnt[0])}~${Math.max(...cnt[0])})`, cnt[0].every((v) => v >= 90 && v <= 150), true);
 
-// ── 나이테 경계: 화면 규칙(fillEnclosed + ringsOf)으로 다시 만든 1급지 경계 = 나이테 JSON(전국, 해 5개: 덩어리·꼭짓점·구멍) ──
+// ── 나이테 경계: 화면 규칙(fillEnclosed + ringsOf)으로 다시 만든 2급지 이상 경계 = 나이테 JSON(전국, 해 5개: 덩어리·꼭짓점·구멍) ──
 const ALL = new Map<number, [FlowRegion, number]>();
 for (const id in regs) { const D = regs[id]; for (let i = 0; i < D.q.length; i++) ALL.set(ck(D.q[i], D.r[i]), [D, i]); }
 eq("칸 열쇠 겹침 없음", ALL.size, cells);
@@ -109,12 +112,12 @@ const rings = idx.groups.map((g) => rd(g.rings) as FlowRings);
 eq("나이테 파일 모양", rings.every(okRings), true);
 idx.ringYears.forEach((y, ri) => {
   const k = idx.period.years.indexOf(y), set = new Set<number>();
-  ALL.forEach(([D, i], key) => { if (D.g[k][i] === "1") set.add(key); });
+  ALL.forEach(([D, i], key) => { if (D.g[k][i] === "1" || D.g[k][i] === "2") set.add(key); });
   const js = outline(set, (key) => { const o = ALL.get(key); return !!o && o[0].g[k][o[1]] !== "0"; });
-  const jj = rings.flatMap((R) => R.rings[ri].t1);
+  const jj = rings.flatMap((R) => R.rings[ri].t2);
   const nv = (cs: { r: unknown[][] }[]) => cs.reduce((a, c) => a + c.r.reduce((b, r) => b + r.length, 0), 0);
   const hs = (cs: { c: number; h: number[] }[]) => JSON.stringify(cs.map((c) => [c.c, c.h.slice().sort((a, b) => a - b)]).sort());
-  eq(`${y}년 1급지 경계 = 나이테 JSON(덩어리 ${jj.length}개)`, [js.length, nv(js), hs(js) === hs(jj)], [jj.length, nv(jj), true]);
+  eq(`${y}년 2급지 이상 경계 = 나이테 JSON(덩어리 ${jj.length}개)`, [js.length, nv(js), hs(js) === hs(jj)], [jj.length, nv(jj), true]);
 });
 eq("그릴 고리: 2칸 이하 덩어리·구멍 숨김", [ringsToDraw(2, ["a"], []), ringsToDraw(9, ["a", "b", "c"], [2, 3])], [[], ["a", "c"]]);
 const one = ringsOf([ck(0, 0)]);
