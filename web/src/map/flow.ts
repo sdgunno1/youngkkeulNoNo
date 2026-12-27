@@ -1,17 +1,14 @@
 // 급지 흐름(1km 육각 칸마다 해마다 급지) 계산만 모은 곳 — 화면(Leaflet·React)과 떼어 flow.check.ts로 점검한다
 // - 좌표: 격자는 EPSG:5179(횡메르카토르, GRS80) 위 뾰족한 위 육각 칸. 역변환·정변환은 index.json grid.proj4 값으로(pyproj와 1mm 안)
 // - 자료: docs/data/flow/(index.json + 권역 8 + 나이테 8). 원본은 research/grade_flow(수동으로 다시 만듦) → input/flow → build.py가 복사
-// - 급지 = 칸 ㎡당 중위가 ÷ 같은 해 전국 중위가(시도 비중 고정). 구간은 index.json bins·top(모든 해 같음)
+// - 급지 = 칸 ㎡당 중위가 ÷ 그 해 강남·서초·송파·용산구 ㎡당 중위가(index.json ref). 구간은 index.json bins(모든 해 같음): 80·50·37·25%
+//   2026년 84.9㎡로 치면 19.6·12.2·9.1·6.1억 — 구·시 급지(grade.ts)와 같은 금액. 구·시와 달리 네 구를 1급지로 고정하지 않고 값대로 매김
 // 점검: (web/) npx esbuild src/map/flow.check.ts --bundle --platform=node --log-level=warning | node
 
-/** 맨 위 단계 이름(바꾸려면 이 한 곳만 고치면 범례·말풍선이 함께 바뀜) */
-export const TOP_NAME = "1급지 상위";
-/** 맨 위 단계 번호(1~5급지 다음) */
-export const T_TOP = 6;
-/** 작은 범례에 쓰는 맨 위 단계 줄임 이름 */
-export const TOP_SHORT = TOP_NAME.replace(/^1급지\s*/, "") || TOP_NAME;
-/** 화면 단계 이름(1~5 → 'n급지', T_TOP → TOP_NAME) */
-export const tierName = (t: number): string => (t === T_TOP ? TOP_NAME : `${t}급지`);
+/** 자료 판: 구간·기준처럼 자료의 뜻이 바뀌면 함께 올림(브라우저·서비스워커에 남은 옛 자료와 새 화면이 섞이지 않게 주소에 붙임) */
+export const DATA_V = "20261227";
+/** 화면 단계 이름 */
+export const tierName = (t: number): string => `${t}급지`;
 
 // ── 자료 모양(index.json·권역 파일·나이테 파일에서 화면이 쓰는 칸만) ──
 /** [남, 서, 북, 동] 위경도 */
@@ -19,7 +16,7 @@ export type BBox = [number, number, number, number];
 export interface Grid { crs: string; proj4: string; d: number; ox: number; oy: number }
 export interface Period { kind: string; years: number[]; win: [number, number][] }
 export interface Group { id: string; label: string; file: string; rings: string; bbox: BBox; cells: number; gz: number; ringsGz: number }
-export interface FlowIndex { src: string; filters: string; grid: Grid; period: Period; minN: number; bins: number[]; top: number; ringYears: number[]; groups: Group[] }
+export interface FlowIndex { src: string; filters: string; grid: Grid; period: Period; minN: number; bins: number[]; ref: number[]; ringYears: number[]; groups: Group[] }
 /** 권역 파일: 칸 i의 (q,r)·이름표 번호, 해 k마다 g(급지 숫자 글자 '0'~'5')·s(점수×100)·n(거래 수)·m(㎡당 중위가, 만원) */
 export interface FlowRegion { region: string; labels: string[]; q: number[]; r: number[]; lab: number[]; g: string[]; s: number[][]; n: number[][]; m: number[][] }
 /** 나이테 덩어리: c 칸 수, r 고리들(첫째 = 바깥, 나머지 = 구멍, [위도, 경도]), h 구멍마다 칸 수 */
@@ -34,7 +31,7 @@ export function okIndex(x: any): x is FlowIndex {
   const p = x?.period, g = x?.grid;
   return !!x && typeof x.src === "string" && !!g && typeof g.proj4 === "string" && [g.d, g.ox, g.oy].every(isNum) && g.d > 0
     && !!p && isArr(p.years) && p.years.length > 0 && p.years.every(isNum) && isArr(p.win) && p.win.length === p.years.length
-    && isArr(x.bins) && x.bins.length === 4 && x.bins.every(isNum) && isNum(x.top) && isNum(x.minN) && isArr(x.ringYears)
+    && isArr(x.bins) && x.bins.length === 4 && x.bins.every(isNum) && isArr(x.ref) && x.ref.length === p.years.length && x.ref.every(isNum) && isNum(x.minN) && isArr(x.ringYears)
     && isArr(x.groups) && x.groups.every((o: any) => o && typeof o.id === "string" && typeof o.file === "string" && typeof o.rings === "string" && isArr(o.bbox) && o.bbox.length === 4 && o.bbox.every(isNum));
 }
 /** 권역 파일 모양 확인(해 수는 index.json과 같아야 함) */
@@ -120,17 +117,16 @@ export const vkXY = (k: number): [number, number] => [Math.floor(k / 8192) - 409
 export const groupsIn = (gs: Group[], b: BBox): Group[] => gs.filter((g) => g.bbox[0] <= b[2] && g.bbox[2] >= b[0] && g.bbox[1] <= b[3] && g.bbox[3] >= b[1]);
 
 // ── 급지 ──
-/** 점수(×100 정수) → 1~5급지, 맨 위는 T_TOP. bins(4개)·top은 index.json 값(배). 경계값은 위 단계(이상) */
-export function tierOf(s100: number, bins: number[], top: number): number {
-  const B = bins.map((b) => Math.round(b * 100)), T = Math.round(top * 100);
-  return s100 >= T ? T_TOP : s100 >= B[3] ? 1 : s100 >= B[2] ? 2 : s100 >= B[1] ? 3 : s100 >= B[0] ? 4 : 5;
+/** 점수(×100 정수 = 네 구 중위가의 %) → 1~5급지. bins(4개)는 index.json 값. 경계값은 위 단계(이상) */
+export function tierOf(s100: number, bins: number[]): number {
+  const B = bins.map((b) => Math.round(b * 100));
+  return s100 >= B[3] ? 1 : s100 >= B[2] ? 2 : s100 >= B[1] ? 3 : s100 >= B[0] ? 4 : 5;
 }
-/** 자료의 칸 급지 숫자(g: 0 = 거래 적어 색 없음, 1~5)와 점수 → 화면 단계(0, 1~5, T_TOP) */
-export const cellTier = (g: number, s100: number, top100: number): number => (g === 1 && s100 >= top100 ? T_TOP : g);
-/** 범례 구간 글자: [단계, '전국 중위가의 …'] (위 단계부터) */
-export function tierRanges(bins: number[], top: number): [number, string][] {
-  const x = (v: number) => String(v);
-  return [[T_TOP, `${x(top)}배 이상`], [1, `${x(bins[3])}~${x(top)}배`], [2, `${x(bins[2])}~${x(bins[3])}배`], [3, `${x(bins[1])}~${x(bins[2])}배`], [4, `${x(bins[0])}~${x(bins[1])}배`], [5, `${x(bins[0])}배 미만`]];
+/** 범례 구간 글자: [단계, 네 구 중위가의 %, 그 해 값을 84㎡형으로 치면 얼마(ref = 그 해 네 구 ㎡당 중위가, 만원)] (1급지부터) */
+export function tierRanges(bins: number[], ref: number): [number, string, string][] {
+  const p = (i: number) => String(Math.round(bins[i] * 100)), w = (i: number) => (bins[i] * ref * 84.9 / 10000).toFixed(1);
+  const mid = (t: number, i: number): [number, string, string] => [t, `${p(i)}~${p(i + 1)}%`, `${w(i)}~${w(i + 1)}억`];
+  return [[1, `${p(3)}% 이상`, `${w(3)}억 이상`], mid(2, 2), mid(3, 1), mid(4, 0), [5, `${p(0)}% 미만`, `${w(0)}억 미만`]];
 }
 
 // ── 글자 ──
@@ -148,11 +144,11 @@ export const disclaimer = (period: string): string => `과거 실거래 기록($
 /** 칸 말풍선 글줄(' · '로 이으면 한 줄 설명) */
 export function tipLines(place: string, year: number, w: [number, number], t: number, s100: number, m: number, n: number, minN: number): string[] {
   const head = [`${place} 부근`, `${year}년(${w[0]}–${w[1]} 거래)`];
-  if (t) return [...head, `${tierName(t)} · 전국 중위가의 ${(s100 / 100).toFixed(2)}배`, `㎡당 중위 ${comma(m)}만원 · 거래 ${comma(n)}건`];
+  if (t) return [...head, `${tierName(t)} · 강남 3구·용산 중위가의 ${s100}%`, `㎡당 중위 ${comma(m)}만원 · 거래 ${comma(n)}건`];
   return [...head, n > 0 ? `거래 ${comma(n)}건 · ${minN}건 미만이라 색칠 안 함` : "이 기간 거래 없음"];
 }
 
-// ── 경계선(맨 위 단계 흰 선·나이테 '지금 해' 선): 나이테 JSON(hexgrid.py)과 같은 규칙 ──
+// ── 경계선(1급지 흰 선·나이테 '지금 해' 선): 나이테 JSON(hexgrid.py)과 같은 규칙 ──
 /** 이웃으로 이어진 칸 묶음 */
 export function comps(set: Set<number>): number[][] {
   const seen = new Set<number>(), out: number[][] = [];
@@ -248,11 +244,11 @@ export function smooth(pts: number[][]): number[][] {
   return chaikin(p);
 }
 
-// ── 색(밝은 화면 전용). 단계 6개는 파랑 한 색의 밝기 순서(dataviz 검증기 --ordinal 통과, research/grade_flow/REPORT.md 4장) ──
-/** 단계 → 색: [없음, 1급지, 2급지, 3급지, 4급지, 5급지, TOP] */
-export const TIER_COL = ["", "#c21821", "#e14f02", "#ed7b06", "#f7a307", "#f2cf3b", "#7b0f2b"];
+// ── 색(밝은 화면 전용). 노랑 → 주황 → 빨강, 비쌀수록 어두움. 구·시 급지표·태그(legacy/app.css .db.gN, .tag.gN)도 같은 색 ──
+/** 단계 → 색: [없음, 1급지, 2급지, 3급지, 4급지, 5급지] */
+export const TIER_COL = ["", "#c21821", "#e14f02", "#ed7b06", "#f7a307", "#f2cf3b"];
 /** 작은 범례 순서(위 단계부터) */
-export const TIER_ORDER = [T_TOP, 1, 2, 3, 4, 5];
+export const TIER_ORDER = [1, 2, 3, 4, 5];
 /** 나이테 5개 해 색(오래된 해 밝음 → 최근 어두움)·굵기 */
 export const RING_COL = ["#84b9f3", "#519ced", "#257de0", "#1b64be", "#0e3d7e"];
 export const RING_W = [1.8, 2.1, 2.4, 2.7, 3.2];

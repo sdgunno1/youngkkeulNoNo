@@ -18,6 +18,7 @@ import { makeIx } from "./aptName";
 import { LOADF, readFavP } from "./favDlg";
 import { P5_S, P5_T, areaT, nearDevOf, stnsOf } from "./devDlg";
 import { indNote, jrOf, mig12, schOf, supYrs } from "./hoodDlg";
+import { gradeOf, GRADE_RULE } from "./grade";
 import { DotCanvas, DotM, DOT_COL, dotOpts } from "./dots";
 declare const L: any;
 
@@ -29,10 +30,8 @@ const dstr=d=>{const t=new Date(T0.getTime()+d*864e5);return `${t.getFullYear()}
 const med=a=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
 
 // ── 데이터 정리 ──
-function grade(){const v=LEAF.filter(l=>l.med["84"]!=null).sort((a,b)=>b.med["84"]-a.med["84"]),n=v.length;
-  LEAF.forEach(l=>{l.g=0;l.gp=0;});v.forEach((l,i)=>{l.g=Math.floor(i*5/n)+1;l.gp=Math.max(1,Math.round((i+1)/n*100));});GN=n;}
-let GN=0;
-const gTxt=l=>l.g?`<span class="tag g${l.g}" title="영끌노노 급지: 국토부 실거래 84㎡형 중위가 순위 ${GN}곳 중 상위 ${l.gp}% (공식 등급 아님)">${l.g}급지</span>`:"";
+function grade(){LEAF.forEach(l=>{l.g=gradeOf(l.c,l.med["84"]);});}
+const gTxt=l=>l.g?`<span class="tag g${l.g}" title="${GRADE_RULE}(공식 등급 아님)">${l.g}급지</span>`:"";
 function setGrade(){S.layer=S.layer==="grade"?"price":"grade";railState();if(map.getZoom()>=AZ)map.setZoom(11);else redraw();}
 function initCore(c){for(const k in LS)delete LS[k];
   META=c.meta;LEAF=c.LEAF;D=c.D;JOBS=c.JOBS;TRANSIT=c.TRANSIT;RAIL=c.RAIL;RSTN=c.RSTN||[];PLAN5=c.PLAN5||[];TOWN=c.TOWN;ACAD=c.ACAD||[];SIDOS=c.SIDOS||[];JOB_YM=META.jobYm;
@@ -157,7 +156,7 @@ function openJob(i){const j=JOBS[i],l=LEAF[j[3]];
 function nearJobs(a){return JOBS.map((j,i)=>({i,j,d:km(a,{lat:j[5],lng:j[6]})})).filter(x=>x.d<=10).sort((x,y)=>y.j[1]-x.j[1]).slice(0,5);}
 function setSub(on){S.sub=on;on?(gSub.addTo(map),gStn.addTo(map)):(map.removeLayer(gSub),map.removeLayer(gStn));drawStn();}
 const AZ=13;
-const LAYERS={price:["시세","실거래 중위가"],grade:["급지","84㎡형 실거래 중위가 순 5단계(1급지가 가장 비쌈)"],job:["일자리","일자리 자족도",0],edu:["학군","천 명당 학원",1],green:["녹지","녹지 비율",2],life:["생활시설","10만 명당 문화시설",3],inc:["주민소득","주민 평균 급여",4]};
+const LAYERS={price:["시세","실거래 중위가"],grade:["급지",GRADE_RULE],job:["일자리","일자리 자족도",0],edu:["학군","천 명당 학원",1],green:["녹지","녹지 비율",2],life:["생활시설","10만 명당 문화시설",3],inc:["주민소득","주민 평균 급여",4]};
 
 // ── 개선 제안·관리자(운영자 구글 시트에 저장, 개인정보 받지 않음) ──
 // 관리자 화면·개선 제안 화면은 React(web/src/InfoSheets.tsx)가 그린다. 로그인하면 2시간짜리 서명 토큰만 이 창 sessionStorage("ynTok")에 두고 비밀번호는 보관하지 않음(토큰을 안 주는 옛 스크립트일 때만 예전처럼 아이디·비밀번호를 sessionStorage에)
@@ -191,7 +190,7 @@ function syncDots(items){const seen=new Set();
     m=new DotM(it.ll,dotOpts(it.col));m._col=it.col;m.on("click",it.c);gAD.addLayer(m);CAD.set(it.k,m);}
   CAD.forEach((m,k)=>{if(!seen.has(k)){gAD.removeLayer(m);CAD.delete(k);}});}
 const SZ=10;   // 이보다 작게 보면 시도 단위
-// 구·시(시도) 가격표 겹침 정리: 중요한 것(표의 가격이 높은 곳 → 급지 높은 곳이 남음. 같으면 1년 거래가 많은 곳. 거래 적음·회색(g=0)은 맨 뒤)부터 놓고, 이미 놓인 표와 겹치는 것은 숨김
+// 구·시(시도) 가격표 겹침 정리: 중요한 것(표의 가격이 높은 곳. 급지 층은 급지가 높은 곳. 같으면 1년 거래가 많은 곳. 거래 적음·회색(g=0)은 맨 뒤)부터 놓고, 이미 놓인 표와 겹치는 것은 숨김
 // 표 크기는 글자 수로 어림(.db: 가격 12px·이름 10px, 화면 가운데 기준). 구·시는 수백 곳이라 매번 계산해도 가벼움
 function dbFit(it){const s=txS(),wb=map.getZoom()<SZ?null:wBox(s),pl=wb?[wb]:[],out=[];  // 시도 단위(SZ 아래)에서는 직장 핀이 '서울' 같은 큰 표를 가리지 않게 빼고 셈
   it.sort((x,y)=>(y.g-x.g)||(y.pr-x.pr)||(y.n-x.n));
@@ -208,8 +207,8 @@ function drawD(){
     if(S.layer==="price"){const m=l.med[sk()];val=m==null?"거래 적음":eokM(m);cls=fitCls(m,l);if(S.fit&&cls!=="in")cls+=" na";}
     else if(S.layer==="grade"){val=l.g?l.g+"급지":"거래 적음";cls=l.g?"g"+l.g:"na";}
     else{const c=l.r&&l.r.main[LAYERS[S.layer][2]];val=c?c.v:"-";cls=c?"t"+c.t:"na";}
-    // 겹칠 때 순서: 가격(급지 층은 급지를 정한 84㎡형 중위가, 다른 지표 층은 그 곳의 가격) 높은 순, 같으면 1년 거래 많은 순. 회색(na)은 맨 뒤
-    const g=/\bna\b/.test(cls)?0:1,pr=(S.layer==="grade"?l.med["84"]:l.med[sk()])||0,n=(l.nn&&l.nn.all)||l.napt||0;
+    // 겹칠 때 순서: 가격(급지 층은 급지 먼저, 같은 급지 안에서 84㎡형 중위가. 다른 지표 층은 그 곳의 가격) 높은 순, 같으면 1년 거래 많은 순. 회색(na)은 맨 뒤
+    const g=/\bna\b/.test(cls)?0:1,pr=S.layer==="grade"?(6-l.g)*1e7+(l.med["84"]||0):l.med[sk()]||0,n=(l.nn&&l.nn.all)||l.napt||0;
     it.push({k:l.i,ll:[l.lat,l.lng],g,pr,n,nl:l.n.length,vl:String(val).length,h:`<div class="db ${cls}"><b>${l.n}</b><span>${val}</span></div>`,z:l.napt,c:()=>openLeaf(l)});
   });
   syncM(gD,CD,dbFit(it));
@@ -384,7 +383,7 @@ let FLOW=false;function flowHold(on){FLOW=!!on;if(FLOW)qStop();else redraw();}
 function redraw(){
   if(FLOW)return;
   const z=map.getZoom();zHide(false);  // 같은 작업 안에서 다시 그리므로 옛 위치 표식이 보이는 일은 없음
-  if(z<AZ){map.addLayer(gD);drawD();syncM(gA,CA,[]);syncDots([]);setHint(`${LAYERS[S.layer][1]} · 확대하면 단지별 시세`);}
+  if(z<AZ){map.addLayer(gD);drawD();syncM(gA,CA,[]);syncDots([]);setHint(S.layer==="grade"?GRADE_RULE:`${LAYERS[S.layer][1]} · 확대하면 단지별 시세`);}
   else{map.removeLayer(gD);drawA();setHint("단지 대표가(4층 이상 최근 3건 평균) · 점선 = 위치 근사");}
   window.__perfA=performance.now();
   // 나머지 층(생활시설·상업지역 포함)은 한가할 때 차례로. 새로 움직이기 시작하면(movestart) 남은 차례는 버림

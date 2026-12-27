@@ -1,15 +1,15 @@
-// 급지 흐름 지도 층(캔버스 하나): 칸 색·맨 위 단계 흰 선·나이테·연도 글자·말풍선. 자료는 화면에 걸친 권역만 받음
+// 급지 흐름 지도 층(캔버스 하나): 칸 색·1급지 흰 선·나이테·연도 글자·말풍선. 자료는 화면에 걸친 권역만 받음
 // - 계산(좌표·급지·경계)은 flow.ts, 화면 판은 FlowPanel.tsx, 모드 켜고 끄기는 flowMode.ts
 // - 칸 꼭짓점은 권역을 받을 때 한 번만 위경도 → 줌 0 픽셀로 바꿔 둠. 그릴 때는 2^줌을 곱하고 원점만 뺌(해를 바꾸면 색만 다시 칠함)
 // - 받은 자료는 이 페이지에 있는 동안 기억(모드를 껐다 켜도 다시 받지 않음). 못 받은 파일은 모드를 다시 켤 때까지 다시 받지 않음
 declare const L: any;
 import { getJ } from "./util";
 import {
-  TIER_COL, RING_COL, RING_W, LIVE_COL, okIndex, okRegion, okRings, tmOf, tmInv, tmFwd, vtx, vk, vkXY, vxy, axial, ck, groupsIn, cellTier,
-  outline, ringsToDraw, smooth, tipLines, T_TOP, type FlowIndex, type FlowRegion, type FlowRings, type Group, type BBox,
+  TIER_COL, RING_COL, RING_W, LIVE_COL, okIndex, okRegion, okRings, tmOf, tmInv, tmFwd, vtx, vk, vkXY, vxy, axial, ck, groupsIn, DATA_V,
+  outline, ringsToDraw, smooth, tipLines, type FlowIndex, type FlowRegion, type FlowRings, type Group, type BBox,
 } from "./flow";
 
-const DIR = "data/flow/";
+const DIR = "data/flow/", V = "?v=" + DATA_V;
 /** 판에 알릴 문제: region(일부 권역 못 받음) · rings(나이테 못 받음) */
 export type FlowErr = "region" | "rings";
 type Arr = Float64Array;
@@ -22,7 +22,7 @@ interface Reg { g: Group; D: FlowRegion; n: number; P: Arr; C: Arr; K: Arr; rad:
 let IDXP: Promise<FlowIndex> | null = null;
 /** index.json: 처음 켤 때만 받음. 못 받으면 다음에 켤 때 다시 받음(저절로 되풀이하지 않음) */
 export function loadIndex(): Promise<FlowIndex> {
-  if (!IDXP) IDXP = getJ(DIR + "index.json").then((x) => { if (!okIndex(x) || !tmOf(x.grid.proj4)) throw new Error("flow index"); return x; });
+  if (!IDXP) IDXP = getJ(DIR + "index.json" + V).then((x) => { if (!okIndex(x) || !tmOf(x.grid.proj4)) throw new Error("flow index"); return x; });
   IDXP.catch(() => { IDXP = null; });
   return IDXP;
 }
@@ -34,9 +34,9 @@ export class FlowMap {
   map: any; idx: FlowIndex; k: number; rings = false;
   private inv: (x: number, y: number) => [number, number];
   private fwd: (lat: number, lng: number) => [number, number];
-  private top100: number; private rd: any; private tip: HTMLDivElement; private ev: Record<string, (e: any) => void>;
+  private rd: any; private tip: HTMLDivElement; private ev: Record<string, (e: any) => void>;
   private bad = new Set<string>(); private ringBad = new Set<string>(); private dead = false;
-  private topC = new Map<number, Arr[]>(); private liveC = new Map<number, Arr[]>();
+  private edgeC = new Map<number, Arr[]>(); private liveC = new Map<number, Arr[]>();
   private tipAt: { key: number; x: number; y: number } | null = null; private hover: boolean;
   private rb: HTMLCanvasElement | null = null; private rbKey = ""; private lab: [number, number, number, number][] = []; private labKey = ""; private idleH = 0;
   private onErr: (e: FlowErr) => void;
@@ -44,7 +44,7 @@ export class FlowMap {
   constructor(map: any, idx: FlowIndex, k: number, onErr: (e: FlowErr) => void) {
     this.map = map; this.idx = idx; this.k = k; this.onErr = onErr;
     const tm = tmOf(idx.grid.proj4)!;
-    this.inv = tmInv(tm); this.fwd = tmFwd(tm); this.top100 = Math.round(idx.top * 100);
+    this.inv = tmInv(tm); this.fwd = tmFwd(tm);
     const self = this;
     if (!map.getPane("flowPane")) map.createPane("flowPane").style.zIndex = "380";
     // 캔버스: 지도가 움직이면(moveend) Leaflet이 크기·위치를 맞추고 _draw를 부름. 해·나이테를 바꾸면 _redraw로 다시 칠함
@@ -97,11 +97,11 @@ export class FlowMap {
       if (REG.has(g.id) || this.bad.has(g.id)) continue;
       let p = REGP.get(g.id);
       if (!p) {
-        p = getJ(DIR + g.file).then((D) => { if (!okRegion(D, this.idx.period.years.length)) throw new Error("flow region"); this.addRegion(g, D); });
+        p = getJ(DIR + g.file + V).then((D) => { if (!okRegion(D, this.idx.period.years.length)) throw new Error("flow region"); this.addRegion(g, D); });
         REGP.set(g.id, p);
         p.catch(() => {}).finally(() => REGP.delete(g.id));
       }
-      p.then(() => { if (this.dead) return; this.topC.clear(); this.liveC.clear(); this.redraw(); if (this.rings) this.loadRings(); this.warm(); },
+      p.then(() => { if (this.dead) return; this.edgeC.clear(); this.liveC.clear(); this.redraw(); if (this.rings) this.loadRings(); this.warm(); },
         () => { if (this.dead || this.bad.has(g.id)) return; this.bad.add(g.id); this.onErr("region"); });
     }
   }
@@ -111,7 +111,7 @@ export class FlowMap {
       if (R.rings || this.ringBad.has(g.id)) continue;
       let p = RINGP.get(g.id);
       if (!p) {
-        p = getJ(DIR + g.rings).then((J) => { if (!okRings(J) || J.rings.length !== this.idx.ringYears.length) throw new Error("flow rings"); this.addRings(R, J); });
+        p = getJ(DIR + g.rings + V).then((J) => { if (!okRings(J) || J.rings.length !== this.idx.ringYears.length) throw new Error("flow rings"); this.addRings(R, J); });
         RINGP.set(g.id, p);
         p.catch(() => {}).finally(() => RINGP.delete(g.id));
       }
@@ -150,14 +150,14 @@ export class FlowMap {
     R.rings = J.rings.map((o) => o.t1.map((c) => ({ c: c.c, outer: this.px(c.r[0]), draw: ringsToDraw(c.c, c.r, c.h).map((r) => sm(this.px(r))) })));
     RV++;
   }
-  /** 그 해 경계(live: 1급지 전체 → 나이테 '지금 해' 점선, 아니면 맨 위 단계 → 흰 선). 받은 권역 전체에서 계산하고 해마다 기억 */
+  /** 그 해 1급지 경계(live: 나이테 '지금 해' 점선 — 작은 덩어리를 숨기고 다듬음, 아니면 칸 모양 그대로 흰 선). 받은 권역 전체에서 계산하고 해마다 기억 */
   private outl(k: number, live: boolean): Arr[] {
-    const C = live ? this.liveC : this.topC, got = C.get(k);
+    const C = live ? this.liveC : this.edgeC, got = C.get(k);
     if (got) return got;
     const set = new Set<number>();
     for (const R of REG.values()) {
-      const gs = R.D.g[k], ss = R.D.s[k];
-      for (let i = 0; i < R.n; i++) if (gs.charCodeAt(i) === 49 && (live || ss[i] >= this.top100)) set.add(R.K[i]);
+      const gs = R.D.g[k];
+      for (let i = 0; i < R.n; i++) if (gs.charCodeAt(i) === 49) set.add(R.K[i]);
     }
     const has = (key: number) => { const o = CELL.get(key); return !!o && o[0].D.g[k].charCodeAt(o[1]) !== 48; };
     const out: Arr[] = [];
@@ -177,15 +177,15 @@ export class FlowMap {
     const z = map.getZoom(), s = 2 ** z, o = map.getPixelOrigin(), ox = o.x, oy = o.y, k = this.k, rg = this.rings;
     const bx0 = b.min.x, by0 = b.min.y, bx1 = b.max.x, by1 = b.max.y;
     // 1) 칸: 단계마다 경로 하나로 모아 한 번에 칠함(나이테를 켜면 1급지 칸 = 옅은 검정, 나머지 = 흰 막)
-    const regs = [...REG.values()], B: number[][] = [[], [], [], [], [], [], []];
+    const regs = [...REG.values()], B: number[][] = [[], [], [], [], [], []];
     regs.forEach((R, ri) => {
-      const gs = R.D.g[k], ss = R.D.s[k], C = R.C, rr = R.rad * s;
+      const gs = R.D.g[k], C = R.C, rr = R.rad * s;
       for (let i = 0; i < R.n; i++) {
         const g = gs.charCodeAt(i) - 48;
         if (g <= 0) continue;
         const x = C[i * 2] * s - ox, y = C[i * 2 + 1] * s - oy;
         if (x < bx0 - rr || x > bx1 + rr || y < by0 - rr || y > by1 + rr) continue;
-        B[rg ? (g === 1 ? 1 : 2) : cellTier(g, ss[i], this.top100)].push(ri, i);
+        B[rg ? (g === 1 ? 1 : 2) : g].push(ri, i);
       }
     });
     const hexes = (L2: number[]) => {
@@ -202,7 +202,7 @@ export class FlowMap {
       if (B[1].length) { hexes(B[1]); c.globalAlpha = 0.2; c.fillStyle = LIVE_COL; c.fill(); }
       if (B[2].length) { hexes(B[2]); c.globalAlpha = 0.55; c.fillStyle = "#fff"; c.fill(); }
     } else {
-      for (const t of [5, 4, 3, 2, 1, T_TOP]) {
+      for (const t of [5, 4, 3, 2, 1]) {
         if (!B[t].length) continue;
         hexes(B[t]);
         c.globalAlpha = 0.8; c.fillStyle = TIER_COL[t]; c.fill();
@@ -219,8 +219,8 @@ export class FlowMap {
     };
     const line = (x: CanvasRenderingContext2D, w: number, col: string, a: number) => { x.lineWidth = w; x.strokeStyle = col; x.globalAlpha = a; x.stroke(); };
     if (!rg) {
-      // 2) 맨 위 단계 덩어리 둘레: 남색 테두리 + 흰 선(1급지와 색이 가까워도 경계가 보이게)
-      const T = this.outl(k, false);
+      // 2) 1급지 덩어리 둘레: 짙은 테두리 + 흰 선(색만으로 가리지 않게). 칸이 8px보다 작은 먼 보기(줌 10 미만)에서는 선이 칸을 덮어서 그리지 않음
+      const T = z >= 10 ? this.outl(k, false) : [];
       if (T.length) { rings(c, T); line(c, 3.6, "#2a0610", 0.9); line(c, 1.6, "#fff", 1); }
     } else {
       // 2) 나이테: 5개 해의 1급지 경계(오래된 해 밝음 → 최근 어두움, 흰 테두리) + 지금 해 점선 + 연도 글자
@@ -293,7 +293,7 @@ export class FlowMap {
     const step = (dl: IdleDeadline) => {
       this.idleH = 0;
       if (this.dead) return;
-      const live = this.rings, C = live ? this.liveC : this.topC, n = this.idx.period.years.length;
+      const live = this.rings, C = live ? this.liveC : this.edgeC, n = this.idx.period.years.length;
       for (let d = 0; d < n; d++) for (const k of [this.k + d, this.k - d]) {
         if (k < 0 || k >= n || C.has(k)) continue;
         if (dl.timeRemaining() < 12) { this.idleH = ric(step); return; }
@@ -314,7 +314,7 @@ export class FlowMap {
     const at = this.tipAt, o = at && CELL.get(at.key);
     if (!at || !o) return;
     const [R, i] = o, D = R.D, k = this.k, I = this.idx, g = D.g[k].charCodeAt(i) - 48, s = D.s[k][i];
-    const lines = tipLines(D.labels[D.lab[i]] ?? "", I.period.years[k], I.period.win[k], g > 0 ? cellTier(g, s, this.top100) : 0, s, D.m[k][i], D.n[k][i], I.minN);
+    const lines = tipLines(D.labels[D.lab[i]] ?? "", I.period.years[k], I.period.win[k], g, s, D.m[k][i], D.n[k][i], I.minN);
     this.tip.replaceChildren(...lines.map((t) => { const d = document.createElement("div"); d.textContent = t; return d; }));
     this.tip.hidden = false;
     // 손가락·마우스 위쪽에 두고, 자리가 없으면 아래·왼쪽으로

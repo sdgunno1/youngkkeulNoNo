@@ -3,7 +3,7 @@
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { FlowMap, loadIndex, type FlowErr } from "./map/flowLayer";
-import { TIER_COL, TIER_ORDER, RING_COL, RING_W, LIVE_COL, T_TOP, TOP_SHORT, tierName, tierRanges, winText, periodOf, disclaimer, type FlowIndex } from "./map/flow";
+import { TIER_COL, TIER_ORDER, RING_COL, RING_W, LIVE_COL, tierName, tierRanges, winText, periodOf, disclaimer, comma, type FlowIndex } from "./map/flow";
 import { flowExit } from "./map/flowMode";
 import "./styles/flow.css";
 
@@ -12,7 +12,7 @@ const MSG: Record<FlowErr | "index", string> = {
   region: "일부 지역 자료를 불러오지 못했어요.",
   rings: "나이테 자료를 불러오지 못했어요.",
 };
-const NOTE = "지도 칸 급지는 1km 칸의 ㎡당 가격으로 매긴 것이라, 목록의 구·시 급지와 한 단계쯤 다를 수 있습니다.";
+const NOTE = "1km 칸의 ㎡당 가격으로만 매겨서, 구·시 급지와 한 단계쯤 다를 수 있습니다.";
 const PLAY_MS = 800;
 
 const Svg = ({ d, s = 14 }: { d: string; s?: number }) => (
@@ -21,7 +21,7 @@ const Svg = ({ d, s = 14 }: { d: string; s?: number }) => (
 const Line = ({ col, w, dash }: { col: string; w: number; dash?: boolean }) => (
   <svg width="18" height="8" aria-hidden="true"><line x1="1" y1="4" x2="17" y2="4" stroke={col} strokeWidth={w} strokeLinecap="round" strokeDasharray={dash ? "4 3" : undefined} /></svg>
 );
-const Sw = ({ t }: { t: number }) => <i className={t === T_TOP ? "sw fl-top" : "sw"} style={{ background: TIER_COL[t] }} />;
+const Sw = ({ t }: { t: number }) => <i className="sw" style={{ background: TIER_COL[t] }} />;
 
 export default function FlowPanel() {
   const [idx, setIdx] = useState<FlowIndex | null>(null);
@@ -64,7 +64,7 @@ export default function FlowPanel() {
         <div className="fl-r1"><span className="fl-wait">{errs.includes("index") ? MSG.index : "급지 흐름을 불러오는 중…"}</span>{close}</div>
       </div>, host);
 
-  const P = idx.period, y = P.years[k], period = periodOf(idx.src, P.years), base = (idx as FlowIndex & { baseNote?: string }).baseNote;
+  const P = idx.period, y = P.years[k], period = periodOf(idx.src, P.years);
   const span = (w: [number, number]) => w[1] - w[0] + 1, mid = span(P.win[n >> 1]), edge = Math.min(span(P.win[0]), span(P.win[n - 1]));
   const winNote = P.kind === "C3" ? `해마다 그 해와 앞뒤 해의 거래를 묶어 계산합니다${edge < mid ? `(맨 처음·맨 끝 해는 ${edge}년치)` : ""}.` : "";
   const onPlay = () => { if (play) { setPlay(false); return; } if (k >= n - 1) setK(0); setPlay(true); };
@@ -84,7 +84,7 @@ export default function FlowPanel() {
         <button className="fl-lg" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? "설명 접기" : "급지 설명 보기"}>
           {rings
             ? <>{idx.ringYears.map((ry, ri) => <span key={ry}><Line col={RING_COL[ri] ?? RING_COL[4]} w={RING_W[ri] ?? 3} />{ry}</span>)}<span><Line col={LIVE_COL} w={2} dash />지금</span></>
-            : TIER_ORDER.map((t) => <span key={t}><Sw t={t} />{t === T_TOP ? TOP_SHORT : t === 5 ? "5급지" : t}</span>)}
+            : TIER_ORDER.map((t) => <span key={t}><Sw t={t} />{t === 1 || t === 5 ? tierName(t) : t}</span>)}
           <Svg d={open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} s={12} />
         </button>
         <button className={`fl-ring${rings ? " on" : ""}`} aria-pressed={rings} onClick={() => setRings(!rings)}>나이테</button>
@@ -101,14 +101,15 @@ export default function FlowPanel() {
             </>
           ) : (
             <>
-              <h5>급지 = 칸 ㎡당 중위가 ÷ 같은 해 전국 중위가</h5>
-              {tierRanges(idx.bins, idx.top).map(([t, r]) => (
-                <p key={t}><Sw t={t} /><b>{tierName(t)}</b> 전국 중위가의 {r}{t === T_TOP ? " · 앱 목록에 없는 구분(1급지 안 맨 위), 지도에 흰 선" : ""}</p>
+              <h5>급지 = 칸 ㎡당 중위가 ÷ 그 해 강남 3구·용산 중위가</h5>
+              {tierRanges(idx.bins, idx.ref[k]).map(([t, r, w]) => (
+                <p key={t}><Sw t={t} /><b>{tierName(t)}</b> {r} · 84㎡ 약 {w}</p>
               ))}
+              <p className="fl-mu">금액은 {y}년 강남 3구·용산 중위가(㎡당 {comma(idx.ref[k])}만원)로 계산</p>
               <p><i className="sw fl-none" />색 없음 — 그 기간 거래 {idx.minN}건 미만</p>
             </>
           )}
-          <p className="fl-mu">{winNote}{base ? ` 전국 중위가: ${base.replace(/^\w+\s*=\s*/, "")}.` : ""}</p>
+          <p className="fl-mu">{winNote}</p>
           <p className="fl-mu">{NOTE}</p>
         </div>
       )}

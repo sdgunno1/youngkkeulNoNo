@@ -9,6 +9,7 @@ import { FILLER } from "./say";
 import { eokM } from "./util";
 import { man, per, ymd, type AskLeaf, type View } from "./aplAns";
 import type { Row } from "./aptAns";
+import { GRADE_SAY } from "./grade";
 
 const one = (t: string, v: string, s?: string): Row => ({ t, c: [{ v, ...(s ? { s } : {}) }] });
 const pct = (r: number) => `${Math.round(r * 100)}%`;
@@ -229,7 +230,7 @@ const TERMS: Term[] = [
   { n: "스트레스 금리", re: /스트레스\s*(금리|DSR)?/i, t: "금리가 오를 때를 대비해 DSR을 계산할 때만 더하는 금리예요. 실제로 내는 이자는 그대로예요.", v: (d) => `지금은 변동금리 기준 수도권·규제지역 ${+stressAdd(true, "var", 30, d).toFixed(2)}%p, 지방 ${+stressAdd(false, "var", 30, d).toFixed(2)}%p를 더해요.`, url: SRC.stress.url },
   { n: "LTV", re: /LTV|엘티브이|담보\s*인정/i, t: "집값에서 대출이 차지하는 비율이에요.", v: (d) => { const L = val("ltv", d); return `지금 한도는 규제지역 ${pct(L.reg)}, 비규제지역 ${pct(L.base)}예요.`; }, url: SRC.ltv.url },
   { n: "전세가율", re: /전세가율/, t: "매매가에서 전세 보증금이 차지하는 비율이에요. 앱은 최근 1년 실거래 중위값으로 계산해요.", v: () => `HUG는 보증금이 시세의 ${pct(HUG_WARN)}를 넘는 집은 피하라고 안내해요.`, url: SRC.hugWarn.url },
-  { n: "급지", re: /급지/, t: "이 앱에서 구·시를 84㎡형 실거래 가격(중위값) 순서로 나눈 5단계예요. 1급지가 가장 비싸요.", v: () => "공식 등급은 아니에요." },
+  { n: "급지", re: /급지/, t: "구·시를 집값 수준으로 나눈 5단계예요.", v: () => GRADE_SAY },
   { n: "근저당", re: /근저당(권)?/, t: "집주인 빚 가운데 전세 보증금보다 먼저 돌려받는 대표적인 선순위채권이에요. 등기부등본 을구에 적혀 있어요.", v: (d) => `HUG 보증은 이런 빚이 주택가격의 ${pct(hugRule(d).senior)} 이하일 때만 돼요.`, url: SRC.hug.url },
   { n: "선순위채권", re: /선순위(\s*채권)?/, t: "전세 보증금보다 먼저 돌려받는 빚이에요. 집주인의 근저당이 대표적이고 등기부등본 을구에 적혀 있어요.", v: (d) => `HUG 보증은 이 빚이 주택가격의 ${pct(hugRule(d).senior)} 이하일 때만 돼요.`, url: SRC.hug.url },
   { n: "확정일자", re: /확정\s*일자/, t: "임대차 계약서에 받아 두는 날짜예요. 입주·전입신고까지 마치면 집이 경매로 넘어가도 후순위보다 먼저 보증금을 받아요.", v: () => "계약서만 있으면 이사 전에도 받을 수 있어요.", url: STEPS[2].items[1].url },
@@ -243,13 +244,15 @@ export const TERM_N = TERMS.map((x) => x.n);
 const DEF = /(뭐|뭔|머)\s*(야|예요|에요|냐|니|임|죠|지|데|가요|지요|고)|무엇|뭔지|무슨\s*(뜻|말|의미|소리)|뜻|의미|(이)?란(?=\s|$|\?)|설명|(이|가)\s*뭐(?=\s*[?]?$)/;
 /** 뜻을 묻는 말에서 남는 낱말(용어) */
 const restOf = (s: string) => s.replace(/\(.*?\)/g, " ").split(/[\s,?!.~'"]+/).filter((w) => w && !new RegExp(`^(${DEF.source})`).test(w) && !/^(이|가|은|는|이란|란|이라는|라는|게|건|거|말|뜻|뜻이|뜻은|의미|의미가|용어|단어|대출|청약|전세|부동산|금리|채권|비율|쉽게|간단히|간단하게|자세히|도대체|정확히|정확한|에|대해|대해서|좀|알려줘|알려주세요|설명해줘|설명해주세요|설명|뭐|뭐야|뭐예요|뭔가요|뭔지|무슨|무엇|무엇인가요|야|요)$/.test(w) && !FILLER.test(w));
+/** 급지는 '급지 기준'·'1급지가 어디야'도 뜻을 묻는 말로 봄(기준 = 뜻). '1급지 아파트 찾아줘'처럼 찾는 말은 아님 */
+const GRADE_Q = /^\s*(이\s*앱(의|에서)?\s*)?([1-5]\s*)?급지(은|는|이|가|의)?\s*((나누는|정하는|나눈)\s*)?(기준|어디|어느\s*(구|동네|곳|지역))(은|는|이|가|을|를|야|예요|에요|인가요|인지|이야|죠|지)?\s*(뭐|뭔|무엇|어떻게|어디|알려|설명|있|[?？]|$)/;
 /** 뜻을 묻는 말이면 그 답. 단지·지역 이름이 함께 있으면 null */
 export function termAns(s: string, d: string): View | null {
-  const x = TERMS.find((y) => y.re.test(s));
-  if (!x || /조건|자격|기준|되려면|얼마|몇/.test(s) || (x.n === "가점" && /(^|\s)(내|제|나|저|우리)/.test(s))) return null;
+  const x = TERMS.find((y) => y.re.test(s)), g = x?.n === "급지" && GRADE_Q.test(s);
+  if (!x || !g && /조건|자격|기준|되려면|얼마|몇/.test(s) || (x.n === "가점" && /(^|\s)(내|제|나|저|우리)/.test(s))) return null;
   // 'LTV는?'처럼 용어만 말해도 뜻으로 봄(전세가율은 단지 이야기에서 값을 묻는 말이라 빼 둠)
-  if (!DEF.test(s) && !(x.n !== "전세가율" && s.replace(x.re, "").replace(/[?!.\s은는이가요]/g, "") === "")) return null;
-  if (restOf(s.replace(x.re, " ")).length) return null;
+  if (!g && !DEF.test(s) && !(x.n !== "전세가율" && s.replace(x.re, "").replace(/[?!.\s은는이가요]/g, "") === "")) return null;
+  if (!g && restOf(s.replace(x.re, " ")).length) return null;
   const nm = x.n.replace(/[A-Z]+$/, (m) => ({ DSR: "알", LTV: "이" })[m] ?? m);
   return { t: `${x.n}${josa(nm, "은", "는")} ${x.t}`, p: x.v ? [x.v(d)] : [], btns: [...(x.say ? [{ t: x.say[0], say: x.say[1] }] : []), ...(x.url ? [{ t: "출처", url: x.url }] : [])] };
 }

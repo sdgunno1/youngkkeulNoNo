@@ -12,7 +12,7 @@ import { flowToggle } from "./map/flowMode";
 /** 레이어 판 안의 나눔 */
 const LTABS: Pair[] = [["map", "지도"], ["near", "주변"], ["policy", "정책"], ["hide", "숨김"]];
 const LAYS: [string, string, string][] = [
-  ["price", "시세", "실거래 중위가"], ["grade", "급지", "84㎡형 중위가 순 5단계"], ["job", "일자리", "일자리 자족도"], ["edu", "학군", "천 명당 학원"],
+  ["price", "시세", "실거래 중위가"], ["grade", "급지", "1급지 = 강남 3구·용산"], ["job", "일자리", "일자리 자족도"], ["edu", "학군", "천 명당 학원"],
   ["green", "녹지", "녹지 비율"], ["life", "생활시설", "10만 명당 문화시설"], ["inc", "주민소득", "주민 평균 급여"],
 ];
 export const isLay = (k: string | null) => !!k && LTABS.some(([v]) => v === k);

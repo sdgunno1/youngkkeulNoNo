@@ -1,10 +1,11 @@
 // flow.ts 자가 점검: 칸 꼭짓점 위경도(pyproj 기준값과 1mm 안), 정변환·칸 찾기, 급지 구간 경계, 자료(input/flow)와 급지·칸 수·나이테 경계가 같은지, 글자
 // 실행: (web/) npx esbuild src/map/flow.check.ts --bundle --platform=node --log-level=warning | node
 import {
-  TOP_NAME, TOP_SHORT, T_TOP, tierName, okIndex, okRegion, okRings, tmOf, tmInv, tmFwd, vtx, vxy, cxy, axial, ck, groupsIn, tierOf, cellTier, tierRanges,
+  tierName, okIndex, okRegion, okRings, tmOf, tmInv, tmFwd, vtx, vxy, cxy, axial, ck, groupsIn, tierOf, tierRanges, TIER_COL, TIER_ORDER,
   winText, periodOf, disclaimer, tipLines, outline, ringsOf, ringsToDraw, vkXY, comma,
   type FlowIndex, type FlowRegion, type FlowRings,
 } from "./flow";
+import { CUTS } from "./grade";
 declare const require: (m: string) => any;
 const fs = require("fs");
 let bad = 0, n = 0;
@@ -63,43 +64,42 @@ for (const [, q, r] of REF) {
 }
 eq("칸 찾기(가운데·꼭짓점 쪽·이웃 쪽)", `${hitOk}/${hitN}`, `${hitN}/${hitN}`);
 
-// ── 급지 구간(모든 해 같음): 5급지 < 0.4 ≤ 4급지 < 0.6 ≤ 3급지 < 0.85 ≤ 2급지 < 1.35 ≤ 1급지 < 3.0 ≤ 맨 위 ──
-eq("구간 값(index.json)", [idx.bins, idx.top], [[0.4, 0.6, 0.85, 1.35], 3]);
-const T = (s: number) => tierOf(s, idx.bins, idx.top);
-eq("경계: 0·0.39 → 5급지", [T(0), T(39)], [5, 5]);
-eq("경계: 0.40 → 4급지, 0.59 → 4급지", [T(40), T(59)], [4, 4]);
-eq("경계: 0.60 → 3급지, 0.84 → 3급지", [T(60), T(84)], [3, 3]);
-eq("경계: 0.85 → 2급지, 1.34 → 2급지", [T(85), T(134)], [2, 2]);
-eq("경계: 1.35 → 1급지, 2.99 → 1급지", [T(135), T(299)], [1, 1]);
-eq("경계: 3.00·12.0 → 맨 위", [T(300), T(1200)], [T_TOP, T_TOP]);
-eq("자료 칸 단계: g=1·s≥300만 맨 위, g=0은 색 없음", [cellTier(1, 300, 300), cellTier(1, 299, 300), cellTier(2, 400, 300), cellTier(0, 500, 300)], [T_TOP, 1, 2, 0]);
-eq("범례 구간 글자", tierRanges(idx.bins, idx.top), [[T_TOP, "3배 이상"], [1, "1.35~3배"], [2, "0.85~1.35배"], [3, "0.6~0.85배"], [4, "0.4~0.6배"], [5, "0.4배 미만"]]);
-eq("단계 이름", [tierName(T_TOP), tierName(1), tierName(5), TOP_SHORT], [TOP_NAME, "1급지", "5급지", "상위"]);
+// ── 급지 구간(모든 해 같음, 그 해 강남·서초·송파·용산구 ㎡당 중위가의 %): 5급지 < 25 ≤ 4급지 < 37 ≤ 3급지 < 50 ≤ 2급지 < 80 ≤ 1급지 ──
+eq("구간 값(index.json)", idx.bins, [0.25, 0.37, 0.5, 0.8]);
+const T = (s: number) => tierOf(s, idx.bins), refL = idx.ref[idx.ref.length - 1];
+eq("경계: 0·24 → 5급지", [T(0), T(24)], [5, 5]);
+eq("경계: 25·36 → 4급지", [T(25), T(36)], [4, 4]);
+eq("경계: 37·49 → 3급지", [T(37), T(49)], [3, 3]);
+eq("경계: 50·79 → 2급지", [T(50), T(79)], [2, 2]);
+eq("경계: 80·400 → 1급지", [T(80), T(400)], [1, 1]);
+eq("기준값이 없는 옛 자료는 받지 않음", okIndex({ ...idx, ref: undefined }), false);
+eq("마지막 해 2·3·4급지 시작 값(84.9㎡) = 구·시 급지 기준(12·9·6억)과 5% 안", [2, 1, 0].map((i, j) => Math.abs(idx.bins[i] * refL * 84.9 / CUTS[j] - 1) < 0.05), [true, true, true]);
+eq("범례 구간 글자(마지막 해)", tierRanges(idx.bins, refL), [[1, "80% 이상", "19.6억 이상"], [2, "50~80%", "12.2~19.6억"], [3, "37~50%", "9.1~12.2억"], [4, "25~37%", "6.1~9.1억"], [5, "25% 미만", "6.1억 미만"]]);
+eq("단계 이름·색", [tierName(1), tierName(5), TIER_ORDER.map((t) => TIER_COL[t]).length, new Set(TIER_COL.slice(1)).size, TIER_COL.length], ["1급지", "5급지", 5, 5, 6]);
 
 // ── 자료와 대조: 모든 권역·해·칸에서 점수 → 급지가 자료의 g와 같고, 색 = 거래 minN건 이상, 해마다 칸 수 = index.json 요약 ──
 const Y = idx.period.years.length, regs: Record<string, FlowRegion> = {};
 let cells = 0, colored = 0, tierBad = 0, nBad = 0;
-const g1 = new Array(Y).fill(0), top = new Array(Y).fill(0), top100 = Math.round(idx.top * 100);
+const cnt = [1, 2, 3, 4, 5].map(() => new Array(Y).fill(0) as number[]);
 for (const g of idx.groups) {
   const D = rd(g.file);
   eq(`권역 파일 모양 ${g.id}`, okRegion(D, Y), true);
   regs[g.id] = D;
   cells += D.q.length;
   for (let k = 0; k < Y; k++) for (let i = 0; i < D.q.length; i++) {
-    const gv = D.g[k].charCodeAt(i) - 48, s = D.s[k][i], t = cellTier(gv, s, top100);
+    const gv = D.g[k].charCodeAt(i) - 48, s = D.s[k][i];
     if ((gv > 0) !== (D.n[k][i] >= idx.minN)) nBad++;
     if (!gv) continue;
     colored++;
-    if (T(s) !== t) tierBad++;
-    if (gv === 1) g1[k]++;
-    if (t === T_TOP) top[k]++;
+    if (T(s) !== gv) tierBad++;
+    cnt[gv - 1][k]++;
   }
 }
 eq(`점수 → 급지 = 자료 g (색칠한 칸·해 ${comma(colored)}개)`, tierBad, 0);
 eq(`색칠 = 거래 ${idx.minN}건 이상 (칸·해 ${comma(cells * Y)}개)`, nBad, 0);
 const S = (idx as any).summary.all;
-eq("해마다 1급지 칸 수(상위 포함) = index.json 요약", g1, S.g1);
-eq(`해마다 ${TOP_NAME} 칸 수 = index.json 요약`, top, S.top);
+eq("해마다 1~5급지 칸 수 = index.json 요약", cnt.map((c, j) => c.every((v, k) => v === S[`g${j + 1}`][k])), [true, true, true, true, true]);
+eq(`1급지 칸은 해마다 90~150개 사이(기준이 한 해만 튀지 않음, 지금 ${Math.min(...cnt[0])}~${Math.max(...cnt[0])})`, cnt[0].every((v) => v >= 90 && v <= 150), true);
 
 // ── 나이테 경계: 화면 규칙(fillEnclosed + ringsOf)으로 다시 만든 1급지 경계 = 나이테 JSON(전국, 해 5개: 덩어리·꼭짓점·구멍) ──
 const ALL = new Map<number, [FlowRegion, number]>();
@@ -136,16 +136,15 @@ eq("자료 기간(index.json src에서)", periodOf(idx.src, idx.period.years), "
 eq("자료 기간: 연-월이 없으면 해 처음~끝", periodOf("국토교통부", [2006, 2026]), "2006~2026");
 eq("면책 글", disclaimer(periodOf(idx.src, idx.period.years)), "과거 실거래 기록(2006-01~2026-11, 국토교통부)만으로 그린 그림이며 공식 등급이 아닙니다.");
 const cap = regs.cap, k21 = yi(2021);
-const il = cap.q.map((_, i) => i).filter((i) => cap.labels[cap.lab[i]] === "서울 강남구 일원동" && cap.s[k21][i] === 581)[0];
-eq("말풍선 예(서울 강남구 일원동 2021)", il == null ? null : tipLines(cap.labels[cap.lab[il]], 2021, idx.period.win[k21], cellTier(cap.g[k21].charCodeAt(il) - 48, cap.s[k21][il], top100), cap.s[k21][il], cap.m[k21][il], cap.n[k21][il], idx.minN).join(" · "),
-  `서울 강남구 일원동 부근 · 2021년(2020–2022 거래) · ${TOP_NAME} · 전국 중위가의 5.81배 · ㎡당 중위 2,142만원 · 거래 31건`);
+const il = cap.q.map((_, i) => i).filter((i) => cap.labels[cap.lab[i]] === "서울 강남구 일원동" && cap.m[k21][i] === 2142)[0];
+eq("말풍선 예(서울 강남구 일원동 2021)", il == null ? null : tipLines(cap.labels[cap.lab[il]], 2021, idx.period.win[k21], cap.g[k21].charCodeAt(il) - 48, cap.s[k21][il], cap.m[k21][il], cap.n[k21][il], idx.minN).join(" · "),
+  `서울 강남구 일원동 부근 · 2021년(2020–2022 거래) · 1급지 · 강남 3구·용산 중위가의 122% · ㎡당 중위 2,142만원 · 거래 31건`);
 eq("말풍선: 표본 적음 / 거래 없음", [tipLines("가", 2010, [2009, 2011], 0, 0, 0, 3, 5).slice(2), tipLines("가", 2010, [2009, 2011], 0, 0, 0, 0, 5).slice(2)], [["거래 3건 · 5건 미만이라 색칠 안 함"], ["이 기간 거래 없음"]]);
 eq("쉼표", [comma(0), comma(999), comma(1234567)], ["0", "999", "1,234,567"]);
 
-// ── 이름 '맨 위 단계'는 코드 한 곳(flow.ts TOP_NAME)에만 ──
+// ── 예전 기준 글자가 화면 코드에 남지 않음 ──
 const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e: any) => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.(ts|tsx|css|html)$/.test(e.name) ? [`${d}/${e.name}`] : []);
-const hits = walk("src").concat(["index.html"]).filter((f) => !f.endsWith("flow.check.ts")).flatMap((f) => (fs.readFileSync(f, "utf8").match(new RegExp(TOP_NAME, "g")) || []).map(() => f));
-eq(`'${TOP_NAME}' 글자가 있는 곳(점검 파일 빼고)`, hits, ["src/map/flow.ts"]);
+eq("'1급지 상위'·'전국 중위가'·'순 5단계' 글자가 남은 곳(점검 파일 빼고)", walk("src").concat(["index.html"]).filter((f) => !f.endsWith(".check.ts") && /1급지 상위|전국 중위가|중위가 순 5단계/.test(fs.readFileSync(f, "utf8"))), []);
 
 console.log(bad ? `실패 ${bad}건 / ${n}건` : `모두 통과 (${n}건)`);
 if (bad) (globalThis as any).process?.exit(1);

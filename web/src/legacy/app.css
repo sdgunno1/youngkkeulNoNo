@@ -170,8 +170,8 @@ button,input,select{font-family:inherit;color:var(--ink)}
  .tabbar button{border:var(--bw) solid var(--ink);box-shadow:var(--sh);background:#fff;color:var(--ink);font-size:13px;font-weight:500;border-radius:var(--r-lg)}
  .tabbar button.on{background:var(--sun)}
 }
-.db.g1{background:#ffc9d4}.db.g2{background:#ffd8a8}.db.g3{background:var(--c-yellow-l)}.db.g4{background:var(--c-mint-l)}.db.g5{background:#d0ebff}
-.tag.g1{background:#ffc9d4;color:var(--c-plum)}.tag.g2{background:#ffd8a8;color:var(--c-plum)}.tag.g3{background:var(--c-yellow-l);color:var(--c-plum)}.tag.g4{background:var(--c-mint-l);color:var(--c-plum)}.tag.g5{background:#d0ebff;color:var(--c-plum)}
+/* 급지 색 = 급지 흐름 지도(flow.ts TIER_COL)와 같은 색. 글자는 바탕과 대비 4.5 이상(1급지 흰 글씨 6.1, 2~5급지 짙은 글씨 4.6~12) */
+.db.g1,.tag.g1{background:#c21821;color:#fff}.db.g2,.tag.g2{background:#e14f02;color:#1f1300}.db.g3,.tag.g3{background:#ed7b06;color:#1f1300}.db.g4,.tag.g4{background:#f7a307;color:#1f1300}.db.g5,.tag.g5{background:#f2cf3b;color:#1f1300}
 .tag[class*=" g"]{font-weight:700;font-size:11px;border:1px solid #3b335555;margin:0 2px 0 0}
 .lul{transform:translate(-50%,-50%);font-size:10.5px;color:#4a4560;white-space:nowrap;text-shadow:0 0 2px #fff,0 0 2px #fff;pointer-events:none}
 .apl{transform:translate(-50%,-100%);background:var(--c-violet);color:#fff;border:var(--bw,1.5px) solid var(--c-plum);border-radius:var(--r-md);padding:2px 8px 3px;font-size:11px;white-space:nowrap;box-shadow:0 2px 0 #3b335533;cursor:pointer;text-align:center;line-height:1.25;position:relative}
@@ -229,7 +229,7 @@ html,body,button,input,select,.src,table.tr,.ind,details table,.sh .meta,.wk sma
 .db{background:var(--c-navy);border:0;border-radius:9px;box-shadow:0 2px 6px #0f172a59;padding:3px 9px 4px}
 .db b{color:#ffffffbf;font-weight:500}.db span{color:#fff;font-size:14px}
 .db.in{background:var(--c-green)}.db.in span{color:#fff}.db.near{background:var(--c-orange2)}.db.near span{color:#fff}
-.db.g1,.db.g2,.db.g3,.db.g4,.db.g5{color:#fff}
+.db[class*=" g"] b,.db[class*=" g"] span{color:inherit}
 /* 지표 색칠(일자리·학군·녹지·생활시설·주민소득): 진한 바탕 + 흰 글씨. 상위 초록 · 중간 남색 · 하위 회색 */
 .db.t0{background:var(--c-green);border:0}
 .db.t1{background:var(--c-navy);border:0}
