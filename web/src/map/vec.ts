@@ -7,11 +7,14 @@ export interface Feat { p: Record<string, any>; g: Int32Array[]; x0: number; y0:
 /** 자료 타일 하나를 그리기 좋게 나눈 것 */
 export interface VTile { ext: number; fill: [string, number, Feat[]][]; water: Feat[]; ww: Feat[]; bd: Feat[]; rd: Record<string, Feat[]>; con: Feat[]; tun: Feat[]; rail: Feat[]; bound: Feat[]; poi: Feat[]; peak: Feat[]; place: Feat[]; rname: Feat[] }
 
+// 색은 예전 지도(브이월드 타일을 recolor.ts로 밝게 바꾼 것)에서 잰 값에 맞춤: 흰 바탕, 노란 큰길, 연두 공원, 노랑 땅·하늘 건물 학교
 const C = {
-  bg: "#f7f7f6", home: "#f2eeea", school: "#e5edf5", hosp: "#faecea", shop: "#f7f0e6", fac: "#eeeef1", etc: "#f1f1ef",
-  wood: "#dfebd1", grass: "#d9e8c8", field: "#f0f3e6", play: "#d3e3c0", water: "#aed2f0",
-  road: "#ffffff", edge: "#d3d2cf", hwy: "#ffefbd", hwyE: "#e3cd8f", plan: "#f4f2ec", planE: "#b5b1a8", rail: "#b9bec9",
+  bg: "#ffffff", home: "#f5f5f3", school: "#fff6d6", hosp: "#fbeaee", shop: "#fffaeb", fac: "#d9e5fa", yard: "#eff1f9", etc: "#f5f5f3",
+  wood: "#c9eab2", grass: "#b5e19d", field: "#f9fcf2", play: "#a9da8f", park: "#9dd683", water: "#b3dcee",
+  road: "#ffffff", edge: "#dbdbd7", main: "#fff1c0", mainE: "#eedd9f", sub: "#fff8dd", subE: "#ebe2c2", hwy: "#f6dc8e", hwyE: "#dfc069", plan: "#fdfaf0", planE: "#cdc5b0", rail: "#b9c0cf",
+  schoolB: "#c9e0f6", hospB: "#f4d7e0",
 };
+const BLD = (z: number) => `rgba(122,120,114,${z >= 17 ? .4 : z >= 16 ? .32 : .25})`;  // 건물 테두리
 // ── 자료 풀기(MVT = protobuf) ──
 const KEEP = new Set(["class", "subclass", "brunnel", "ramp", "name", "name:ko", "admin_level", "maritime", "service", "rank"]);
 const LAYS = new Set(["landcover", "landuse", "park", "water", "waterway", "transportation", "building", "boundary", "poi", "mountain_peak", "place", "transportation_name"]);
@@ -51,9 +54,9 @@ function layer(p: PB): { name: string; ext: number; fs: Feat[] } | null {
   return { name, ext, fs };
 }
 export const emptyTile = (): VTile => ({ ext: 4096, fill: [], water: [], ww: [], bd: [], rd: { r1: [], rt: [], r2: [], r3: [], r4: [], r5: [] }, con: [], tun: [], rail: [], bound: [], poi: [], peak: [], place: [], rname: [] });
-const LC: Record<string, string> = { wood: C.wood, grass: C.grass, farmland: C.field, wetland: "#e4eee4", sand: "#f6f1e0" };
-const LU: Record<string, string> = { residential: C.home, commercial: C.shop, retail: C.shop, industrial: C.fac, garages: C.fac, railway: C.fac, bus_station: C.fac, cemetery: C.wood, school: C.school, university: C.school, college: C.school, kindergarten: C.school, library: C.school, hospital: C.hosp, pitch: C.play, playground: C.play, stadium: C.play, track: C.play, theme_park: C.play, zoo: C.play, military: C.etc, quarry: C.etc, dam: C.etc };
-const LUO = [C.home, C.etc, C.wood, C.fac, C.shop, C.hosp, C.school, C.play];
+const LC: Record<string, string> = { wood: C.wood, grass: C.grass, farmland: C.field, wetland: "#e0f2e2", sand: "#fdf5dc" };
+const LU: Record<string, string> = { residential: C.home, commercial: C.shop, retail: C.shop, industrial: C.fac, garages: C.yard, railway: C.yard, bus_station: C.yard, cemetery: C.wood, school: C.school, university: C.school, college: C.school, kindergarten: C.school, library: C.school, hospital: C.hosp, pitch: C.play, playground: C.play, stadium: C.play, track: C.play, theme_park: C.school, zoo: C.play, military: C.etc, quarry: C.etc, dam: C.etc };
+const LUO = [C.home, C.etc, C.wood, C.yard, C.fac, C.shop, C.hosp, C.school, C.play];
 const RK: Record<string, string> = { motorway: "r1", trunk: "rt", primary: "r2", secondary: "r2", tertiary: "r3", minor: "r4", service: "r4", track: "r4", busway: "r4", path: "r5", pedestrian: "r5" };
 export function decode(buf: ArrayBuffer): VTile {
   const t = emptyTile(), p = new PB(new Uint8Array(buf)), fl = new Map<string, Feat[]>();
@@ -65,7 +68,7 @@ export function decode(buf: ArrayBuffer): VTile {
       const c = f.p.class;
       if (l.name === "landcover") { if (LC[c]) put("a" + LC[c], f); }
       else if (l.name === "landuse") { if (LU[c]) put("b" + LU[c], f); }
-      else if (l.name === "park") put("c" + C.grass, f);
+      else if (l.name === "park") put("c" + C.park, f);
       else if (l.name === "water") { if (f.p.brunnel !== "tunnel") t.water.push(f); }
       else if (l.name === "waterway") { if (f.p.brunnel !== "tunnel") t.ww.push(f); }
       else if (l.name === "building") t.bd.push(f);
@@ -114,12 +117,16 @@ export function drawTile(c: Ctx, t: VTile, z: number, ox: number, oy: number, si
   line(t.ww, W([11, .5, 15, 2, 19, 8], z), C.water);
   const isR = (f: Feat) => f.p.ramp === 1, noR = (f: Feat) => f.p.ramp !== 1;
   if (z >= 14) { const w = W([14, 2.4, 16, 8, 19, 30], z); line(t.con, w + 1.6, C.planE, "butt", undefined, [4, 3]); line(t.con, w, C.plan, "butt"); }
-  if (z >= 13) { const w = W([13, .8, 16, 7.6, 19, 30], z); line(t.tun, w + 1.4, "#cbc9c4", "butt", undefined, [5, 4]); line(t.tun, w, "#f4f3f0", "butt"); }
-  if (z >= 14 && path(t.bd, true)) { c.fillStyle = "rgba(255,255,255,.74)"; c.fill(); if (z >= 15) { c.lineWidth = .8 / u; c.strokeStyle = `rgba(150,138,124,${z >= 17 ? .34 : z >= 16 ? .25 : .2})`; c.stroke(); } }
-  const R = ["r5", "r4", "r3", "r2", "rt", "r1"].filter((r) => z >= RW[r][1]), edge = (r: string) => (r === "r1" ? C.hwyE : r === "r5" ? "#e2e0dc" : C.edge);
+  if (z >= 13) { const w = W([13, .8, 16, 7.6, 19, 30], z); line(t.tun, w + 1.4, "#d5cfb8", "butt", undefined, [5, 4]); line(t.tun, w, "#fdfaee", "butt"); }
+  if (z >= 14 && path(t.bd, true)) { c.fillStyle = "rgba(255,255,255,.74)"; c.fill(); if (z >= 15) { c.lineWidth = .8 / u; c.strokeStyle = BLD(z); c.stroke(); } }
+  if (z >= 14) for (const [g, col] of [[C.school, C.schoolB], [C.hosp, C.hospB]]) {  // 학교·병원 건물은 색으로 구분(그 땅 안쪽만)
+    const a = t.fill.find((q) => q[0] === g); if (!a || !path(a[2], true)) continue;
+    c.save(); c.clip(); if (path(t.bd, true)) { c.fillStyle = col; c.fill(); } c.restore();
+  }
+  const R = ["r5", "r4", "r3", "r2", "rt", "r1"].filter((r) => z >= RW[r][1]), edge = (r: string) => (r === "r1" || r === "rt" ? C.hwyE : r === "r2" ? C.mainE : r === "r3" ? C.subE : r === "r5" ? "#e6e6e2" : C.edge);
   for (const r of R) { if (r === "r4" && z < 14) continue; const w = W(RW[r][0], z), e = r === "r5" ? .8 : 1.5; if (r === "r1" || r === "rt" || r === "r2") line(t.rd[r], w * .55 + e, edge(r), "butt", isR); line(t.rd[r], w + e, edge(r), "butt", noR); }
   if (z >= 10) line(t.rail, W([10, .6, 15, 1.6, 19, 4], z), C.rail, "butt");
-  for (const r of R) { const w = W(RW[r][0], z), col = r === "r1" ? C.hwy : C.road; if (r === "r1" || r === "rt" || r === "r2") line(t.rd[r], w * .55, col, "round", isR); line(t.rd[r], w, col, "round", noR); }
+  for (const r of R) { const w = W(RW[r][0], z), col = r === "r1" || r === "rt" ? C.hwy : r === "r2" ? C.main : r === "r3" ? C.sub : C.road; if (r === "r1" || r === "rt" || r === "r2") line(t.rd[r], w * .55, col, "round", isR); line(t.rd[r], w, col, "round", noR); }
   if (z < 15) { c.globalAlpha = .7; line(t.bound, W([6, .6, 13, 1.4], z), "#a9a3b8", "butt", undefined, [4, 3]); c.globalAlpha = 1; }
 }
 
@@ -158,7 +165,7 @@ export function wrapName(s: string): string[] {
 }
 const FONT = "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR','Noto Sans CJK KR',sans-serif";
 type Ic = "shop" | "home" | "sch" | "park" | "mt" | "hosp" | "pub";
-const ICC: Record<Ic, string> = { shop: "#dba064", home: "#9a9288", sch: "#8aa4e6", park: "#7fb069", mt: "#7fa36e", hosp: "#e08a84", pub: "#97a3bd" };
+const ICC: Record<Ic, string> = { shop: "#a65cc0", home: "#f0a62a", sch: "#3f86dc", park: "#1fae9f", mt: "#3f9e57", hosp: "#e5535d", pub: "#5b9be6" };
 function icon(c: Ctx, k: Ic, x: number, y: number, s: number) {  // 지름 18·s
   const q = (...p: number[]) => { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); };
   c.save(); c.translate(x, y); c.scale(s * .5, s * .5); c.translate(-18, -18);
@@ -211,14 +218,14 @@ export function drawLabels(c: Ctx, q: LabReq, tiles: [VTile, number, number][], 
     const shp = (L: Extra[]) => { c.beginPath(); let n = 0; for (const { a, b } of L) { if (b[2] < a0 || b[0] > a1 || b[3] < b0 || b[1] > b1) continue; n++; for (let i = 0; i < a.length; i += 2) { const x = a[i] * N - ox, y = a[i + 1] * N - oy; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); } return n > 0; };
     if (shp(ex.g)) { c.fillStyle = C.home; c.fill(); }
     // 흰 바탕에서도 건물이 보이게 둘레 5m를 단지 바닥색으로 먼저 깖
-    if (shp(ex.b)) { c.fillStyle = c.strokeStyle = C.home; c.lineWidth = (10 * N) / (40075017 * Math.cos((lat(oy + h / 2, N) * Math.PI) / 180)); c.stroke(); c.fill(); c.fillStyle = "rgba(255,255,255,.74)"; c.fill(); c.lineWidth = .8; c.strokeStyle = `rgba(150,138,124,${z >= 17 ? .34 : z >= 16 ? .25 : .2})`; c.stroke(); }
+    if (shp(ex.b)) { c.fillStyle = c.strokeStyle = C.home; c.lineWidth = (10 * N) / (40075017 * Math.cos((lat(oy + h / 2, N) * Math.PI) / 180)); c.stroke(); c.fill(); c.fillStyle = "rgba(255,255,255,.74)"; c.fill(); c.lineWidth = .8; c.strokeStyle = BLD(z); c.stroke(); }
   }
   // 지하철 노선
   const st: [string, number, number][] = [];
   if (q.sub && sub && z >= 10) {
     const a0 = (ox - 20) / N, b0 = (oy - 20) / N, a1 = (ox + w + 20) / N, b1 = (oy + h + 20) / N;
-    c.lineCap = "round"; c.lineWidth = W([10, .8, 14, 2, 17, 3.2], z); c.globalAlpha = z <= 11 ? .55 : z <= 13 ? .7 : .8;
-    for (const l of sub.lines) { c.beginPath(); let n = 0; for (const { a, b } of l.w) { if (b[2] < a0 || b[0] > a1 || b[3] < b0 || b[1] > b1) continue; n++; for (let i = 0; i < a.length; i += 2) { const x = a[i] * N - ox, y = a[i + 1] * N - oy; i ? c.lineTo(x, y) : c.moveTo(x, y); } } if (n) { c.strokeStyle = l.c; c.stroke(); } }
+    const lw = W([10, .8, 14, 2, 17, 3.2], z); c.lineCap = "round"; c.globalAlpha = z <= 11 ? .6 : z <= 13 ? .8 : 1;
+    for (const l of sub.lines) { c.beginPath(); let n = 0; for (const { a, b } of l.w) { if (b[2] < a0 || b[0] > a1 || b[3] < b0 || b[1] > b1) continue; n++; for (let i = 0; i < a.length; i += 2) { const x = a[i] * N - ox, y = a[i + 1] * N - oy; i ? c.lineTo(x, y) : c.moveTo(x, y); } } if (n) { if (z >= 14) { c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = lw + 2; c.stroke(); } c.strokeStyle = l.c; c.lineWidth = lw; c.stroke(); } }
     c.globalAlpha = 1;
     if (z >= 13) for (const [n, x, y] of sub.st) if (x > a0 && x < a1 && y > b0 && y < b1) st.push([n, x * N - ox, y * N - oy]);
   }
@@ -237,20 +244,20 @@ export function drawLabels(c: Ctx, q: LabReq, tiles: [VTile, number, number][], 
   if (z >= 14) for (const [n, x, y] of st) put([n], x, y + r, z >= 16 ? 12.5 : 11.5, "#22304a");
   // 단지 이름: 가격표가 있는 단지, 거래 많은 순
   const nm = q.names.map(([la, lo, n, on, cnt]) => ({ x: mx(lo) * N - ox, y: my(la) * N - oy, n, on, cnt })).filter((a) => a.x > -60 && a.x < w + 60 && a.y > -40 && a.y < h + 40).sort((a, b) => b.on - a.on || b.cnt - a.cnt);
-  const apx = z >= 18 ? 13 : z >= 16 ? 12 : 11.5, AC = "#6f685e"; for (const a of nm) if (a.on) put(wrapName(a.n), a.x, a.y, apx, AC);
+  const apx = z >= 18 ? 13 : z >= 16 ? 12 : 11.5, AC = "#5d6066"; for (const a of nm) if (a.on) put(wrapName(a.n), a.x, a.y, apx, AC);
   // 학교·산·공원·병원·주민센터
   const pts = (k: "poi" | "peak" | "place") => tiles.flatMap(([t, X, Y]) => t[k].filter((f) => nameOf(f) && f.g[0] && f.x0 >= 0 && f.y0 >= 0 && f.x0 < t.ext && f.y0 < t.ext).map((f) => ({ f, x: X * S + (f.g[0][0] * S) / t.ext - ox, y: Y * S + (f.g[0][1] * S) / t.ext - oy }))).filter((a) => a.x > -60 && a.x < w + 60 && a.y > -40 && a.y < h + 40).sort((a, b) => (a.f.p.rank || 99) - (b.f.p.rank || 99) || (nameOf(a.f) < nameOf(b.f) ? -1 : 1));
   const wrap = (s: string) => (s.length > 9 ? wrapName(s) : [s]);
   if (z >= 13) {
     const poi = pts("poi"), of = (...cl: string[]) => poi.filter((a) => cl.includes(a.f.p.class));
-    if (z >= 15) for (const a of of("school", "college")) { const n = nameOf(a.f); if (a.f.p.subclass !== "kindergarten" && !/유치원|어린이집/.test(n)) put(wrap(n), a.x, a.y, 11.5, "#5b7bc0", "sch"); }
-    for (const a of pts("peak")) if (z >= 14) put(wrap(nameOf(a.f)), a.x, a.y, 11.5, "#5d9149", "mt");
-    if (z >= 15) for (const a of of("park")) if (/^(park|garden|nature_reserve)$/.test(a.f.p.subclass)) put(wrap(nameOf(a.f)), a.x, a.y, 11.5, "#5d9149", "park");
-    if (z >= 16) for (const a of of("hospital")) if (a.f.p.subclass === "hospital") put(wrap(nameOf(a.f)), a.x, a.y, 11.5, "#c0605a", "hosp");
+    if (z >= 15) for (const a of of("school", "college")) { const n = nameOf(a.f); if (a.f.p.subclass !== "kindergarten" && !/유치원|어린이집/.test(n)) put(wrap(n), a.x, a.y, 11.5, "#3b6fb3", "sch"); }
+    for (const a of pts("peak")) if (z >= 14) put(wrap(nameOf(a.f)), a.x, a.y, 11.5, "#3a8149", "mt");
+    if (z >= 15) for (const a of of("park")) if (/^(park|garden|nature_reserve)$/.test(a.f.p.subclass)) put(wrap(nameOf(a.f)), a.x, a.y, 11.5, "#1c8277", "park");
+    if (z >= 16) for (const a of of("hospital")) if (a.f.p.subclass === "hospital") put(wrap(nameOf(a.f)), a.x, a.y, 11.5, "#c4434d", "hosp");
     // 이정표: 백화점·대형마트·시장·경기장·놀이공원·박물관
-    if (z >= 16) { const seen = new Set<string>(); for (const a of poi) { const n = nameOf(a.f), k = a.f.p.subclass; if (!seen.has(n) && LAND(k, n) && put(wrap(n), a.x, a.y, 11.5, "#a87237", "shop")) seen.add(n); } }
+    if (z >= 16) { const seen = new Set<string>(); for (const a of poi) { const n = nameOf(a.f), k = a.f.p.subclass; if (!seen.has(n) && LAND(k, n) && put(wrap(n), a.x, a.y, 11.5, "#87489e", "shop")) seen.add(n); } }
     for (const a of nm) if (!a.on) put(wrapName(a.n), a.x, a.y, apx, AC, "home");
-    if (z >= 17) for (const a of of("town_hall")) if (/주민센터|행정복지센터|구청|시청|군청|읍사무소|면사무소/.test(nameOf(a.f)) && a.f.p.subclass === "townhall") put(wrap(nameOf(a.f)), a.x, a.y, 11, "#66769c", "pub");
+    if (z >= 17) for (const a of of("town_hall")) if (/주민센터|행정복지센터|구청|시청|군청|읍사무소|면사무소/.test(nameOf(a.f)) && a.f.p.subclass === "townhall") put(wrap(nameOf(a.f)), a.x, a.y, 11, "#4772ac", "pub");
     if (z <= 16) for (const a of pts("place")) if (/^(suburb|quarter|neighbourhood|village|town)$/.test(a.f.p.class)) put([nameOf(a.f)], a.x, a.y - 8, z >= 15 ? 13.5 : 12, "#566072", undefined, 8);
   }
   // 도로 이름: 큰길만(아주 크게 보면 골목까지). 곧은 구간 가운데에 기울여 적음
