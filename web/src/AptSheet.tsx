@@ -1,5 +1,5 @@
 // 단지 상세(시트 안). 숫자 계산은 기존 코드(openApt)가 하고, 여기서는 배치와 버튼 동작만 맡는다
-// 첫 화면은 이름·면적·대표가와 네 줄(필요한 돈·시세·교통·학교·더 보기)만(운영자 결정 2027-01-01). 줄을 누르면 그 칸 하나만 펼침
+// 첫 화면은 이름·면적·대표가와 네 줄(필요한 돈·시세·교통·학교·더 보기)만(운영자 결정 2027-01-01). 필요한 돈은 처음부터 펼쳐 두고, 줄을 누르면 그 칸 하나만 펼침
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { call } from "./bridge";
 import { Indicators, type Ind } from "./LeafSheets";
@@ -67,15 +67,15 @@ const NEAR: Record<string, string> = { 초: "초등학교", 역: "지하철", �
 
 export function AptSheet({ a }: { a: Apt }) {
   const K = a.K;
-  const [o, setO] = useState<Sec | "">(""), [pick, setPick] = useState(false);   // 펼친 칸(하나만) · 면적 목록
+  const [o, setO] = useState<Sec | "">("cost"), [pick, setPick] = useState(false), [first, setFirst] = useState(true);   // 펼친 칸(하나만) · 면적 목록 · 아직 아무것도 안 누름(휴대폰에서 지도가 보이게 시트를 낮게 둠)
   const box = useRef<HTMLDivElement>(null);
   // 다른 단지로 바뀌면 다시 접음(같은 단지에서 면적만 바꾸면 그대로)
   const [cur, setCur] = useState(a.i);
-  if (cur !== a.i) { setCur(a.i); setO(""); setPick(false); }
+  if (cur !== a.i) { setCur(a.i); setO("cost"); setPick(false); setFirst(true); }
   const headH = (sb: HTMLElement) => (sb.querySelector<HTMLElement>(":scope > .sh")?.offsetHeight ?? 0) + (sb.querySelector<HTMLElement>(":scope > .sback")?.offsetHeight ?? 0);
   // 칸을 펼침. 시트 머리(.sh, 목록에서 왔으면 뒤로 막대 .sback도)가 위에 붙어 있어(sticky) 그 높이만큼 덜 내려 칸 제목이 머리 밑에 가리지 않게
   // jeo: 더 보기 안의 전세 위험 신호까지 펼침. 손으로 눌렀을 때(smooth)는 펼친 내용이 아래로 넘칠 때만 내림
-  const toSec = (k: Sec, jeo: boolean, behavior: ScrollBehavior) => { setPick(false); setO(k); setTimeout(() => {
+  const toSec = (k: Sec, jeo: boolean, behavior: ScrollBehavior) => { setPick(false); setFirst(false); setO(k); setTimeout(() => {
     const row = box.current?.querySelector<HTMLElement>(`[data-k="${k}"]`), dt = jeo ? box.current?.querySelector<HTMLDetailsElement>("details.jeo") : null, el = dt ?? row, sb = document.getElementById("sbody");
     if (!el || !sb) return;
     if (dt) dt.open = true;
@@ -95,7 +95,7 @@ export function AptSheet({ a }: { a: Apt }) {
     // 시트가 닫히면(#sheet 클래스가 비면) 접음
     const sh = document.getElementById("sheet");
     if (!sh) return;
-    const mo = new MutationObserver(() => { if (!sh.className) { setO(""); setPick(false); } });
+    const mo = new MutationObserver(() => { if (!sh.className) { setO("cost"); setPick(false); setFirst(true); } });
     mo.observe(sh, { attributes: true, attributeFilter: ["class"] });
     return () => mo.disconnect();
   }, []);
@@ -105,7 +105,7 @@ export function AptSheet({ a }: { a: Apt }) {
   const choose = (k: string) => { setPick(false); call("openAptI", a.i, k); };
   // 줄 하나(누르면 펼침). 화면 낭독기에는 펼침 상태를 알림
   const row = (k: Sec, t: string, v: ReactNode, body: ReactNode) => (<>
-    <button className={k === "more" ? "aln morebtn" : "aln"} data-k={k} aria-expanded={o === k} onClick={() => (o === k ? setO("") : toSec(k, false, "smooth"))}><span>{t}</span>{v}<i aria-hidden="true" /></button>
+    <button className={k === "more" ? "aln morebtn" : "aln"} data-k={k} aria-expanded={o === k} onClick={() => (o === k ? (setO(""), setFirst(false)) : toSec(k, false, "smooth"))}><span>{t}</span>{v}<i aria-hidden="true" /></button>
     {o === k && <div className={`abx abx-${k}`}>{body}</div>}
   </>);
   return (
@@ -127,9 +127,9 @@ export function AptSheet({ a }: { a: Apt }) {
           <button onClick={() => call("hideSheet")} aria-label="닫기">✕</button>
         </div>
       </div>
-      <div className="sec aptv" ref={box}>
+      <div className={first ? "sec aptv first" : "sec aptv"} ref={box}>
         {a.news && <NewsBox v={a.news} />}
-        {a.sizes.length > 0 && <button className="tybtn" aria-expanded={pick} aria-label="면적 고르기" onClick={() => setPick(!pick)}>{a.fa === "all" ? "전체 면적" : `전용 ${a.fa}㎡`}<i aria-hidden="true" /></button>}
+        {a.sizes.length > 0 && <button className="tybtn" aria-expanded={pick} aria-label="면적 고르기" onClick={() => { setPick(!pick); setFirst(false); }}>{a.fa === "all" ? "전체 면적" : `전용 ${a.fa}㎡`}<i aria-hidden="true" /></button>}
         {pick ? (
           <div className="tylist">
             {a.sizes.map(({ k, p }) => <button key={k} className={k === a.fa ? "on" : ""} aria-pressed={k === a.fa} onClick={() => choose(k)}><span>{k}㎡</span><b>{p}</b></button>)}
