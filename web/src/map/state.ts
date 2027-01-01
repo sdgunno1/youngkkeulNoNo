@@ -22,7 +22,7 @@ export const BUD0: Pick<State, (typeof BUD_KEYS)[number]> = { bon: false, inc: 6
 
 export const S: State = {
   poi: new Set(JSON.parse(localStorage.ynPoi || "[]")), zone: localStorage.ynZone === "1", aca: false, hh: 0, cm: 0, apl: true, pmin: 0, pmax: 40, nmin: 0,
-  near: {}, pol: {}, hide: {}, job: false, sub: true, size: "84", szx: "", fdn: 0, age: "0", fit: false, lead: false, layer: "price", base: "vw", dev: false, sel: null,
+  near: {}, pol: {}, hide: {}, job: false, sub: true, size: "84", szx: "", fdn: 0, age: "0", fit: false, lead: false, layer: "price", base: "map", dev: false, sel: null,
   work: ls<Work | null>("ynWork", null),
   ...Object.assign({ ...BUD0 }, ls("ynBud", {})),
   fav: new Set(JSON.parse(localStorage.getItem("ynFav2") || "[]")),

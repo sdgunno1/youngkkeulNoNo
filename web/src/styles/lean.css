@@ -426,3 +426,5 @@ button.akv{cursor:pointer;min-height:44px;align-items:center}.akv>span:first-chi
 @media (min-width:821px){.sh.sh3{padding-top:14px}.sh3 .act{top:6px}}
 /* 레이어 판: 지도 종류 고르기 */
 .bseg .seg{display:flex;gap:4px;margin:0 0 6px}.bseg .seg button{flex:1;min-height:36px}
+/* 기본 배경지도(직접 그림)의 이름 그림 한 장. 지도판 타일 바로 위에 깔림 */
+.vlab{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}

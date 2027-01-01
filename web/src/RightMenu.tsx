@@ -17,7 +17,7 @@ const LAYS: [string, string, string][] = [
   ["green", "녹지", "녹지 비율"], ["life", "생활시설", "10만 명당 문화시설"], ["inc", "주민소득", "주민 평균 급여"],
 ];
 /** 배경지도 종류(app.ts setBase) */
-const BASE: Pair[] = [["vw", "기본"], ["osm", "새 도로"], ["sat", "위성"]];
+const BASE: Pair[] = [["map", "기본"], ["sat", "위성"]];
 export const isLay = (k: string | null) => !!k && LTABS.some(([v]) => v === k);
 
 function Seg({ items, cur, on }: { items: Pair[]; cur: string; on: (v: string) => void }) {

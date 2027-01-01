@@ -20,6 +20,7 @@ import { P5_S, P5_T, areaT, nearDevOf, stnsOf } from "./devDlg";
 import { indNote, jrOf, mig12, schOf, supYrs } from "./hoodDlg";
 import { gradeOf, GRADE_RULE } from "./grade";
 import { qOf, qFull } from "./cmpHist";
+import { VecBase } from "./vecBase";
 import { DotCanvas, DotM, DOT_COL, dotOpts } from "./dots";
 declare const L: any;
 
@@ -115,16 +116,27 @@ map.attributionControl.addAttribution('지도 자료 &copy; <a href="https://www
 // 배경: OSM 표준 지도(색을 연하게). 호갱노노 수준의 국내 지도는 브이월드·카카오 등 키가 필요한 서비스로 교체 검토
 const VK="__VWORLD_KEY__";
 // 배경지도 색 다시 칠하기(건물·단지 바닥은 옅게, 도로·학교·녹지는 또렷하게)는 tiles.ts·tile.worker.ts가 화면을 막지 않게 따로 계산한다
-// 지도 종류(레이어 판 '지도'): 기본(브이월드) · 새 도로(오픈스트리트맵: 신도시처럼 브이월드 지도가 아직 옛 모습인 곳) · 위성(브이월드 사진 + 이름). 고른 것은 이 기기에만 저장(ynBase)
+// 지도 종류(레이어 판 '지도'): 기본(오픈스트리트맵 자료를 우리 색으로 직접 그림, vecBase.ts) · 위성(브이월드 사진 + 이름). 고른 것은 이 기기에만 저장(ynBase)
+// 직접 그리는 지도를 못 쓰면(아이폰 16.4 전처럼 작업자 캔버스가 없는 기기, 무료 지도 서버 고장) 그 창에서는 예전 브이월드 기본지도로 저절로 바꿈
 const vwT=(k,ext)=>`https://api.vworld.kr/req/wmts/1.0.0/${VK}/${k}/{z}/{y}/{x}.${ext}`,hasVK=!!VK&&!VK.startsWith("__"),VWA="배경지도 &copy; 브이월드(국토교통부)";
 const TOPT={minZoom:6,maxZoom:19,keepBuffer:4,updateWhenZooming:false};
-const BASES={vw:()=>[new ReTile(vwT("Base","png"),{...TOPT,attribution:VWA})],
-  osm:()=>[L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,className:"soft",updateWhenZooming:false,attribution:"배경지도 &copy; OpenStreetMap contributors"})],
-  sat:()=>[L.tileLayer(vwT("Satellite","jpeg"),{...TOPT,attribution:VWA}),L.tileLayer(vwT("Hybrid","png"),TOPT)]};
-let _base=[];
-function setBase(k,save=true){if(!BASES[k]||(!hasVK&&k!=="osm"))k=hasVK?"vw":"osm";_base.forEach(l=>map.removeLayer(l));_base=BASES[k]();_base.forEach(l=>l.addTo(map));S.base=k;
-  if(save){try{if(k==="vw")localStorage.removeItem("ynBase");else localStorage.setItem("ynBase",k);}catch(e){}railState();}}
-{let b="vw";try{b=localStorage.getItem("ynBase")||"vw";}catch(e){}setBase(b,false);}
+let _base=[],_glL=null,_noGl="",_lblOn=false;
+const vwBase=()=>hasVK?[new ReTile(vwT("Base","png"),{...TOPT,attribution:VWA})]:[];
+function glFail(why){if(_noGl)return;_noGl=why||"?";console.warn("기본 지도를 예전 지도로 바꿈:",why);window.__glFail=_noGl;if(S.base==="map")setBase("map",false);}
+function setBase(k,save=true){if(k!=="sat"||!hasVK)k="map";_base.forEach(l=>map.removeLayer(l));_base=[];_glL=null;S.base=k;
+  if(k==="sat")_base=[L.tileLayer(vwT("Satellite","jpeg"),{...TOPT,attribution:VWA}),L.tileLayer(vwT("Hybrid","png"),TOPT)];
+  else if(_noGl)_base=vwBase();
+  else {_glL=new VecBase(glFail);_base=[_glL];}
+  _base.forEach(l=>l.addTo(map));if(_glL&&_lblOn)glFeed();
+  if(save){try{if(k==="map")localStorage.removeItem("ynBase");else localStorage.setItem("ynBase",k);}catch(e){}railState();}}
+{let b="map";try{b=localStorage.getItem("ynBase")||"map";}catch(e){}setBase(b,false);}
+// 직접 그리는 지도에 단지 이름과 '비워 둘 자리'(가격표·청약·회사·역 이름표)를 알려 줌. 여러 번 불러도 한 프레임에 한 번만
+let _gf=0;function glFeed(){if(_gf||!_glL)return;_gf=requestAnimationFrame(()=>{_gf=0;if(!_glL||_mv||!LEAF.length)return;const z=map.getZoom(),nm=[],bx=[],ts=txS(),b=map.getBounds().pad(.3);
+  const o=map.containerPointToLayerPoint([0,0]);if(z>=AZ)[_lbl,_aplBx].forEach(B=>B.forEach(q=>bx.push([q[0]+o.x,q[1]+o.y,q[2]+o.x,q[3]+o.y].map(Math.round))));_jobBx.forEach(q=>bx.push([q[0]+o.x,q[1]+o.y,q[2]+o.x,q[3]+o.y].map(Math.round)));
+  if(z>=15){const bS=b.getSouth(),bN=b.getNorth(),bW=b.getWest(),bE=b.getEast();
+    LEAF.forEach(l=>{if(l.st!==2||!l.bounds||!b.intersects(l.bounds))return;for(const a of l.apts){if(a.lat<bS||a.lat>bN||a.lng<bW||a.lng>bE)continue;const on=_amOn.has(a.i);if(a.q!==1&&!on)continue;
+      nm.push([a.lat,a.lng,a.name,on?1:0,a.cnt.all]);}});}
+  _glL.setSub(TRANSIT);_glL.setNames(nm,bx,ts,!S.sub);});}
 map.createPane("zone").style.zIndex=350;
 const gZone=L.layerGroup().addTo(map),ZC={},ZCELL=.04,ZR=L.canvas({pane:"zone",padding:.3});
 async function zoneCell(k){const [i,j]=k.split(",").map(Number),x0=j*ZCELL,y0=i*ZCELL,out=[];
@@ -146,7 +158,7 @@ function drawStn(){if(same("stn",S.sub&&map.getZoom()>=12?vsig():"off"))return;g
   TRANSIT.stations.forEach(([n,la,lo])=>{if(!b.contains([la,lo]))return;L.circleMarker([la,lo],{pane:"subPane",radius:z>=14?5:3.5,color:"#374151",weight:1.5,fillColor:"#fff",fillOpacity:1}).bindTooltip(n+"역",{permanent:z>=14,direction:"top",className:"stnlab"}).addTo(gStn);});}
 const gJob=L.layerGroup();
 // 이름표 겹침 정리용: 지금 화면에 놓인 구·단지 가격표 자리(drawD·drawA가 남김)와 청약 이름표 자리(drawApl). 화면 좌표 [왼,위,오른,아래]
-let _lbl=[],_aplBx=[],_aN=0;
+let _lbl=[],_aplBx=[],_jobBx=[],_aN=0;const _amOn=new Set();_lblOn=true;  // _amOn: 지금 가격표나 점이 있는 단지
 const hitB=(P,bx)=>P.some(q=>bx[0]<q[2]&&bx[2]>q[0]&&bx[1]<q[3]&&bx[3]>q[1]);
 const tw=(s,f)=>[...s].reduce((a,c)=>a+(c.charCodeAt(0)>0x2e80?f:c===" "?f*.3:f*.62),0);  // 글자 폭 어림(한글 = 글자 크기, 영문·숫자 0.62배)
 // 글자 크기 배율(휴대폰·웹뷰 '글자 크기'를 키우면 지도 이름표 글자도 커짐 → 겹침 상자도 이만큼 키움. 1~2배, 보통 1 = 예전 그대로).
@@ -156,7 +168,7 @@ let _fsP=null,_fsV=0;const txS=()=>_fsV||(_fsV=txM()),txM=()=>{if(!_fsP){_fsP=do
   const v=parseFloat(getComputedStyle(_fsP).fontSize)/100;return v>1?Math.min(v,2):1;};
 // 직장 핀(.wpin '직장', 점 위에 39×23px) 자리: 구·시·단지 가격표·청약·회사 이름표가 피함(시도 단위 표는 빼고). 화면 좌표 [왼,위,오른,아래], 직장이 없으면 null
 const wBox=s=>{if(!S.work)return null;const p=map.latLngToContainerPoint([S.work.lat,S.work.lng]);return [p.x-19.5*s,p.y-23.5*s,p.x+19.5*s,p.y];};
-function drawJob(){if(same("job",S.job?vsig()+"|"+_aN:"off"))return;gJob.clearLayers();if(!S.job)return;const z=map.getZoom(),b=map.getBounds().pad(.2),vb=map.getBounds();
+function drawJob(){if(same("job",S.job?vsig()+"|"+_aN:"off"))return;gJob.clearLayers();_jobBx=[];if(!S.job){glFeed();return;}const z=map.getZoom(),b=map.getBounds().pad(.2),vb=map.getBounds();
   // 회사 이름표: 큰 회사부터(JOBS는 가입자 많은 순) 놓고, 이미 놓인 회사 이름표·가격표·청약 이름표와 겹치면 이름표 없이 원만(원을 누르면 회사 화면)
   const P=[..._lbl,..._aplBx],ts=txS();
   JOBS.forEach((j,i)=>{if(!b.contains([j[5],j[6]]))return;if(z<11&&j[1]<3000)return;
@@ -164,8 +176,8 @@ function drawJob(){if(same("job",S.job?vsig()+"|"+_aN:"off"))return;gJob.clearLa
     L.circleMarker([j[5],j[6]],{radius:r,color:"#c2410c",weight:1.5,fillColor:"#fb923c",fillOpacity:.45}).bindTooltip(`${esc(j[0])} · ${j[1].toLocaleString()}명`,{sticky:true}).on("click",()=>openJob(i)).addTo(gJob);
     if(j[1]<(z>=12?2000:10000)||!vb.contains([j[5],j[6]]))return;
     const nm=j[0].replace(/\(주\)|주식회사|㈜/g,"").trim().slice(0,12),p=map.latLngToContainerPoint([j[5],j[6]]),hw=tw(nm,11*ts)/2+9,bx=[p.x-hw,p.y-12*ts,p.x+hw,p.y+12*ts];
-    if(hitB(P,bx))return;P.push(bx);
-    L.marker([j[5],j[6]],{icon:L.divIcon({className:"",html:`<div class="dev" style="background:#ea580c">${esc(nm)}</div>`,iconSize:null}),zIndexOffset:4000}).on("click",()=>openJob(i)).addTo(gJob);});}
+    if(hitB(P,bx))return;P.push(bx);_jobBx.push(bx);
+    L.marker([j[5],j[6]],{icon:L.divIcon({className:"",html:`<div class="dev" style="background:#ea580c">${esc(nm)}</div>`,iconSize:null}),zIndexOffset:4000}).on("click",()=>openJob(i)).addTo(gJob);});glFeed();}
 function setJob(on){S.job=on;on?gJob.addTo(map):map.removeLayer(gJob);drawJob();}
 // 큰 회사·구 시트 화면은 React(web/src/LeafSheets.tsx)가 그린다. 여기서는 값만 만든다
 // 지역 지표(KOSIS, 수도권 구·시): 지표가 다른 곳 값이면 적음(일반구 → 시 전체, 인천 새 구 → 옛 구), 모은 날·항목별 기준 연도도 함께
@@ -174,7 +186,7 @@ function indOf(l){const r=l.r;if(!r)return null;const ind=META.ind||{};
 function openJob(i){const j=JOBS[i],l=LEAF[j[3]];
   showR("job",{n:j[0],meta:`${l.s} ${l.f} ${j[4]} · ${j[2]}`,cnt:j[1],ym:JOB_YM,loc:j[7]===1?"브이월드 장소 검색으로 찾은 사업장 위치":j[7]===2?"동 중심(근사)":"구 중심(근사)",f:l.f,ind:indOf(l)});}
 function nearJobs(a){return JOBS.map((j,i)=>({i,j,d:km(a,{lat:j[5],lng:j[6]})})).filter(x=>x.d<=10).sort((x,y)=>y.j[1]-x.j[1]).slice(0,5);}
-function setSub(on){S.sub=on;on?(gSub.addTo(map),gStn.addTo(map)):(map.removeLayer(gSub),map.removeLayer(gStn));drawStn();}
+function setSub(on){S.sub=on;on?(gSub.addTo(map),gStn.addTo(map)):(map.removeLayer(gSub),map.removeLayer(gStn));drawStn();glFeed();}
 const AZ=13;
 const LAYERS={price:["시세","실거래 중위가"],grade:["급지",GRADE_RULE],job:["일자리","일자리 자족도",0],edu:["학군","천 명당 학원",1],green:["녹지","녹지 비율",2],life:["생활시설","10만 명당 문화시설",3],inc:["주민소득","주민 평균 급여",4]};
 
@@ -260,7 +272,7 @@ function hideApts(){hid(!S.hide.all);redraw();railState();}
 /** 지도에서 단지를 보여 달라고 한 때(찾은 단지·청약 위치): 숨겨 두었으면 다시 보임 */
 function unhide(){if(S.hide.all){hid(false);redraw();railState();}}
 function drawA(){
-  const it=[],dt=[],ts=txS(),wb=wBox(ts),aw=27*ts,ah=4+36*ts;if(map.getZoom()<AZ||S.hide.all){if(map.getZoom()>=AZ){_lbl=wb?[wb]:[];_aN++;lblAfter();}syncDots(dt);fdBadge();return syncM(gA,CA,it);}
+  const it=[],dt=[],ts=txS(),wb=wBox(ts),aw=27*ts,ah=4+36*ts;_amOn.clear();if(map.getZoom()<AZ||S.hide.all){glFeed();if(map.getZoom()>=AZ){_lbl=wb?[wb]:[];_aN++;lblAfter();}syncDots(dt);fdBadge();return syncM(gA,CA,it);}
   // 진행 중인 청약 이름표 자리는 먼저 비워 둠(가격표가 그 자리를 피함, M5)
   const z=map.getZoom(),b=map.getBounds().pad(0.1),bS=b.getSouth(),bN=b.getNorth(),bW=b.getWest(),bE=b.getEast(),placed=[...(wb?[wb]:[]),...aplLay().lab.map(o=>o.bx)];let dots=0,labels=0;
   // 단지마다 가격·예산 판정은 한 번만 계산하고, 정렬 열쇠(선택·관심·가격·거래 수)도 미리 만들어 둠
@@ -297,10 +309,11 @@ function drawA(){
     labels++;placed.push(bx);
     it.push({k:a.i,ll:[a.lat,a.lng],z:sl?5000:0,h:`<div class="am oth${sl?" sel":""}${a.q>1?" ap":""}${a.lead?" lead":""}"><b>${eokM(t.p)}</b><small>${Math.round(t.a)}㎡</small></div>`,c:()=>openApt(a)});}
   for(const a of noP)if(hn.has(a)&&dots++<AMAX)dt.push({k:"d"+a.i,ll:[a.lat,a.lng],col:"#a8adbb",c:()=>openApt(a)});
+  it.forEach(o=>_amOn.add(o.k));dt.forEach(o=>_amOn.add(+o.k.slice(1)));glFeed();
   _lbl=placed;_aN++;syncM(gA,CA,it);syncDots(dt);fdBadge(fdOn);lblAfter();
 }
 // 가격표 자리가 바뀌면(단지 자료가 늦게 도착 등) 청약·큰 회사 이름표도 다음 프레임에 한 번 다시 맞춤(겹침 방지). redraw 차례에서는 같은 값이면 건너뜀
-let _la=0;function lblAfter(){if(_la)return;_la=requestAnimationFrame(()=>{_la=0;if(S.apl)drawApl();if(S.job)drawJob();});}
+let _la=0;function lblAfter(){if(_la)return;_la=requestAnimationFrame(()=>{_la=0;if(S.apl)drawApl();glFeed();if(S.job)drawJob();});}
 function drawDev(){if(same("dev",S.dev?vsig():"off"))return;
   gDev.clearLayers();if(!S.dev)return;const z=map.getZoom(),vb=map.getBounds().pad(.2);
   RAIL.forEach((r,i)=>{const run=r.st.includes("운행")&&!r.st.includes("공사"),wk=r.st.includes("공사"),col=run?"#4c6ef5":wk?"#7048e8":"#c2255c",
@@ -427,7 +440,7 @@ function redraw(){
   if(S.hide.all&&(z>=AZ||z<SZ||S.layer==="price"))setHint("매물을 숨겼어요 · 오른쪽 '매물 보기'를 누르면 다시 보여요");
   window.__perfA=performance.now();
   // 나머지 층(생활시설·상업지역 포함)은 한가할 때 차례로. 새로 움직이기 시작하면(movestart) 남은 차례는 버림
-  qStop();_q=[drawDev,drawLU,drawApl,drawAca,drawStn,drawJob,drawSch,drawReg,drawPoi,setZone];_qh=ric(qRun);
+  qStop();_q=[drawDev,drawLU,drawApl,drawAca,drawStn,drawJob,drawSch,drawReg,drawPoi,setZone,glFeed];_qh=ric(qRun);
 }
 let _rq=0;const redrawSoon=()=>{if(_rq)return;_rq=requestAnimationFrame(()=>{_rq=0;redraw();});};map.on("moveend",redrawSoon);setTimeout(setZone,0);map.on("moveend",()=>{if(LINK)return;const c=map.getCenter();history.replaceState(history.state,"",`#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}${S.dev?",dev":""}`);});
 
