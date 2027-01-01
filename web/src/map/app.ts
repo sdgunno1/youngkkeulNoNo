@@ -89,7 +89,7 @@ const sk=()=>mapSize(S);
 const ageOk=a=>S.age==="0"?true:!a.age?false:S.age==="99"?a.age>20:a.age<=+S.age;
 const aptP=a=>{const r=a.rep[sk()];return r?r.p:null;};
 // 대표가 계산 규칙은 aptVal.ts repOf(AI 대화의 요약·비교와 같이 씀)
-const repTxt=r=>`최근 ${r.n}건 평균 · ${r.a}㎡ · ${dstr(r.d0).slice(2,7)}${r.d0!==r.d1?"~"+dstr(r.d1).slice(2,7):""}${r.ref?" · 저층·직거래 포함(참고)":""}`;
+const repTxt=r=>`최근 ${r.n}건 평균 · ${r.a}㎡ · ${dstr(r.d0).slice(2,7)}${dstr(r.d0).slice(0,7)!==dstr(r.d1).slice(0,7)?"~"+dstr(r.d1).slice(2,7):""}${r.ref?" · 저층·직거래 포함(참고)":""}`;
 
 // ── 지도 ──
 const map=L.map("map",{zoomControl:false,minZoom:7,maxZoom:19,attributionControl:true,preferCanvas:true,renderer:new DotCanvas({padding:.3,tolerance:4}),zoomSnap:1,wheelPxPerZoomLevel:90,markerZoomAnimation:false}).setView([37.50,126.98],10);
@@ -497,7 +497,8 @@ function goPlace(la,lo,n,ic){const a=AP[S.sel];if(!a)return;gPl.clearLayers();
   const d=km(a,{lat:la,lng:lo}),wk=Math.round(d*1.3/4.5*60),lab=`${dist(d)}${d<=3?` · 도보 약 ${wk}분`:""}`;
   L.polyline([[a.lat,a.lng],[la,lo]],{color:"#7c4dff",weight:3,dashArray:"6 6",interactive:false}).addTo(gPl);
   L.marker([la,lo],{zIndexOffset:9500,interactive:false,icon:L.divIcon({className:"",html:`<div class="plc"><b>${esc(n)}</b><span>${lab}</span></div>`,iconSize:null})}).addTo(gPl);
-  const mob=innerWidth<=820;map.fitBounds(L.latLngBounds([[a.lat,a.lng],[la,lo]]),{maxZoom:16,paddingTopLeft:[60,90],paddingBottomRight:mob?[60,innerHeight*.55]:[440,60]});}
+  const mob=innerWidth<=820;if(mob&&sheet.className==="full")sheet.className="peek";  // 휴대폰: 시트를 반으로 내려 두 곳이 다 보이게
+  map.fitBounds(L.latLngBounds([[a.lat,a.lng],[la,lo]]),{maxZoom:16,paddingTopLeft:[60,90],paddingBottomRight:mob?[60,innerHeight*.55]:[440,60]});}
 function goSchool(nm){const go=()=>{const a=AP[S.sel];if(!a)return;const b=nm.replace(/초$/,"");
   const c=(SCHOOLS||[]).filter(x=>x[1]==="e"&&(x[0]===b+"초등학교"||x[0].startsWith(b+"초"))).sort((p,q)=>km(a,{lat:p[2],lng:p[3]})-km(a,{lat:q[2],lng:q[3]}))[0];
   if(c)goPlace(c[2],c[3],c[0].replace("초등학교","초"),"초");else alertBox("학교 위치를 찾지 못했어요");};
@@ -639,14 +640,18 @@ async function goApt(i,li,o){if(!AP[i]&&li!=null)await loadLeaf(li);const a=AP[i
   // 옮기는 동안은 목록 칸의 지도 위치를 그대로 둠(navHold) → 뒤로 가면 목록과 그때 지도로 한 번에 돌아옴
   navHold(()=>{if(o&&o.map)setTab("map");const sz=map.getSize(),tg=innerWidth<=820?L.point(sz.x/2,sz.y*.27):L.point((sz.x-440)/2,sz.y/2);
     map.setView(a.q===3?[a.lat,a.lng]:map.unproject(map.project([a.lat,a.lng],15).subtract(tg).add(sz.divideBy(2)),15),15);openApt(a,o&&(o.fa??szFa(a,o.sz)),false,o&&o.map?"peek":"full",true,o&&o.go);});}
-function chart(T,fa,J){
-  const W=340,H=160,pl=38,pb=18,ts=T.filter(t=>fa==="all"||String(t.a)===fa),js=(J||[]).filter(t=>fa==="all"||String(t.a)===fa);if(!ts.length)return "";
-  const ps=ts.map(t=>t.p).concat(js.map(t=>t.p)),lo=Math.min(...ps)*.95,hi=Math.max(...ps)*1.05,x=d=>pl+(W-pl-6)*(d-HD0)/(365-HD0),y=p=>6+(H-pb-6)*(1-(p-lo)/(hi-lo||1));
-  let g="";for(let k=0;k<=3;k++){const p=lo+(hi-lo)*k/3;g+=`<line x1="${pl}" x2="${W}" y1="${y(p)}" y2="${y(p)}" stroke="#eee"/><text x="${pl-3}" y="${y(p)+3}" font-size="9" text-anchor="end" fill="#888">${eokM(p)}</text>`;}
-  for(let d=HD0;d<365;d+=183)g+=`<text x="${x(d)}" y="${H-3}" font-size="9" fill="#888">${dstr(d).slice(2,7)}</text>`;
-  g+=`<line x1="${x(0)}" x2="${x(0)}" y1="4" y2="${H-pb}" stroke="#ddd" stroke-dasharray="3 3"/>`;
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}${js.map(t=>`<circle cx="${x(t.d)}" cy="${y(t.p)}" r="2.4" fill="#20c997" fill-opacity=".55"/>`).join("")}${ts.map(t=>t.x?`<path d="M${x(t.d)-3},${y(t.p)-3}l6,6m0,-6l-6,6" stroke="#c0392b" stroke-width="1.5"/>`:t.r?`<circle cx="${x(t.d)}" cy="${y(t.p)}" r="3.2" fill="#fff" stroke="#f08c00" stroke-width="1.6"/>`:`<circle cx="${x(t.d)}" cy="${y(t.p)}" r="3" fill="#4c6ef5" fill-opacity=".7"/>`).join("")}</svg>
-  <div class="lg"><span><i style="background:#4c6ef5"></i>매매</span><span><i style="border:1.6px solid #f08c00;background:#fff"></i>직거래</span>${js.length?'<span><i style="background:#20c997"></i>전세</span>':""}<span><svg width="9" height="9" viewBox="0 0 6 6" style="margin-right:3px"><path d="M0,0l6,6m0,-6l-6,6" stroke="#c0392b" stroke-width="1.4"/></svg>해제</span><span>점선 오른쪽 = 최근 1년</span></div>`;
+// 단지 화면 '시세' 그래프: 매매만(해제는 빼고, 직거래는 빈 동그라미). 첫 거래부터 지금까지, 선은 달마다의 중위 가격(전체 면적이면 섞이므로 선 없음)
+function chart(T,fa){
+  const ts=T.filter(t=>!t.x&&(fa==="all"||String(t.a)===fa));if(!ts.length)return "";
+  const W=340,H=160,pr=40,pb=20,ps=ts.map(t=>t.p),mn=Math.min(...ps),mx=Math.max(...ps),gp=Math.max((mx-mn)*.12,mx*.01),lo=mn-gp,hi=mx+gp;
+  const d0=Math.max(HD0,Math.min(...ts.map(t=>t.d),0)),x=d=>5+(W-pr-10)*(d-d0)/(365-d0),y=p=>8+(H-pb-14)*(1-(p-lo)/(hi-lo));
+  const g=[mx,(mx+mn)/2,mn].filter((p,k)=>mx>mn||!k).map(p=>`<line x1="0" x2="${W-pr}" y1="${y(p)}" y2="${y(p)}" stroke="#eceef2"/><text x="${W-pr+5}" y="${y(p)+4}" font-size="11" fill="#6b7280">${eokM(p)}</text>`).join("");
+  const M={};if(fa!=="all")ts.forEach(t=>{if(!t.r)(M[dstr(t.d).slice(0,7)]??=[]).push(t);});
+  const pts=Object.values(M).map(L=>[L.reduce((s,t)=>s+t.d,0)/L.length,med(L.map(t=>t.p))]).sort((a,b)=>a[0]-b[0]).map(([d,p])=>`${x(d).toFixed(1)},${y(p).toFixed(1)}`),few=ts.length<=40;
+  return `<svg class="ach" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="매매 실거래가 ${ts.length}건, ${eokM(mn)}에서 ${eokM(mx)}">${g}<text x="0" y="${H-3}" font-size="11" fill="#6b7280">${dstr(d0).slice(2,7)}</text><text x="${W-pr}" y="${H-3}" font-size="11" text-anchor="end" fill="#6b7280">${dstr(364).slice(2,7)}</text>`
+    +ts.map(t=>t.r?`<circle cx="${x(t.d)}" cy="${y(t.p)}" r="3.2" fill="#fff" stroke="#f08c00" stroke-width="1.6"/>`:`<circle cx="${x(t.d)}" cy="${y(t.p)}" r="${few?3.6:2.4}" fill="#6c7cff" fill-opacity="${few?1:.35}"/>`).join("")
+    +(pts.length>1?`<polyline fill="none" stroke="#4c5be0" stroke-width="2" stroke-linejoin="round" points="${pts.join(" ")}"/>`:"")+`</svg>`
+    +(ts.some(t=>t.r)?'<div class="lg"><span><i style="background:#6c7cff"></i>매매</span><span><i style="border:1.6px solid #f08c00;background:#fff"></i>직거래</span></div>':"");
 }
 let _fa=null;  // 단지 화면에서 고른 면적(관심단지 별을 눌러 다시 그릴 때 유지)
 /** 전세 위험 신호에 넘기는 값(단지 상세와 AI 대화가 같이 씀): 고른 면적(fa)의 최근 1년 매매가·전세 보증금(만 원), 기간, 수도권 여부 */
@@ -685,13 +690,14 @@ function openApt(a,fa,keep,size,nofocus,go){if(!keep&&size!=="peek")go=go||_go;
   const gap=bigP!=null?bigP/10000-bm:0;
   // 면적 탭: 거래 많은 8개 + 지도 대표가 타입 + 지금 고른 타입(8개 밖이어도 탭에 넣어 선택 표시·되돌아가기가 되게)
   const tabs=[...new Set([...keys.slice(0,8),rb&&areas[String(rb.a)]?String(rb.a):null,fa!=="all"?String(fa):null].filter(Boolean))];
+  const bigOf=k=>{const v=aptVal(a,k).big;return v!=null?eokM(v):"-";};
   // 관심단지 새 소식: 처음 그릴 때 계산해 두고(면적 탭을 바꿔도 유지) 본 것으로 기록
   if(_nwI!==a.i){_nwI=a.i;_nwV=null;if(S.fav.has(a.key)){const nw=nDiff(trs(a),NEWS[a.key]);_nwV=nw&&(nw.n||nw.cx)?newsView(nw):null;NEWS[a.key]=nSnap(trs(a),today());newsSave();newsCount();}}
   // 화면은 React(web/src/AptSheet.tsx)가 그린다. 여기서는 보여 줄 값만 만들어 넘김
-  showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,per:perOf(l),approx:a.q>1,nopos:a.q===3,lead:a.lead?`${a.umd.split(" ").pop()} ㎡당 실거래가 1위 · ${a.lead.of}곳 중 · ㎡당 ${a.lead.v.toLocaleString()}만 원(최근 1년 중위 · 거래 ${a.lead.n}건)`:null,s:l.s,go:go||null,fav:S.fav.has(a.key),key:a.key,news:_nwV,sizes:tabs.sort((x,y)=>+x-+y),fa:String(fa),
-    big:bigP!=null?eokM(bigP):"-",lastSub:rp?repTxt(rp):last?dstr(last.d).slice(2)+" · "+last.fl+"층":"",
-    lastT:rp&&last?`마지막 거래 ${eokM(last.p)} (${dstr(last.d).slice(2)} · ${last.fl}층${last.r?" · 직거래":""})`:"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa,a.J),
-    peak:pk&&last?{v:drop===0?"최고가":drop+"%",s:`최고 ${eokM(pk.p)} (${dstr(pk.d).slice(2,7)})`}:null,
+  showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,per:perOf(l),approx:a.q>1,nopos:a.q===3,lead:a.lead?`${a.umd.split(" ").pop()} ㎡당 실거래가 1위 · ${a.lead.of}곳 중 · ㎡당 ${a.lead.v.toLocaleString()}만 원(최근 1년 중위 · 거래 ${a.lead.n}건)`:null,s:l.s,go:go||null,fav:S.fav.has(a.key),key:a.key,news:_nwV,sizes:tabs.sort((x,y)=>+x-+y).map(k=>({k,p:bigOf(k)})),pAll:bigOf("all"),fa:String(fa),
+    big:bigP!=null?eokM(bigP):"-",sub:rp?(rp.n>1?`최근 ${rp.n}건 평균`:"최근 거래 1건")+(rp.ref?" · 저층·직거래 포함(참고)":""):last?`마지막 거래 ${dstr(last.d).slice(2,7)}`:"",rp:rp?repTxt(rp):"",
+    last:last?`${eokM(last.p)} · ${last.fl}층 · ${dstr(last.d).slice(2)}${last.r?" · 직거래":""}`:"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa),
+    peak:pk&&last&&fa!=="all"?{v:drop===0?"최고가":drop+"%",t:!rp||okA.length<2?"":drop===0?"3년 최고가 수준":`최고가보다 ${-drop}% 낮음`,s:`최고 ${eokM(pk.p)} (${dstr(pk.d).slice(2,7)})`}:null,
     jr:jr!=null?jr+"%":"-",jSub:jTxt({js,jmd,jFew,ok}),
     K:K?{hh:K[0],dong:K[1],ym:K[2].slice(0,4)+"."+K[2].slice(4,6),fl:K[4],park:K[3],kind:K[5]||"-"}:null,
     work:S.work?{n:S.work.n.length>9?S.work.n.slice(0,8)+"…":S.work.n,cm,why:cm!=null?"":!stnNear(TRANSIT,a)?"근처에 역이 없어요":!stnNear(TRANSIT,S.work)?"직장 근처에 역이 없어요":"지하철로 이어지지 않아요"}:null,chips,

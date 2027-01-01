@@ -101,18 +101,11 @@ export function CostBox({ c }: { c: CostIn }) {
   );
 }
 
-/** 단지 화면 첫 화면용 한 줄 요약: "필요한 돈: 3.62억 부족 · 월 144만" (내 예산 화면의 금리·기간·기타 비용 그대로, 칸에서 바꾼 값은 반영 안 함) */
-export function CostLine({ c, onMore }: { c: CostIn; onMore: () => void }) {
+/** 단지 화면 첫 화면 '필요한 돈' 줄의 값: "1.99억 부족" (내 예산 화면의 금리·기간·기타 비용 그대로, 칸에서 바꾼 값은 반영 안 함) */
+export function CostVal({ c }: { c: CostIn }) {
   const S = useYN()?.S;
   if (!S) return null;
   const r = S.rate ?? 4, y = S.yrs || 30;
   const n = need({ price: c.p, first: S.first, over85: c.area != null && c.area > val("rural").area, etc: S.etc || 0, pd: c.pd }, lim(c.reg, c.jb, r, y), S.cash, r, y);
-  return (
-    <button className="costl" onClick={onMore} aria-label="필요한 돈 자세히 보기">
-      <span className="hlt">필요한 돈</span>
-      {n.short <= 0 ? <Dot s="ok" t={`${eok(-n.short)} 남아요`} /> : <Dot s="bad" t={`${eok(n.short)} 부족`} />}
-      <span className="cl-m">· 월 {Math.round(n.pay).toLocaleString()}만</span>
-      <i aria-hidden="true">›</i>
-    </button>
-  );
+  return n.short <= 0 ? <b className="ok">{eok(-n.short)} 남아요</b> : <b className="bad">{eok(n.short)} 부족</b>;
 }

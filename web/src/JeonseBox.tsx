@@ -33,7 +33,7 @@ export function JeonseBox({ c }: { c: JeoIn }) {
       <summary>전세 위험 신호{c.area != null && <> · 전세가율 <b>{pct != null ? `${pct}%` : "-"}</b></>}</summary>
       <div className="jsec">
         {c.area == null ? (
-          <div className="sm">위에서 면적 탭을 고르면 같은 면적끼리 비교해요.</div>
+          <div className="sm">위에서 면적을 고르면 같은 면적끼리 비교해요.</div>
         ) : r.few || pct == null ? (
           <div className="hl"><span className="hlt">전세가율</span><Dot s="na" t="거래가 적어 판단 어려움" /></div>
         ) : (
