@@ -2,7 +2,7 @@
 
 - 국토부 실거래 자료에는 좌표가 없고 지번만 있다. 이름으로 OSM 단지를 못 맞춘 단지는 지금까지
   동·읍·면 경계 중심(근사)에 두었는데, 넓은 읍·면은 중심이 산속에 떨어진다.
-- 그래서 이름으로 정확히 못 맞춘 단지만 '시도 시군구 읍면동 지번'으로 좌표를 찾는다.
+- 이름으로 맞춘 단지도 같은 시·구의 이름 같은 다른 단지에 붙는 일이 있어(2027-01-01 전국 대조) 모든 단지를 '시도 시군구 읍면동 지번'으로 좌표를 찾는다.
 - 결과가 그 구·시 범위(bbox) 밖이면 버린다. 지번이 '지구BL'처럼 숫자가 아니면 부르지 않는다.
 - 이미 찾은(또는 못 찾은) 지번은 다시 부르지 않는다. 1초에 1번.
 - 키: VWORLD_SERVER_KEY(서버용, 있으면) → 없으면 VWORLD_KEY. 키가 없거나 브이월드 오류·한도·접속 실패면
@@ -48,16 +48,6 @@ NAME = dict(l.split("\t") for l in (IN / "sgg_codes.tsv").read_text("utf-8").spl
 core = json.loads((ROOT / "docs" / "data" / "core.json").read_text("utf-8"))
 BB = {l["c"]: l.get("bb") for l in core["LEAF"]}
 
-# 지금 이름으로 정확히 맞춘 단지(위치 표시 1) — 이건 건너뛴다
-EXACT = set()
-for p in (ROOT / "docs" / "data" / "apt").glob("*.json"):
-    for row in json.loads(p.read_text("utf-8")):
-        if row[5] and row[5][2] == 1:
-            EXACT.add((p.stem, row[2], row[1]))
-
-# 이름 일부로만 맞춘 단지(build.py가 저장) — 다른 단지에 잘못 붙었는지 지번 좌표로 확인해야 해서 같이 찾음
-_fz = IN / "geo" / "fuzzy.json"
-FZ = {tuple(x) for x in json.loads(_fz.read_text("utf-8"))} if _fz.exists() else set()
 # 단지별 지번(많이 나온 순). 같은 동에 같은 이름 단지가 여럿(예: 화성 양노리 스타캐슬 2곳)일 수 있어 단지 번호(aptSeq)로 나눔
 JB = defaultdict(Counter)
 _yms = sorted({p.stem.split("_")[1] for p in (IN / "molit").glob("*_*.csv")})
@@ -69,7 +59,7 @@ for p in sorted((IN / "molit").glob("*.csv")):
         for r in csv.DictReader(f):
             k = (code, r["umdNm"].strip(), r["aptNm"].strip())
             jb = (r.get("jibun") or "").strip()
-            if (k not in EXACT or k in FZ) and re.fullmatch(r"(산)?\d+(-\d+)?", jb):
+            if re.fullmatch(r"(산)?\d+(-\d+)?", jb):
                 JB[k + ((r.get("aptSeq") or "").strip(),)][jb] += 1
 
 

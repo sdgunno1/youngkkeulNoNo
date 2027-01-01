@@ -303,15 +303,25 @@ for k, r in LOC.items():
 # 이름으로 못 맞춘 단지는 실거래 지번 → 브이월드 좌표(pipeline/geocode_apts.py가 저장)
 _jf = IN / "geo" / "apt_jibun.json"
 JGEO_APT = json.loads(_jf.read_text("utf-8")) if _jf.exists() else {}
+# 실거래 지번이 임시 번호('가-')뿐인 새 단지: K-apt 도로명 주소의 좌표 {"구코드|동|단지명": [위도, 경도]}
+_rf = IN / "geo" / "apt_road.json"
+RGEO_APT = json.loads(_rf.read_text("utf-8")) if _rf.exists() else {}
+OWN = {}     # 단지 → 그 단지 지번(또는 도로명 주소)의 좌표
 FUZZY = []   # 이름 일부로 맞췄는데 지번 좌표가 아직 없는 단지 → geocode_apts.py가 찾음
+GOF = {}     # 단지 → 지번 좌표([위도, 경도] 정확 · [위도, 경도, 2] 본번 대표점 · None)
 for k, a in apts.items():
-    r = LOC[k]
     code = LEAF[a[1]]["c"]
-    g = next((JGEO_APT[f"{sg}|{umd}|{jb}"] for sg, umd, jb in sorted(JIBUN.get(k, ())) if sg == code and JGEO_APT.get(f"{sg}|{umd}|{jb}")), None)
+    g = GOF[k] = next((JGEO_APT[f"{sg}|{umd}|{jb}"] for sg, umd, jb in sorted(JIBUN.get(k, ())) if sg == code and JGEO_APT.get(f"{sg}|{umd}|{jb}")), None) or RGEO_APT.get(f"{code}|{a[2]}|{a[0]}")
+    if g and len(g) == 2:
+        OWN[k] = (g[0], g[1])
+LOTN = Counter(OWN.values())   # 지번 좌표 하나를 같이 쓰는 단지 수
+for k, a in apts.items():
+    r, g, code = LOC[k], GOF[k], LEAF[a[1]]["c"]
     # 이름으로 맞춘 점이 실거래 지번 좌표(정확 필지)와 크게 어긋나면 지번을 씀:
-    # 이름 일부로 맞춘 경우 300m, 이름이 정확히 같은 경우 1km(같은 이름 다른 단지). 예: '고덕국제신도시파라곤'이 '…파라곤에듀포레'에 붙던 문제
+    # 같은 시·구에 이름이 같은 다른 단지가 흔함(2027-01-01 전국 대조) → 이름이 정확히 같아도 300m 넘게 다르면 지번. 예: '고덕국제신도시파라곤'이 '…파라곤에듀포레'에 붙던 문제
     if r and g and len(g) == 2:
-        if km(r[0], r[1], g[0], g[1]) > (0.3 if r[3] else 1.0):
+        # 단, 여러 단지가 지번 하나를 같이 쓰면(예: 대구 캐슬골드파크 3·4단지) 지번은 대표점일 뿐이라 정확한 이름을 1km까지 믿음
+        if km(r[0], r[1], g[0], g[1]) > (1.0 if not r[3] and LOTN[(g[0], g[1])] > 1 else 0.3):
             stat["이름↔지번 어긋남→지번(" + ("일부" if r[3] else "정확") + ")"] += 1
             r = None
     elif r and r[3] and not g:
@@ -327,6 +337,13 @@ for k, a in apts.items():
 (IN / "geo" / "fuzzy.json").write_text(json.dumps(FUZZY, ensure_ascii=False), "utf-8")
 # 지번 하나에 여러 단지(예: 일산 후곡마을 23개 단지가 같은 큰 지번)면 한 점에 겹치므로 '근사(2)'로 바꿔 화면에서 그 점 둘레로 퍼뜨림
 # (OSM 이름 맞추기도 '후곡마을' 하나에 '후곡마을(○○)' 26곳이 붙는 일이 있어 출처와 상관없이 적용)
+_jp = Counter((a[-1][0], a[-1][1]) for a in apts.values() if a[-1] and a[-1][2] == 1)
+# 한 점에 겹친 단지 중 제 지번 좌표가 따로 있으면 그 좌표로 옮기고(예: 1차·2차가 이름 때문에 1차 자리에 같이 붙음), 그래도 겹치는 것만 근사로
+for k, a in apts.items():
+    if a[-1] and a[-1][2] == 1 and _jp[(a[-1][0], a[-1][1])] > 1 and k in OWN and OWN[k] != (a[-1][0], a[-1][1]):
+        if LOC[k]:
+            stat["단지"] -= 1; stat["지번"] += 1; LOC[k] = None
+        a[-1] = [*OWN[k], 1]; stat["한 점 공유→제 지번"] += 1
 _jp = Counter((a[-1][0], a[-1][1]) for a in apts.values() if a[-1] and a[-1][2] == 1)
 for k, a in apts.items():
     if a[-1] and a[-1][2] == 1 and _jp[(a[-1][0], a[-1][1])] > 1:
