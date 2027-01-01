@@ -88,6 +88,22 @@ export function LeafSheet({ d }: { d: Leaf }) {
   );
 }
 
+/** 거래 신고가 없어 가격을 못 보여 주는 단지(새 아파트·임대) */
+export interface NtD { n: string; kind: string; meta: string; addr: string; use: string; hh: number; dong: number; top: number; park: number; heat: string; isNew: boolean; q: string }
+export function NtSheet({ d }: { d: NtD }) {
+  const rent = d.kind === "임대", rows: [string, string][] = [["주소", d.addr], ["준공", d.use], ["세대수", d.hh ? d.hh.toLocaleString() + "세대" : ""], ["동수", d.dong ? d.dong + "개 동" : ""], ["최고층", d.top ? d.top + "층" : ""], ["주차", d.park ? d.park.toLocaleString() + "대" + (d.hh ? ` (세대당 ${(d.park / d.hh).toFixed(1)}대)` : "") : ""], ["난방", d.heat]];
+  return (
+    <>
+      <Head t={d.n} m={<><span className="kd">{rent ? "임대 단지" : "거래 없음"}</span>{d.meta}</>} />
+      <div className="sec" style={top0}>
+        <p className="ntp">{rent ? "임대 아파트라 매매 가격이 없어요." : d.isNew ? "새 아파트라 아직 신고된 매매가 없어요. 첫 매매가 신고되면 가격이 나와요." : "최근 3년 안에 신고된 매매가 없어요."}</p>
+        <table className="tr ntt"><tbody>{rows.filter((r) => r[1]).map((r) => <tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td></tr>)}</tbody></table>
+        {!rent && <div className="abtns"><a className="btn o" href={`https://search.naver.com/search.naver?query=${d.q}`} target="_blank" rel="noopener noreferrer">매물 보기 (네이버 검색)</a></div>}
+      </div>
+      <div className="sec src">출처: 공동주택관리정보(K-apt) · 국토교통부 아파트 매매 실거래가 · 위치와 건물 모양은 브이월드</div>
+    </>
+  );
+}
 export interface Job { n: string; meta: string; cnt: number; ym: string; loc: string; f: string; ind: Ind | null }
 export function JobSheet({ d }: { d: Job }) {
   return (

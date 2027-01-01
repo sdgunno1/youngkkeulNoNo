@@ -129,6 +129,7 @@ export type Box = [number, number, number, number];
 export type VName = [number, number, string, 0 | 1, number];
 export interface Sub { lines: { c: string; w: [number, number][][] }[]; stations: [string, number, number][] }
 export interface SubP { lines: { c: string; w: { a: Float64Array; b: Box }[] }[]; st: [string, number, number][] }
+const lat = (y: number, N: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / N))) * 180) / Math.PI;
 const mx = (lo: number) => (lo + 180) / 360, my = (la: number) => { const s = Math.sin((la * Math.PI) / 180); return .5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
 export function subPrep(s: Sub): SubP {
   const seen = new Set<string>();
@@ -175,9 +176,43 @@ export interface LabReq { z: number; ox: number; oy: number; w: number; h: numbe
 const LAND = (k: string, n: string) => !/폐업|예정|주차/.test(n) && (/^(stadium|theme_park|museum|aquarium|zoo)$/.test(k) || (/^(mall|department_store|supermarket)$/.test(k) && /백화점|아울렛|아웃렛|에비뉴엘|롯데월드몰|스타필드|타임빌라스|이마트(?!24)|트레이더스|홈플러스(?! ?익스)|코스트코|롯데마트|하나로클럽|NC|뉴코아|몰$/.test(n)) || (k === "marketplace" && /시장$/.test(n)));
 export const nameOf = (f: Feat): string => f.p["name:ko"] || f.p.name || "";
 /** ox,oy = 그림 왼쪽 위의 세계 픽셀 좌표(단계 z). tiles = [자료 타일, x, y] */
-export function drawLabels(c: Ctx, q: LabReq, tiles: [VTile, number, number][], sub: SubP | null) {
+export interface Extra { a: Float64Array; b: Box }
+const areaOf = (f: Feat) => { let s = 0; for (const a of f.g) { let t = 0; for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) t += a[j] * a[i + 1] - a[i] * a[j + 1]; s = Math.max(s, Math.abs(t) / 2); } return s; };
+/** 단지 둘레 110m 안에 바닥 250㎡가 넘는 건물이 있는지(z14 자료) */
+export function hasB(tiles: [VTile, number, number][], la: number, lo: number): boolean {
+  const N = 2 ** 14, x = mx(lo) * N, y = my(la) * N, m = (40075017 * Math.cos((la * Math.PI) / 180)) / N;   // 타일 한 칸 = m 미터
+  for (const [t, X, Y] of tiles) { const u = t.ext / m, px = (x - X) * t.ext, py = (y - Y) * t.ext, r = 110 * u;
+    for (const f of t.bd) if (f.x1 > px - r && f.x0 < px + r && f.y1 > py - r && f.y0 < py + r && Math.hypot((f.x0 + f.x1) / 2 - px, (f.y0 + f.y1) / 2 - py) < r && areaOf(f) > 250 * u * u) return true; }
+  return false;
+}
+const inP = (a: ArrayLike<number>, x: number, y: number) => { let c = false; for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) if (a[i + 1] > y !== a[j + 1] > y && x < ((a[j] - a[i]) * (y - a[i + 1])) / (a[j + 1] - a[i + 1]) + a[i]) c = !c; return c; };
+/** 단지 땅 안에 지도 자료의 건물(가운데)이나 길(꺾인 점)이 있는지 */
+export function inLot(t: VTile, e: Extra, N: number, X: number, Y: number): boolean {
+  const a = Array.from(e.a, (v, i) => (v * N - (i % 2 ? Y : X)) * t.ext), x0 = (e.b[0] * N - X) * t.ext, y0 = (e.b[1] * N - Y) * t.ext, x1 = (e.b[2] * N - X) * t.ext, y1 = (e.b[3] * N - Y) * t.ext;
+  const near = (f: Feat) => !(f.x1 < x0 || f.x0 > x1 || f.y1 < y0 || f.y0 > y1);
+  for (const f of t.bd) if (near(f) && inP(a, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2)) return true;
+  for (const k in t.rd) for (const f of t.rd[k]) if (near(f)) for (const g of f.g) for (let i = 0; i < g.length; i += 2) if (inP(a, g[i], g[i + 1])) return true;
+  return false;
+}
+/** 불러온 건물이 지도 자료(z14 타일 X,Y)의 건물과 겹치는지: 서로의 가운데나 꼭짓점이 상대 안에 있는지 */
+export function overB(t: VTile, e: Extra, N: number, X: number, Y: number): boolean {
+  const a = Array.from(e.a, (v, i) => (v * N - (i % 2 ? Y : X)) * t.ext), x0 = (e.b[0] * N - X) * t.ext, y0 = (e.b[1] * N - Y) * t.ext, x1 = (e.b[2] * N - X) * t.ext, y1 = (e.b[3] * N - Y) * t.ext;
+  for (const f of t.bd) { if (f.x1 < x0 || f.x0 > x1 || f.y1 < y0 || f.y0 > y1) continue;
+    if (inP(a, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2)) return true;
+    for (const g of f.g) { if (inP(g, (x0 + x1) / 2, (y0 + y1) / 2)) return true; for (let i = 0; i < a.length; i += 2) if (inP(g, a[i], a[i + 1])) return true; } }
+  return false;
+}
+export function drawLabels(c: Ctx, q: LabReq, tiles: [VTile, number, number][], sub: SubP | null, ex: { g: Extra[]; b: Extra[] } = { g: [], b: [] }) {
   const { z, ox, oy, w, h, ts } = q, N = 256 * 2 ** z, dz = dataZ(z), S = 256 * 2 ** (z - dz), P: Box[] = q.boxes.slice();
   c.setTransform(q.dpr, 0, 0, q.dpr, 0, 0); c.clearRect(0, 0, w, h); c.lineJoin = "round"; c.textAlign = "center"; c.textBaseline = "alphabetic";
+  // 지도 자료에 없어 따로 불러온 단지 땅과 건물(타일과 같은 색)
+  if (z >= 15 && (ex.g.length || ex.b.length)) {
+    const a0 = ox / N, b0 = oy / N, a1 = (ox + w) / N, b1 = (oy + h) / N;
+    const shp = (L: Extra[]) => { c.beginPath(); let n = 0; for (const { a, b } of L) { if (b[2] < a0 || b[0] > a1 || b[3] < b0 || b[1] > b1) continue; n++; for (let i = 0; i < a.length; i += 2) { const x = a[i] * N - ox, y = a[i + 1] * N - oy; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); } return n > 0; };
+    if (shp(ex.g)) { c.fillStyle = C.home; c.fill(); }
+    // 흰 바탕에서도 건물이 보이게 둘레 5m를 단지 바닥색으로 먼저 깖
+    if (shp(ex.b)) { c.fillStyle = c.strokeStyle = C.home; c.lineWidth = (10 * N) / (40075017 * Math.cos((lat(oy + h / 2, N) * Math.PI) / 180)); c.stroke(); c.fill(); c.fillStyle = "rgba(255,255,255,.74)"; c.fill(); c.lineWidth = .8; c.strokeStyle = `rgba(150,138,124,${z >= 17 ? .34 : z >= 16 ? .25 : .2})`; c.stroke(); }
+  }
   // 지하철 노선
   const st: [string, number, number][] = [];
   if (q.sub && sub && z >= 10) {

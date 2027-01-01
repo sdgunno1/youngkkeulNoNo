@@ -12,14 +12,14 @@ import { RankSheet } from "./RankSheet";
 import type { RankPre } from "./rankCore";
 import { FavSheet, CmpSheet, type FavItem, type Cmp } from "./FavSheet";
 import { AdminSheet, BlogSheet, IdeaSheet, InfoSheet } from "./InfoSheets";
-import { JobSheet, LeafSheet, type Job, type Leaf } from "./LeafSheets";
+import { JobSheet, LeafSheet, NtSheet, type Job, type Leaf, type NtD } from "./LeafSheets";
 import { AplListSheet, AplSheet, RailSheet, TownSheet, type Apl, type AplList, type Rail, type Town } from "./MapSheets";
 
 /** 뒤로 막대: t 돌아갈 화면 이름, n 기록 칸 수(목록에서 상세를 여러 개 옮겨 다녔으면 그만큼 한 번에) */
 export interface BackTo { t: string; n: number }
 type Content = {
   html?: string; apt?: Apt; bud?: true; fav?: FavItem[]; cmp?: Cmp; blog?: true; info?: true; idea?: true; adm?: true;
-  find?: { last: FindRes | null }; rank?: { from?: string; pre?: RankPre }; town?: Town; leaf?: Leaf; job?: Job; rail?: Rail; aplList?: AplList; apl?: Apl;
+  find?: { last: FindRes | null }; rank?: { from?: string; pre?: RankPre }; town?: Town; leaf?: Leaf; job?: Job; nt?: NtD; rail?: Rail; aplList?: AplList; apl?: Apl;
   /** 뒤로 가기로 되살릴 화면 값(useNavState) · 뒤로 막대 */
   _m?: Record<string, unknown> | null; _b?: BackTo | null;
 };
@@ -64,6 +64,7 @@ export function Sheet() {
     : d.adm ? <AdminSheet key={c.n} />
     : d.leaf ? <LeafSheet key={c.n} d={d.leaf} />
     : d.job ? <JobSheet key={c.n} d={d.job} />
+    : d.nt ? <NtSheet key={c.n} d={d.nt} />
     : d.town ? <TownSheet key={c.n} d={d.town} />
     : d.rail ? <RailSheet key={c.n} r={d.rail} />
     : d.aplList ? <AplListSheet key={c.n} d={d.aplList} />

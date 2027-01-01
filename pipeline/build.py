@@ -12,6 +12,7 @@ from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 import kapt_match
+import notrade
 from transit_graph import attach, graph
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -861,6 +862,16 @@ META = {"t0": T0.isoformat(), "start": START_YM, "end": END_YM, "hist": HIST_YM,
 (OUT / "data" / "core.json").write_text(J({"meta": META, "LEAF": LEAF, "D": D, "JOBS": JOBS, "TRANSIT": TRANSIT, "RAIL": RAIL, "RSTN": RSTN, "PLAN5": PLAN5, "TOWN": TOWN, "ACAD": ACAD, "SIDOS": SIDOS}), encoding="utf-8")
 (OUT / "data" / "search.json").write_text(J(SEARCH), encoding="utf-8")
 (OUT / "data" / "school.json").write_text(J(SCHOOLS), encoding="utf-8")
+# 거래 신고가 없어 지도에 안 나오던 단지(새 아파트·임대): 구·시마다 파일 하나(없으면 빈 목록)
+if _kf.exists():
+    _nm = defaultdict(list)
+    for a in apts.values():
+        _nm[(LEAF[a[1]]["c"], a[2].split()[-1])].append(a[0])
+    _nt, _st = notrade.build(kinfo, json.loads((IN / "kapt" / "list.json").read_text("utf-8")), {x for v in JIBUN.values() for x in v}, _nm, {l["c"]: i for i, l in enumerate(LEAF)}, dong_pos)
+    (OUT / "data" / "nt").mkdir(parents=True, exist_ok=True)
+    for l in LEAF:
+        (OUT / "data" / "nt" / f"{l['c']}.json").write_text(J(_nt.get(l["c"], [])), encoding="utf-8")
+    print("거래 없는 단지:", dict(_st))
 HKT = defaultdict(list)                  # 통학구역을 0.5° 칸으로 나눠 필요한 칸만 받게
 for h in HAKGU:
     y, x = h[2][0][0]

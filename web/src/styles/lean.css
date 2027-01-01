@@ -428,3 +428,6 @@ button.akv{cursor:pointer;min-height:44px;align-items:center}.akv>span:first-chi
 .bseg .seg{display:flex;gap:4px;margin:0 0 6px}.bseg .seg button{flex:1;min-height:36px}
 /* 기본 배경지도(직접 그림)의 이름 그림 한 장. 지도판 타일 바로 위에 깔림 */
 .vlab{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+/* 거래 신고가 없는 단지(새 아파트·임대): 가격표보다 옅게 */
+.am.nt{background:#fff!important;border:1px solid #c3c8d4;opacity:.95}.am.nt b{color:#566072!important;font-size:11.5px}.am.nt small{color:#7b8394}
+.ntp{margin:0 0 10px;font-size:15px;line-height:1.5}.ntt td:first-child{color:var(--t2);width:72px;text-align:left}.ntt td:last-child{text-align:left}

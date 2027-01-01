@@ -21,6 +21,7 @@ import { indNote, jrOf, mig12, schOf, supYrs } from "./hoodDlg";
 import { gradeOf, GRADE_RULE } from "./grade";
 import { qOf, qFull } from "./cmpHist";
 import { VecBase } from "./vecBase";
+import { liveMap } from "./vecLive";
 import { DotCanvas, DotM, DOT_COL, dotOpts } from "./dots";
 declare const L: any;
 
@@ -126,7 +127,7 @@ function glFail(why){if(_noGl)return;_noGl=why||"?";console.warn("기본 지도�
 function setBase(k,save=true){if(k!=="sat"||!hasVK)k="map";_base.forEach(l=>map.removeLayer(l));_base=[];_glL=null;S.base=k;
   if(k==="sat")_base=[L.tileLayer(vwT("Satellite","jpeg"),{...TOPT,attribution:VWA}),L.tileLayer(vwT("Hybrid","png"),TOPT)];
   else if(_noGl)_base=vwBase();
-  else {_glL=new VecBase(glFail);_base=[_glL];}
+  else {_glL=new VecBase(glFail);_glL.onLab=ms=>{LV.miss(ms);lvWant();};_base=[_glL];}
   _base.forEach(l=>l.addTo(map));if(_glL&&_lblOn)glFeed();
   if(save){try{if(k==="map")localStorage.removeItem("ynBase");else localStorage.setItem("ynBase",k);}catch(e){}railState();}}
 {let b="map";try{b=localStorage.getItem("ynBase")||"map";}catch(e){}setBase(b,false);}
@@ -136,7 +137,21 @@ let _gf=0;function glFeed(){if(_gf||!_glL)return;_gf=requestAnimationFrame(()=>{
   if(z>=15){const bS=b.getSouth(),bN=b.getNorth(),bW=b.getWest(),bE=b.getEast();
     LEAF.forEach(l=>{if(l.st!==2||!l.bounds||!b.intersects(l.bounds))return;for(const a of l.apts){if(a.lat<bS||a.lat>bN||a.lng<bW||a.lng>bE)continue;const on=_amOn.has(a.i);if(a.q!==1&&!on)continue;
       nm.push([a.lat,a.lng,a.name,on?1:0,a.cnt.all]);}});}
+  if(z>=15)ntView(b).forEach(n=>nm.push([n.la,n.lo,n.r[0],_ntOn.has(n.r[2])?1:0,0]));
   _glL.setSub(TRANSIT);_glL.setNames(nm,bx,ts,!S.sub);});}
+// ── 지도 자료에 빠진 건물과 거래 없는 단지: 보는 곳만 브이월드에서 그때그때 불러옴(vecLive.ts, 저장하지 않음) ──
+const NT=new Map(),_ntOn=new Set();  // NT: 구·시 번호 → 거래 없는 단지 목록(받는 중이면 null) · _ntOn: 지금 이름표가 있는 것
+const LV=liveMap({key:VK,call:u=>vwJ(u),add:d=>{if(_glL)_glL.addLive(d);},placed:()=>{if(map.getZoom()>=AZ&&!_mv)redrawSoon();}});
+const ntView=b=>{const o=[];NT.forEach(L=>L&&L.forEach(n=>{if(n.la!==null&&b.contains([n.la,n.lo]))o.push(n);}));return o;};
+let _lw=0;function lvWant(){if(_lw||!hasVK)return;_lw=setTimeout(()=>{_lw=0;if(_mv)return;const z=map.getZoom(),b=map.getBounds();if(z<15)return;const nts=[];
+  LEAF.forEach((l,li)=>{if(l.st!==2||!l.bounds||!b.pad(.5).intersects(l.bounds))return;const L=NT.get(li);if(L){  // 지금 화면 둘레에 그 동의 다른 단지가 있거나, 동 중심이 2.2km 안이면
+      const w=b.pad(.35),on=new Set();l.apts.forEach(a=>{if(a.q<3&&w.contains([a.lat,a.lng]))on.add(a.umd);});
+      const cl=(v,x,y)=>Math.max(x,Math.min(y,v));L.forEach(n=>{if(n.la===null&&(on.has(n.r[1])||km({lat:n.r[3],lng:n.r[4]},{lat:cl(n.r[3],b.getSouth(),b.getNorth()),lng:cl(n.r[4],b.getWest(),b.getEast())})<2.2))nts.push(n);});}
+    else if(L===undefined){NT.set(li,null);getJ(`data/nt/${l.c}.json`).then(rs=>{const C={};l.apts.forEach(a=>{if(a.q>2)return;const c=C[a.umd]=C[a.umd]||[0,0,0];c[0]+=a.lat;c[1]+=a.lng;c[2]++;});
+    NT.set(li,rs.map(r=>{if(!r[3]){const c=C[r[1]];[r[3],r[4]]=c?[c[0]/c[2],c[1]/c[2]]:[l.lat,l.lng];}return {r,li,la:null,lo:0};}));lvWant();}).catch(()=>{});}});
+  LV.want([b.getSouth(),b.getWest(),b.getNorth(),b.getEast()],nts,z);},120);}
+function openNt(n){const r=n.r,l=LEAF[n.li],u=r[5],j=+r[2].slice(11,15),k=+r[2].slice(15);
+  showR("nt",{n:r[0],kind:r[10],meta:`${l.s} ${l.f} ${r[1]}`,addr:`${r[1]} ${r[2][10]==="2"?"산":""}${j}${k?"-"+k:""}`,use:u?`${+u.slice(0,4)}년 ${+u.slice(4,6)}월`:"",hh:r[6],dong:r[7],top:r[8],park:r[9],heat:r[11],isNew:!!u&&+u.slice(0,4)>=YEAR-1,q:encodeURIComponent(`${l.f} ${r[0]}`)},"peek");}
 map.createPane("zone").style.zIndex=350;
 const gZone=L.layerGroup().addTo(map),ZC={},ZCELL=.04,ZR=L.canvas({pane:"zone",padding:.3});
 async function zoneCell(k){const [i,j]=k.split(",").map(Number),x0=j*ZCELL,y0=i*ZCELL,out=[];
@@ -272,7 +287,7 @@ function hideApts(){hid(!S.hide.all);redraw();railState();}
 /** 지도에서 단지를 보여 달라고 한 때(찾은 단지·청약 위치): 숨겨 두었으면 다시 보임 */
 function unhide(){if(S.hide.all){hid(false);redraw();railState();}}
 function drawA(){
-  const it=[],dt=[],ts=txS(),wb=wBox(ts),aw=27*ts,ah=4+36*ts;_amOn.clear();if(map.getZoom()<AZ||S.hide.all){glFeed();if(map.getZoom()>=AZ){_lbl=wb?[wb]:[];_aN++;lblAfter();}syncDots(dt);fdBadge();return syncM(gA,CA,it);}
+  const it=[],dt=[],ts=txS(),wb=wBox(ts),aw=27*ts,ah=4+36*ts;_amOn.clear();_ntOn.clear();if(map.getZoom()<AZ||S.hide.all){glFeed();if(map.getZoom()>=AZ){_lbl=wb?[wb]:[];_aN++;lblAfter();}syncDots(dt);fdBadge();return syncM(gA,CA,it);}
   // 진행 중인 청약 이름표 자리는 먼저 비워 둠(가격표가 그 자리를 피함, M5)
   const z=map.getZoom(),b=map.getBounds().pad(0.1),bS=b.getSouth(),bN=b.getNorth(),bW=b.getWest(),bE=b.getEast(),placed=[...(wb?[wb]:[]),...aplLay().lab.map(o=>o.bx)];let dots=0,labels=0;
   // 단지마다 가격·예산 판정은 한 번만 계산하고, 정렬 열쇠(선택·관심·가격·거래 수)도 미리 만들어 둠
@@ -309,6 +324,9 @@ function drawA(){
     labels++;placed.push(bx);
     it.push({k:a.i,ll:[a.lat,a.lng],z:sl?5000:0,h:`<div class="am oth${sl?" sel":""}${a.q>1?" ap":""}${a.lead?" lead":""}"><b>${eokM(t.p)}</b><small>${Math.round(t.a)}㎡</small></div>`,c:()=>openApt(a)});}
   for(const a of noP)if(hn.has(a)&&dots++<AMAX)dt.push({k:"d"+a.i,ll:[a.lat,a.lng],col:"#a8adbb",c:()=>openApt(a)});
+  // 거래 신고가 없는 단지(새 아파트·임대): 자리가 남을 때만 옅은 이름표. 조건으로 거르는 중이면 빼고
+  if(z>=15&&pf&&!S.lead)for(const n of ntView(b)){const p=map.latLngToContainerPoint([n.la,n.lo]),bx=[p.x-aw-4*ts,p.y-ah,p.x+aw+4*ts,p.y-4];if(hitB(placed,bx))continue;placed.push(bx);_ntOn.add(n.r[2]);const u=n.r[5],rent=n.r[10]==="임대";
+    it.push({k:"n"+n.r[2],ll:[n.la,n.lo],z:-1,h:`<div class="am nt"><b>${rent?"임대":"거래 없음"}</b><small>${!u?"":+u.slice(0,4)>=YEAR-1?`${u.slice(2,4)}.${+u.slice(4,6)} 준공`:YEAR-u.slice(0,4)+1+"년차"}</small></div>`,c:()=>openNt(n)});}
   it.forEach(o=>_amOn.add(o.k));dt.forEach(o=>_amOn.add(+o.k.slice(1)));glFeed();
   _lbl=placed;_aN++;syncM(gA,CA,it);syncDots(dt);fdBadge(fdOn);lblAfter();
 }
@@ -440,7 +458,7 @@ function redraw(){
   if(S.hide.all&&(z>=AZ||z<SZ||S.layer==="price"))setHint("매물을 숨겼어요 · 오른쪽 '매물 보기'를 누르면 다시 보여요");
   window.__perfA=performance.now();
   // 나머지 층(생활시설·상업지역 포함)은 한가할 때 차례로. 새로 움직이기 시작하면(movestart) 남은 차례는 버림
-  qStop();_q=[drawDev,drawLU,drawApl,drawAca,drawStn,drawJob,drawSch,drawReg,drawPoi,setZone,glFeed];_qh=ric(qRun);
+  qStop();lvWant();_q=[drawDev,drawLU,drawApl,drawAca,drawStn,drawJob,drawSch,drawReg,drawPoi,setZone,glFeed];_qh=ric(qRun);
 }
 let _rq=0;const redrawSoon=()=>{if(_rq)return;_rq=requestAnimationFrame(()=>{_rq=0;redraw();});};map.on("moveend",redrawSoon);setTimeout(setZone,0);map.on("moveend",()=>{if(LINK)return;const c=map.getCenter();history.replaceState(history.state,"",`#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}${S.dev?",dev":""}`);});
 
