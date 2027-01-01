@@ -115,8 +115,16 @@ map.attributionControl.addAttribution('지도 자료 &copy; <a href="https://www
 // 배경: OSM 표준 지도(색을 연하게). 호갱노노 수준의 국내 지도는 브이월드·카카오 등 키가 필요한 서비스로 교체 검토
 const VK="__VWORLD_KEY__";
 // 배경지도 색 다시 칠하기(건물·단지 바닥은 옅게, 도로·학교·녹지는 또렷하게)는 tiles.ts·tile.worker.ts가 화면을 막지 않게 따로 계산한다
-if(VK&&!VK.startsWith("__"))new ReTile(`https://api.vworld.kr/req/wmts/1.0.0/${VK}/Base/{z}/{y}/{x}.png`,{minZoom:6,maxZoom:19,keepBuffer:4,updateWhenZooming:false,attribution:"배경지도 &copy; 브이월드(국토교통부)"}).addTo(map);
-else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,className:"soft",attribution:"&copy; OpenStreetMap contributors"}).addTo(map);
+// 지도 종류(레이어 판 '지도'): 기본(브이월드) · 새 도로(오픈스트리트맵: 신도시처럼 브이월드 지도가 아직 옛 모습인 곳) · 위성(브이월드 사진 + 이름). 고른 것은 이 기기에만 저장(ynBase)
+const vwT=(k,ext)=>`https://api.vworld.kr/req/wmts/1.0.0/${VK}/${k}/{z}/{y}/{x}.${ext}`,hasVK=!!VK&&!VK.startsWith("__"),VWA="배경지도 &copy; 브이월드(국토교통부)";
+const TOPT={minZoom:6,maxZoom:19,keepBuffer:4,updateWhenZooming:false};
+const BASES={vw:()=>[new ReTile(vwT("Base","png"),{...TOPT,attribution:VWA})],
+  osm:()=>[L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,className:"soft",updateWhenZooming:false,attribution:"배경지도 &copy; OpenStreetMap contributors"})],
+  sat:()=>[L.tileLayer(vwT("Satellite","jpeg"),{...TOPT,attribution:VWA}),L.tileLayer(vwT("Hybrid","png"),TOPT)]};
+let _base=[];
+function setBase(k,save=true){if(!BASES[k]||(!hasVK&&k!=="osm"))k=hasVK?"vw":"osm";_base.forEach(l=>map.removeLayer(l));_base=BASES[k]();_base.forEach(l=>l.addTo(map));S.base=k;
+  if(save){try{if(k==="vw")localStorage.removeItem("ynBase");else localStorage.setItem("ynBase",k);}catch(e){}railState();}}
+{let b="vw";try{b=localStorage.getItem("ynBase")||"vw";}catch(e){}setBase(b,false);}
 map.createPane("zone").style.zIndex=350;
 const gZone=L.layerGroup().addTo(map),ZC={},ZCELL=.04,ZR=L.canvas({pane:"zone",padding:.3});
 async function zoneCell(k){const [i,j]=k.split(",").map(Number),x0=j*ZCELL,y0=i*ZCELL,out=[];
@@ -993,5 +1001,5 @@ getJ("data/core.json").then(c=>{initCore(c);grade();{const m=location.hash.match
 // React 부품이 call("이름")으로 부르는 함수
 register({fLead,navBack,navFwd,navBackN,chatLeave,srchLeave,ovClear,linkUi,admSheet,alertBox,aplGo,aplSheet,budChanged,budSheet,closePop,cmpSheet,cycleSize,fAge,fCM,fFit,fHH,fReset,fSize,favSheet,goApt,goLeaf,goMe,
   goPlace,goSchool,goTab,hideApts,hideSheet,flowHold,ideaSheet,openAptI,openApt,openPop,openTown,openRail,openApl,railState,redraw,searchFind,searchRetry,selName,setDev,setGrade,setTab,setWork,viewArea,
-  tAca,tApl,tPoi,tZone,tg,th,tn,toggleFav,tp,workFind,openLeaf,openJob,schPop,loadLeaf,setLayer,setZoneOn,newsSeenAll,newsScan,goKey,findSheet,findRun,findMark,findClear,workSheet});
+  tAca,tApl,tPoi,tZone,tg,th,tn,toggleFav,tp,workFind,openLeaf,openJob,schPop,loadLeaf,setLayer,setBase,setZoneOn,newsSeenAll,newsScan,goKey,findSheet,findRun,findMark,findClear,workSheet});
 

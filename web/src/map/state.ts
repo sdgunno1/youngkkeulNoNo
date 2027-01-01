@@ -8,7 +8,7 @@ export interface State {
   near: Record<string, boolean>; pol: Record<string, boolean>; hide: Record<string, boolean>;
   job: boolean; sub: boolean; size: string;
   /** 찾은 면적: 찾기 결과를 지도에 표시한 동안만 size 대신 씀(빈 값이면 size) */ szx: string; /** 지도에 표시한 찾은 단지 수 */ fdn: number; age: string; fit: boolean;
-  /** 동네 1위(같은 동 ㎡당 실거래 중위가 1위) 단지만 보기 */ lead: boolean; layer: string; dev: boolean; sel: number | null; work: Work | null;
+  /** 동네 1위(같은 동 ㎡당 실거래 중위가 1위) 단지만 보기 */ lead: boolean; layer: string; /** 배경지도 */ base: string; dev: boolean; sel: number | null; work: Work | null;
   /** 내 예산(localStorage "ynBud") */
   bon: boolean; inc: number; cash: number; first: boolean; hm: number; dual: boolean; nw: boolean; bb: boolean; k2: boolean;
   /** 매달 갚을 수 있는 돈(만 원, 0 = 안 씀) · 대출 금리(%) · 기간(년) · 이사·기타 비용(만 원) · 매달 저축액(만 원) · 목표 집값(억, 0 = 없음) */
@@ -22,7 +22,7 @@ export const BUD0: Pick<State, (typeof BUD_KEYS)[number]> = { bon: false, inc: 6
 
 export const S: State = {
   poi: new Set(JSON.parse(localStorage.ynPoi || "[]")), zone: localStorage.ynZone === "1", aca: false, hh: 0, cm: 0, apl: true, pmin: 0, pmax: 40, nmin: 0,
-  near: {}, pol: {}, hide: {}, job: false, sub: true, size: "84", szx: "", fdn: 0, age: "0", fit: false, lead: false, layer: "price", dev: false, sel: null,
+  near: {}, pol: {}, hide: {}, job: false, sub: true, size: "84", szx: "", fdn: 0, age: "0", fit: false, lead: false, layer: "price", base: "vw", dev: false, sel: null,
   work: ls<Work | null>("ynWork", null),
   ...Object.assign({ ...BUD0 }, ls("ynBud", {})),
   fav: new Set(JSON.parse(localStorage.getItem("ynFav2") || "[]")),

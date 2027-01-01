@@ -16,6 +16,8 @@ const LAYS: [string, string, string][] = [
   ["price", "시세", "실거래 중위가"], ["grade", "급지", "1급지 = 강남 3구·용산"], ["job", "일자리", "일자리 자족도"], ["edu", "학군", "천 명당 학원"],
   ["green", "녹지", "녹지 비율"], ["life", "생활시설", "10만 명당 문화시설"], ["inc", "주민소득", "주민 평균 급여"],
 ];
+/** 배경지도 종류(app.ts setBase) */
+const BASE: Pair[] = [["vw", "기본"], ["osm", "새 도로"], ["sat", "위성"]];
 export const isLay = (k: string | null) => !!k && LTABS.some(([v]) => v === k);
 
 function Seg({ items, cur, on }: { items: Pair[]; cur: string; on: (v: string) => void }) {
@@ -86,6 +88,8 @@ function Panel({ k, yn }: { k: string; yn: YN }) {
   if (k === "map")
     return (
       <>
+        <div className="lcap">지도 종류</div>
+        <div className="bseg"><Seg items={BASE} cur={S.base} on={(v) => call("setBase", v)} /></div>
         <div className="lcap">구·시 색깔 기준 <small>(확대 전)</small></div>
         {LAYS.map(([v, t, sub]) => (
           <Opt key={v} on={S.layer === v} tip={sub} onClick={() => call("setLayer", v)}><span>{t}<small className="osub">{sub}</small></span></Opt>
