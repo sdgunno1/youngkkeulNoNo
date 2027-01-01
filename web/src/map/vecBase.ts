@@ -28,17 +28,18 @@ function paint(cv: HTMLCanvasElement, bm: ImageBitmap) {
 }
 const dpr = () => Math.min(2, Math.max(1, Math.ceil(window.devicePixelRatio || 1)));
 // 다 그린 타일은 기억해 두고 다시 오면 그대로 씀(휴대폰은 한 장이 커서 적게)
+let zv = 0;  // 상권 바탕으로 다시 그린 차례. 작업자가 여럿이라 먼저 시킨 그림이 늦게 올 수 있음 → 더 새 그림(_pv)이 있으면 버림
 const mem = new Map<string, HTMLCanvasElement>(), MEM = () => (dpr() > 1 ? 70 : 200);
 
 const Tiles = L.GridLayer.extend({
-  options: { minZoom: 6, maxZoom: 19, keepBuffer: 2, updateWhenZooming: false, attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">&copy; OpenMapTiles</a> · 건물 일부 <a href="https://www.vworld.kr" target="_blank" rel="noopener noreferrer">브이월드</a>' },
+  options: { minZoom: 6, maxZoom: 19, keepBuffer: 2, updateWhenZooming: false, attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">&copy; OpenMapTiles</a> · 건물·상권 일부 <a href="https://www.vworld.kr" target="_blank" rel="noopener noreferrer">브이월드</a>' },
   createTile(this: any, c: { x: number; y: number; z: number }, done: (e: unknown, el: HTMLElement) => void) {
     const d = dpr(), key = `${c.z}/${c.x}/${c.y}@${d}`, old = mem.get(key);
     if (old && !old.isConnected) { mem.delete(key); mem.set(key, old); setTimeout(() => done(null, old), 0); return old; }
     const cv = document.createElement("canvas"); cv.width = cv.height = 256 * d;
     const n = Math.max(1, pool.length - 1); let w = 0; for (let i = 1; i < n; i++) if (busy[i] < busy[w]) w = i;
     (cv as any)._vj = send(w, { k: "tile", ...c, dpr: d }, (bm) => {
-      this._bad = 0; paint(cv, bm); (cv as any).complete = true; mem.delete(key); mem.set(key, cv); while (mem.size > MEM()) mem.delete(mem.keys().next().value as string); done(null, cv);
+      this._bad = 0; if ((cv as any)._pv) bm.close(); else paint(cv, bm); (cv as any).complete = true; mem.delete(key); mem.set(key, cv); while (mem.size > MEM()) mem.delete(mem.keys().next().value as string); done(null, cv);
     }, (err) => { done(err, cv); if (navigator.onLine !== false && (this._bad = (this._bad || 0) + 1) >= 6) die("지도 서버 " + err.slice(0, 60)); });
     return cv;
   },
@@ -46,7 +47,7 @@ const Tiles = L.GridLayer.extend({
 
 /** 타일 + 이름 그림을 한 층처럼 */
 export const VecBase = L.Layer.extend({
-  initialize(this: any, fail: (why: string) => void) { onDead = fail; this._nm = []; this._bx = []; this._ts = 1; this._sub = true; },
+  initialize(this: any, fail: (why: string) => void) { onDead = fail; this._nm = []; this._bx = []; this._ts = 1; this._sub = true; this._sh = []; },
   getEvents(this: any) { return { move: this._mv, zoom: this._zm, viewreset: this._zm, zoomanim: this._za }; },
   onAdd(this: any, map: any) {
     try { if (!vecOk()) throw new Error("작업자 캔버스 없음"); start(); } catch (e) { setTimeout(() => die(String(e).slice(0, 60)), 0); }
@@ -56,13 +57,23 @@ export const VecBase = L.Layer.extend({
   onRemove(this: any, map: any) { map.removeLayer(this._tl); L.DomUtil.remove(this._el); this._run = this._next = 0; this._gone = true; },
   setSub(this: any, d: Sub) { if (this._sd === d || !d.lines.length) return; this._sd = d; pool[pool.length - 1]?.postMessage({ k: "sub", d: { lines: d.lines.map((l: any) => ({ c: l.c, w: l.w })), stations: d.stations } }); this._sg = ""; },
   /** 단지 이름과 비워 둘 자리(지도판 좌표), 글자 배율, 지하철을 그릴지 */
-  setNames(this: any, names: VName[], boxes: Box[], ts: number, sub: boolean) { this._nm = names; this._bx = boxes; this._ts = ts; this._sub = sub; this._req(); },
+  setNames(this: any, names: VName[], boxes: Box[], ts: number, sub: boolean, shops: [number, number, string][] = []) { this._sh = shops; this._nm = names; this._bx = boxes; this._ts = ts; this._sub = sub; this._req(); },
   /** 따로 불러온 건물·단지 땅(vecLive.ts)을 이름 그림 아래에 그림 */
   addLive(this: any, d: Live) { const again = () => { this._sg = ""; if (!this._gone) this._req(); }; send(pool.length - 1, { k: "live", ...d }, again, again); },
+  /** 상업지역(상권 바탕)이 오면 모든 작업자에 알리고, 지금 보이는 타일 중 걸친 것만 다시 그려 덮음(깜빡이지 않음) */
+  addZone(this: any, zs: Float64Array[][]) {
+    if (!zs.length || !pool.length) return; pool.forEach((w) => w.postMessage({ k: "zone", z: zs }));
+    const bx = zs.map(([r]) => { let a = 9, b = 9, c = -9, d = -9; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); b = Math.min(b, r[i + 1]); d = Math.max(d, r[i + 1]); } return [a, b, c, d]; });
+    const hit = (z: number, x: number, y: number) => { const n = 2 ** z; return z >= 15 && bx.some((b) => b[0] * n < x + 1 && b[2] * n > x && b[1] * n < y + 1 && b[3] * n > y); };
+    for (const [k, cv] of [...mem]) { const [z, x, y] = k.split(/[/@]/).map(Number); if (!cv.isConnected && hit(z, x, y)) mem.delete(k); }
+    const T = this._tl?._tiles || {}, n = Math.max(1, pool.length - 1), v = ++zv; let i = 0;
+    for (const k in T) { const { coords: c, el } = T[k]; if (hit(c.z, c.x, c.y)) send(i++ % n, { k: "tile", x: c.x, y: c.y, z: c.z, dpr: dpr() }, (bm) => { if ((el._pv || 0) > v) bm.close(); else { el._pv = v; paint(el, bm); } }, () => {}); }
+    this._sg = ""; if (!this._gone) this._req();
+  },
   _req(this: any) {
     const m = this._map; if (!m || this._gone || m._animatingZoom) return; if (this._run) { this._next = 1; return; }
     const s = m.getSize(), ph = s.x < 820, px = Math.round(s.x * (ph ? .25 : .15)), py = Math.round(s.y * .15), tl = m.containerPointToLayerPoint([-px, -py]).round(), o = m.getPixelOrigin().add(tl), z = m.getZoom(), w = s.x + 2 * px, h = s.y + 2 * py;
-    const q = { k: "lab", z, ox: o.x, oy: o.y, w, h, dpr: Math.min(3, window.devicePixelRatio || 1), ts: this._ts, names: this._nm, boxes: this._bx.map((b: Box) => [b[0] - tl.x, b[1] - tl.y, b[2] - tl.x, b[3] - tl.y]), sub: this._sub };
+    const q = { k: "lab", z, ox: o.x, oy: o.y, w, h, dpr: Math.min(3, window.devicePixelRatio || 1), ts: this._ts, names: this._nm, boxes: this._bx.map((b: Box) => [b[0] - tl.x, b[1] - tl.y, b[2] - tl.x, b[3] - tl.y]), sub: this._sub, shops: this._sh };
     const sg = JSON.stringify(q); if (sg === this._sg) return; this._sg = sg;
     const ctr = m.unproject(o.add([w / 2, h / 2]), z), end = () => { this._run = 0; if (this._next) { this._next = 0; this._req(); } };
     this._run = send(pool.length - 1, q, (bm, more, miss) => {

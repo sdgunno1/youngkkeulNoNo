@@ -1,6 +1,6 @@
 // 기본 배경지도 작업자: 자료를 받아(무료 서버 OpenFreeMap) 타일 그림과 이름 그림을 만들어 돌려준다. 화면 쪽은 다 된 그림만 붙인다.
-// 받는 말: {k:"tile",id,z,x,y,dpr} · {k:"cancel",id} · {k:"lab",id,...LabReq} · {k:"sub",d} · {k:"live",g,b}   보내는 말: {id,bm,more?,miss?} / {id,err}
-import { dataZ, decode, drawLabels, drawTile, emptyTile, hasB, inLot, overB, subPrep, type Extra, type LabReq, type SubP, type VTile } from "./vec";
+// 받는 말: {k:"tile",id,z,x,y,dpr} · {k:"cancel",id} · {k:"lab",id,...LabReq} · {k:"sub",d} · {k:"live",g,b,s} · {k:"zone",z}   보내는 말: {id,bm,more?,miss?} / {id,err}
+import { dataZ, decode, drawLabels, drawTile, emptyTile, hasB, inCom, inLot, overB, subPrep, type Com, type Extra, type LabReq, type SubP, type VTile } from "./vec";
 
 const SRC = "https://tiles.openfreemap.org/planet";
 const post = (m: unknown, t?: Transferable[]) => (self as unknown as Worker).postMessage(m, t || []);
@@ -20,7 +20,9 @@ function get(z: number, x: number, y: number): Promise<VTile> {
 // 브이월드에서 그때그때 불러온 건물·단지 땅(vecLive.ts). 지도 자료에 이미 있는 건물과 겹치는 것은 빼고 기억(작업자가 끝나면 사라짐)
 const ex: { g: Extra[]; b: Extra[] } = { g: [], b: [] }, ck = new Map<string, boolean>(), none = emptyTile();
 const exOf = (a: Float64Array): Extra => { let x0 = 9, y0 = 9, x1 = -9, y1 = -9; for (let i = 0; i < a.length; i += 2) { x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]); y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]); } return { a, b: [x0, y0, x1, y1] }; };
-async function live(g: Float64Array[], b: Float64Array[][]) {
+let zone: Com[] = []; const bk = new Set<string>(), bkey = (e: Extra) => e.a[0] + "," + e.a[1];
+const inZ = (e: Extra) => inCom(zone, (e.b[0] + e.b[2]) / 2, (e.b[1] + e.b[3]) / 2);
+async function live(g: Float64Array[], b: Float64Array[][], s: Float64Array[] = []) {
   const N = 2 ** 14;
   for (const e of g.map(exOf)) {  // 단지 땅: 그 안에 지도 건물이나 길이 이미 그려져 있으면 깔지 않음(이 그림은 타일 위에 얹혀서 가려 버림)
     let has = false; for (let x = Math.floor(e.b[0] * N); !has && x <= Math.floor(e.b[2] * N); x++) for (let y = Math.floor(e.b[1] * N); !has && y <= Math.floor(e.b[3] * N); y++) { const t = await get(14, x, y).catch(() => none); has = t === none || inLot(t, e, N, x, y); }
@@ -29,9 +31,13 @@ async function live(g: Float64Array[], b: Float64Array[][]) {
   for (const gr of b) {  // 한 단지(묶음)의 건물이 지도에 이미 30% 넘게 있으면 그 단지는 지도 것을 그대로 둠(대충 그린 네모와 진짜 모양이 겹쳐 지저분해지지 않게)
     const L = gr.map(exOf), keep: Extra[] = [];
     for (const e of L) { const x = Math.floor(((e.b[0] + e.b[2]) / 2) * N), y = Math.floor(((e.b[1] + e.b[3]) / 2) * N), t = await get(14, x, y).catch(() => none); if (!overB(t, e, N, x, y)) keep.push(e); }
-    if (keep.length > L.length * .7) ex.b.push(...keep);
+    if (keep.length > L.length * .7) for (const e of keep) { e.z = inZ(e); if (!bk.has(bkey(e))) { bk.add(bkey(e)); ex.b.push(e); } }
   }
-  if (ex.b.length > 6000) ex.b.splice(0, ex.b.length - 6000); if (ex.g.length > 400) ex.g.splice(0, ex.g.length - 400);
+  for (const e of s.map(exOf)) {  // 상업지역 건물: 지도에 없는 것만 하나씩
+    const x = Math.floor(((e.b[0] + e.b[2]) / 2) * N), y = Math.floor(((e.b[1] + e.b[3]) / 2) * N), t = await get(14, x, y).catch(() => none);
+    if (t !== none && !bk.has(bkey(e)) && !overB(t, e, N, x, y)) { e.z = true; bk.add(bkey(e)); ex.b.push(e); }
+  }
+  if (ex.b.length > 6000) ex.b.splice(0, ex.b.length - 6000).forEach((e) => bk.delete(bkey(e))); if (ex.g.length > 400) ex.g.splice(0, ex.g.length - 400);
 }
 const off = new Set<number>();
 let tc: OffscreenCanvas | null = null, lc: OffscreenCanvas | null = null;
@@ -40,13 +46,14 @@ self.onmessage = async (e: MessageEvent) => {
   const m = e.data;
   if (m.k === "cancel") { off.add(m.id); return; }
   if (m.k === "sub") { sub = subPrep(m.d); return; }
+  if (m.k === "zone") { for (const r of m.z as Float64Array[][]) zone.push({ r, b: exOf(r[0]).b }); if (zone.length > 1500) zone = zone.slice(-1500); for (const x of ex.b) x.z = inZ(x); return; }
   try {
-    if (m.k === "live") { await live(m.g, m.b); post({ id: m.id, err: "" }); return; }
+    if (m.k === "live") { await live(m.g, m.b, m.s); post({ id: m.id, err: "" }); return; }
     if (m.k === "tile") {
       const dz = dataZ(m.z), s = 2 ** (m.z - dz), X = Math.floor(m.x / s), Y = Math.floor(m.y / s), t = await get(dz, X, Y);
       if (off.delete(m.id)) return;
       const px = 256 * m.dpr; if (!tc || tc.width !== px) tc = new OffscreenCanvas(px, px);
-      drawTile(ctx(tc, false), t, m.z, (m.x - X * s) * 256, (m.y - Y * s) * 256, 256, m.dpr);
+      drawTile(ctx(tc, false), t, m.z, (m.x - X * s) * 256, (m.y - Y * s) * 256, 256, m.dpr, zone, X, Y);
       const bm = tc.transferToImageBitmap(); post({ id: m.id, bm }, [bm]); off.delete(m.id);
     } else if (m.k === "lab") {
       const q = m as LabReq & { id: number }, dz = dataZ(q.z), S = 256 * 2 ** (q.z - dz), js: Promise<[VTile, number, number]>[] = [];

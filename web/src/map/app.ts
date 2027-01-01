@@ -138,10 +138,11 @@ let _gf=0;function glFeed(){if(_gf||!_glL)return;_gf=requestAnimationFrame(()=>{
     LEAF.forEach(l=>{if(l.st!==2||!l.bounds||!b.intersects(l.bounds))return;for(const a of l.apts){if(a.lat<bS||a.lat>bN||a.lng<bW||a.lng>bE)continue;const on=_amOn.has(a.i);if(a.q!==1&&!on)continue;
       nm.push([a.lat,a.lng,a.name,on?1:0,a.cnt.all]);}});}
   if(z>=15)ntView(b).forEach(n=>nm.push([n.la,n.lo,n.r[0],_ntOn.has(n.r[2])?1:0,0]));
-  _glL.setSub(TRANSIT);_glL.setNames(nm,bx,ts,!S.sub);});}
+  _glL.setSub(TRANSIT);_glL.setNames(nm,bx,ts,!S.sub,z<17?[]:LV.shops.filter(s=>b.contains([s[0],s[1]])&&!nm.some(n=>Math.abs(n[0]-s[0])<4e-4&&Math.abs(n[1]-s[1])<5e-4)).map(s=>[s[0],s[1],s[2]]));});}
 // ── 지도 자료에 빠진 건물과 거래 없는 단지: 보는 곳만 브이월드에서 그때그때 불러옴(vecLive.ts, 저장하지 않음) ──
 const NT=new Map(),_ntOn=new Set();  // NT: 구·시 번호 → 거래 없는 단지 목록(받는 중이면 null) · _ntOn: 지금 이름표가 있는 것
-const LV=liveMap({key:VK,call:u=>vwJ(u),add:d=>{if(_glL)_glL.addLive(d);},placed:()=>{if(map.getZoom()>=AZ&&!_mv)redrawSoon();}});
+const LV=liveMap({key:VK,call:u=>vwJ(u),add:d=>{if(_glL)_glL.addLive(d);},placed:()=>{if(map.getZoom()>=AZ&&!_mv)redrawSoon();},
+  zone:async k=>{if(Array.isArray(ZC[k]))return ZC[k].flatMap(f=>f.g);const v=await(ZC[k]||zoneCell(k));if(!v)return null;ZC[k]=v;return v.flatMap(f=>f.g);},ground:z=>{if(_glL)_glL.addZone(z);},named:()=>glFeed()});
 const ntView=b=>{const o=[];NT.forEach(L=>L&&L.forEach(n=>{if(n.la!==null&&b.contains([n.la,n.lo]))o.push(n);}));return o;};
 let _lw=0;function lvWant(){if(_lw||!hasVK)return;_lw=setTimeout(()=>{_lw=0;if(_mv)return;const z=map.getZoom(),b=map.getBounds();if(z<15)return;const nts=[];
   LEAF.forEach((l,li)=>{if(l.st!==2||!l.bounds||!b.pad(.5).intersects(l.bounds))return;const L=NT.get(li);if(L){  // 지금 화면 둘레에 그 동의 다른 단지가 있거나, 동 중심이 2.2km 안이면
@@ -149,19 +150,19 @@ let _lw=0;function lvWant(){if(_lw||!hasVK)return;_lw=setTimeout(()=>{_lw=0;if(_
       const cl=(v,x,y)=>Math.max(x,Math.min(y,v));L.forEach(n=>{if(n.la===null&&(on.has(n.r[1])||km({lat:n.r[3],lng:n.r[4]},{lat:cl(n.r[3],b.getSouth(),b.getNorth()),lng:cl(n.r[4],b.getWest(),b.getEast())})<2.2))nts.push(n);});}
     else if(L===undefined){NT.set(li,null);getJ(`data/nt/${l.c}.json`).then(rs=>{const C={};l.apts.forEach(a=>{if(a.q>2)return;const c=C[a.umd]=C[a.umd]||[0,0,0];c[0]+=a.lat;c[1]+=a.lng;c[2]++;});
     NT.set(li,rs.map(r=>{if(!r[3]){const c=C[r[1]];[r[3],r[4]]=c?[c[0]/c[2],c[1]/c[2]]:[l.lat,l.lng];}return {r,li,la:null,lo:0};}));lvWant();}).catch(()=>{});}});
-  LV.want([b.getSouth(),b.getWest(),b.getNorth(),b.getEast()],nts,z);},120);}
+  LV.want([b.getSouth(),b.getWest(),b.getNorth(),b.getEast()],nts,z,!!_glL);},120);}
 function openNt(n){const r=n.r,l=LEAF[n.li],u=r[5],j=+r[2].slice(11,15),k=+r[2].slice(15);
   showR("nt",{n:r[0],kind:r[10],meta:`${l.s} ${l.f} ${r[1]}`,addr:`${r[1]} ${r[2][10]==="2"?"산":""}${j}${k?"-"+k:""}`,use:u?`${+u.slice(0,4)}년 ${+u.slice(4,6)}월`:"",hh:r[6],dong:r[7],top:r[8],park:r[9],heat:r[11],isNew:!!u&&+u.slice(0,4)>=YEAR-1,q:encodeURIComponent(`${l.f} ${r[0]}`)},"peek");}
 map.createPane("zone").style.zIndex=350;
 const gZone=L.layerGroup().addTo(map),ZC={},ZCELL=.04,ZR=L.canvas({pane:"zone",padding:.3});
 async function zoneCell(k){const [i,j]=k.split(",").map(Number),x0=j*ZCELL,y0=i*ZCELL,out=[];
   for(let pg=1;pg<=3;pg++){const r=await vwJ(`https://api.vworld.kr/req/data?service=data&request=GetFeature&version=2.0&format=json&errorformat=json&size=1000&page=${pg}&geometry=true&attribute=true&crs=EPSG:4326&data=LT_C_UQ111&attrFilter=uname:like:%EC%83%81%EC%97%85&geomFilter=BOX(${x0},${y0},${x0+ZCELL},${y0+ZCELL})&domain=https://sdgunno1.github.io&key=${VK}`);
-    if(!r||r.status!=="OK")break;r.result.featureCollection.features.forEach(f=>out.push({t:f.properties.uname,g:f.geometry.coordinates.map(pl=>pl.map(rg=>rg.map(([x,y])=>[y,x])))}));
+    if(!r||r.status==="ERROR")return null;if(r.status!=="OK")break;r.result.featureCollection.features.forEach(f=>out.push({t:f.properties.uname,g:f.geometry.coordinates.map(pl=>pl.map(rg=>rg.map(([x,y])=>[y,x])))}));
     if(pg>=+r.page.total)break;}
   return out;}
 function setZone(){if(same("zone",S.zone&&map.getZoom()>=14?vsig():"off"))return;gZone.clearLayers();const z=map.getZoom();if(!S.zone||z<14||!VK||VK.startsWith("__"))return;const b=map.getBounds(),seen=new Set();
   for(let i=Math.floor(b.getSouth()/ZCELL);i<=Math.floor(b.getNorth()/ZCELL);i++)for(let j=Math.floor(b.getWest()/ZCELL);j<=Math.floor(b.getEast()/ZCELL);j++){const k=i+","+j;
-    if(!ZC[k]){ZC[k]=zoneCell(k).then(v=>{ZC[k]=v;setZone();});continue;}if(ZC[k].then)continue;
+    if(!ZC[k]){ZC[k]=zoneCell(k).then(v=>{ZC[k]=v||undefined;if(v)setZone();return v;});continue;}if(ZC[k].then)continue;
     ZC[k].forEach(f=>{const id=JSON.stringify(f.g[0][0][0]);if(seen.has(id))return;seen.add(id);
       L.polygon(f.g,{renderer:ZR,pane:"zone",color:"#e64980",weight:1.3,opacity:.75,fillColor:"#ff8fab",fillOpacity:.26,interactive:false}).addTo(gZone);});}
 }

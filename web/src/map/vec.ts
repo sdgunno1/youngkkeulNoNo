@@ -3,16 +3,16 @@
 // 도로 이름은 큰길만, 단지 이름은 앱이 가진 단지 자료로, 지하철은 앱이 가진 노선 공식 색으로
 type Ctx = OffscreenCanvasRenderingContext2D;
 /** 도형 하나: 속성, 좌표 묶음(x,y,x,y…), 테두리 상자 */
-export interface Feat { p: Record<string, any>; g: Int32Array[]; x0: number; y0: number; x1: number; y1: number }
+export interface Feat { p: Record<string, any>; g: Int32Array[]; x0: number; y0: number; x1: number; y1: number; c?: number }  // c = 건물 종류(kind)
 /** 자료 타일 하나를 그리기 좋게 나눈 것 */
-export interface VTile { ext: number; fill: [string, number, Feat[]][]; water: Feat[]; ww: Feat[]; bd: Feat[]; rd: Record<string, Feat[]>; con: Feat[]; tun: Feat[]; rail: Feat[]; bound: Feat[]; poi: Feat[]; peak: Feat[]; place: Feat[]; rname: Feat[] }
+export interface VTile { ext: number; fill: [string, number, Feat[]][]; water: Feat[]; ww: Feat[]; bd: Feat[]; rd: Record<string, Feat[]>; con: Feat[]; tun: Feat[]; rail: Feat[]; bound: Feat[]; poi: Feat[]; peak: Feat[]; place: Feat[]; rname: Feat[]; kn?: number }
 
 // 색은 예전 지도(브이월드 타일을 recolor.ts로 밝게 바꾼 것)에서 잰 값에 맞춤: 흰 바탕, 노란 큰길, 연두 공원, 노랑 땅·하늘 건물 학교
 const C = {
-  bg: "#ffffff", home: "#f5f5f3", school: "#fff6d6", hosp: "#fbeaee", shop: "#fffaeb", fac: "#d9e5fa", yard: "#eff1f9", etc: "#f5f5f3",
+  bg: "#ffffff", home: "#f5f5f3", school: "#fff6d6", hosp: "#fbeaee", shop: "#fff3ea", fac: "#d9e5fa", yard: "#eff1f9", etc: "#f5f5f3",
   wood: "#c9eab2", grass: "#b5e19d", field: "#f9fcf2", play: "#a9da8f", park: "#9dd683", water: "#b3dcee",
   road: "#ffffff", edge: "#dbdbd7", main: "#fff1c0", mainE: "#eedd9f", sub: "#fff8dd", subE: "#ebe2c2", hwy: "#f6dc8e", hwyE: "#dfc069", plan: "#fdfaf0", planE: "#cdc5b0", rail: "#b9c0cf",
-  schoolB: "#c9e0f6", hospB: "#f4d7e0",
+  schoolB: "#c9e0f6", hospB: "#f4d7e0", shopB: "#ffe7d8", shopL: "#e6bfa4",
 };
 const BLD = (z: number) => `rgba(122,120,114,${z >= 17 ? .4 : z >= 16 ? .32 : .25})`;  // 건물 테두리
 // ── 자료 풀기(MVT = protobuf) ──
@@ -58,6 +58,15 @@ const LC: Record<string, string> = { wood: C.wood, grass: C.grass, farmland: C.f
 const LU: Record<string, string> = { residential: C.home, commercial: C.shop, retail: C.shop, industrial: C.fac, garages: C.yard, railway: C.yard, bus_station: C.yard, cemetery: C.wood, school: C.school, university: C.school, college: C.school, kindergarten: C.school, library: C.school, hospital: C.hosp, pitch: C.play, playground: C.play, stadium: C.play, track: C.play, theme_park: C.school, zoo: C.play, military: C.etc, quarry: C.etc, dam: C.etc };
 const LUO = [C.home, C.etc, C.wood, C.yard, C.fac, C.shop, C.hosp, C.school, C.play];
 const RK: Record<string, string> = { motorway: "r1", trunk: "rt", primary: "r2", secondary: "r2", tertiary: "r3", minor: "r4", service: "r4", track: "r4", busway: "r4", path: "r5", pedestrian: "r5" };
+/** 자료는 건물 수백 채를 한 덩어리로 묶어 보냄 → 한 채씩 나눔(바깥 고리마다 새 건물, 구멍은 그 건물에). 안 나누면 타일마다 안 보이는 건물까지 다 그려 아주 느림 */
+function split(f: Feat, out: Feat[]) {
+  let o: Feat | null = null;
+  for (const a of f.g) {
+    let s = 0; for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) s += a[j] * a[i + 1] - a[i] * a[j + 1];
+    if (!o || s > 0) { o = { p: f.p, g: [], x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }; for (let i = 0; i < a.length; i += 2) { o.x0 = Math.min(o.x0, a[i]); o.x1 = Math.max(o.x1, a[i]); o.y0 = Math.min(o.y0, a[i + 1]); o.y1 = Math.max(o.y1, a[i + 1]); } out.push(o); }
+    o.g.push(a);
+  }
+}
 export function decode(buf: ArrayBuffer): VTile {
   const t = emptyTile(), p = new PB(new Uint8Array(buf)), fl = new Map<string, Feat[]>();
   const put = (k: string, f: Feat) => { const a = fl.get(k); if (a) a.push(f); else fl.set(k, [f]); };
@@ -71,7 +80,7 @@ export function decode(buf: ArrayBuffer): VTile {
       else if (l.name === "park") put("c" + C.park, f);
       else if (l.name === "water") { if (f.p.brunnel !== "tunnel") t.water.push(f); }
       else if (l.name === "waterway") { if (f.p.brunnel !== "tunnel") t.ww.push(f); }
-      else if (l.name === "building") t.bd.push(f);
+      else if (l.name === "building") split(f, t.bd);
       else if (l.name === "transportation") {
         if (c === "rail") { if (!f.p.service && (f.p.subclass === "rail" || f.p.subclass === "light_rail")) t.rail.push(f); }
         else if (/_construction$/.test(c)) { if (f.p.brunnel !== "tunnel" && !/^(motorway|path)/.test(c)) t.con.push(f); }
@@ -100,7 +109,21 @@ const RW: Record<string, [number[], number]> = {
 };
 /** 자료 타일 단계: 지도보다 한 단계 낮은 것(최대 14) */
 export const dataZ = (z: number) => Math.min(14, z - 1);
-export function drawTile(c: Ctx, t: VTile, z: number, ox: number, oy: number, size: number, dpr: number) {
+/** 상업지역(국토부 용도지역, vecLive.ts가 불러옴): 고리들(바깥·구멍)과 네모 범위. 0~1 세계 좌표 */
+export interface Com { r: Float64Array[]; b: Box }
+export const inCom = (zs: Com[], x: number, y: number) => zs.some((p) => x >= p.b[0] && x <= p.b[2] && y >= p.b[1] && y <= p.b[3] && p.r.reduce((v, r) => v !== inP(r, x, y), false));
+const BC = ["rgba(255,255,255,.74)", C.shopB, C.schoolB, C.hospB];
+/** 건물마다 종류를 한 번만 정해 둠: 0 그냥, 1 상가(상업지역·상업 땅), 2 학교, 3 병원. 상업지역이 더 오면 다시 */
+function kind(t: VTile, zn: Com[], nz: number, X: number, Y: number) {
+  if (t.kn === zn.length) return; t.kn = zn.length;
+  const g: [number, Feat][] = []; for (const [k, col] of [[2, C.school], [3, C.hosp], [1, C.shop]] as [number, string][]) for (const q of t.fill) if (q[0] === col) for (const f of q[2]) g.push([k, f]);
+  const zs = zn.filter(({ b }) => b[2] * nz > X && b[0] * nz < X + 1 && b[3] * nz > Y && b[1] * nz < Y + 1);
+  for (const f of t.bd) {
+    const x = (f.x0 + f.x1) / 2, y = (f.y0 + f.y1) / 2, h = g.find(([, q]) => x >= q.x0 && x <= q.x1 && y >= q.y0 && y <= q.y1 && q.g.reduce((v, a) => v !== inP(a, x, y), false));
+    f.c = h ? h[0] : zs.length && inCom(zs, (x / t.ext + X) / nz, (y / t.ext + Y) / nz) ? 1 : 0;
+  }
+}
+export function drawTile(c: Ctx, t: VTile, z: number, ox: number, oy: number, size: number, dpr: number, zn: Com[] = [], X = 0, Y = 0) {
   const u = (256 * 2 ** (z - dataZ(z))) / t.ext, k = u * dpr;               // 자료 1칸 = u 픽셀
   c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = C.bg; c.fillRect(0, 0, size * dpr, size * dpr);
   c.setTransform(k, 0, 0, k, -ox * dpr, -oy * dpr); c.lineJoin = "round"; c.setLineDash([]);
@@ -112,17 +135,21 @@ export function drawTile(c: Ctx, t: VTile, z: number, ox: number, oy: number, si
     return n > 0;
   };
   const line = (fs: Feat[], w: number, col: string, cap: CanvasLineCap = "round", ok?: (f: Feat) => boolean, dash?: number[]) => { if (!path(fs, false, ok)) return; c.lineWidth = w / u; c.strokeStyle = col; c.lineCap = cap; c.setLineDash(dash ? dash.map((x) => x / u) : []); c.stroke(); if (dash) c.setLineDash([]); };
+  // 상권 바탕: 상업지역. 단지·공원·학교 땅은 그 위에 덮여 제 색 그대로
+  const nz = 2 ** dataZ(z), zs = z < 15 ? [] : zn.filter(({ b }) => (b[2] * nz - X) * t.ext > bx0 && (b[0] * nz - X) * t.ext < bx1 && (b[3] * nz - Y) * t.ext > by0 && (b[1] * nz - Y) * t.ext < by1);
+  const com = (p: Com) => { c.beginPath(); for (const a of p.r) { for (let i = 0; i < a.length; i += 2) { const x = (a[i] * nz - X) * t.ext, y = (a[i + 1] * nz - Y) * t.ext; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); } };
+  for (const p of zs) { com(p); c.fillStyle = C.shop; c.fill("evenodd"); }
   for (const [col, pk, fs] of t.fill) { if (!path(fs, true)) continue; c.globalAlpha = pk ? (z <= 10 ? .35 : z <= 13 ? .55 : .8) : 1; c.fillStyle = col; c.fill(); } c.globalAlpha = 1;
   if (path(t.water, true)) { c.fillStyle = C.water; c.fill(); }
   line(t.ww, W([11, .5, 15, 2, 19, 8], z), C.water);
   const isR = (f: Feat) => f.p.ramp === 1, noR = (f: Feat) => f.p.ramp !== 1;
   if (z >= 14) { const w = W([14, 2.4, 16, 8, 19, 30], z); line(t.con, w + 1.6, C.planE, "butt", undefined, [4, 3]); line(t.con, w, C.plan, "butt"); }
   if (z >= 13) { const w = W([13, .8, 16, 7.6, 19, 30], z); line(t.tun, w + 1.4, "#d5cfb8", "butt", undefined, [5, 4]); line(t.tun, w, "#fdfaee", "butt"); }
-  if (z >= 14 && path(t.bd, true)) { c.fillStyle = "rgba(255,255,255,.74)"; c.fill(); if (z >= 15) { c.lineWidth = .8 / u; c.strokeStyle = BLD(z); c.stroke(); } }
-  if (z >= 14) for (const [g, col] of [[C.school, C.schoolB], [C.hosp, C.hospB]]) {  // 학교·병원 건물은 색으로 구분(그 땅 안쪽만)
-    const a = t.fill.find((q) => q[0] === g); if (!a || !path(a[2], true)) continue;
-    c.save(); c.clip(); if (path(t.bd, true)) { c.fillStyle = col; c.fill(); } c.restore();
-  }
+  // 건물: 종류(집·상가·학교·병원)별 색. 한 번에 다 이어 그리면 빽빽한 도심에서 아주 느려서 40개씩 끊어 그림
+  if (z >= 14) { kind(t, zn, nz, X, Y); for (const [k, col] of BC.entries()) {
+    const L = t.bd.filter((f) => f.c === k && !(f.x1 < bx0 || f.x0 > bx1 || f.y1 < by0 || f.y0 > by1)); c.lineWidth = .8 / u; c.strokeStyle = k === 1 ? C.shopL : BLD(z);
+    for (let i = 0; i < L.length; i += 40) { path(L.slice(i, i + 40), true); c.fillStyle = col; c.fill(); if (z >= 15) c.stroke(); }
+  } }
   const R = ["r5", "r4", "r3", "r2", "rt", "r1"].filter((r) => z >= RW[r][1]), edge = (r: string) => (r === "r1" || r === "rt" ? C.hwyE : r === "r2" ? C.mainE : r === "r3" ? C.subE : r === "r5" ? "#e6e6e2" : C.edge);
   for (const r of R) { if (r === "r4" && z < 14) continue; const w = W(RW[r][0], z), e = r === "r5" ? .8 : 1.5; if (r === "r1" || r === "rt" || r === "r2") line(t.rd[r], w * .55 + e, edge(r), "butt", isR); line(t.rd[r], w + e, edge(r), "butt", noR); }
   if (z >= 10) line(t.rail, W([10, .6, 15, 1.6, 19, 4], z), C.rail, "butt");
@@ -179,11 +206,11 @@ function icon(c: Ctx, k: Ic, x: number, y: number, s: number) {  // 지름 18·s
   else { c.fillRect(11, 12, 14, 14); c.fillStyle = ICC.pub; for (const [a, b] of [[14, 15], [20, 15], [14, 20], [20, 20]]) c.fillRect(a, b, 2.5, 2.5); }
   c.restore();
 }
-export interface LabReq { z: number; ox: number; oy: number; w: number; h: number; dpr: number; ts: number; names: VName[]; boxes: Box[]; sub: boolean }
+export interface LabReq { z: number; ox: number; oy: number; w: number; h: number; dpr: number; ts: number; names: VName[]; boxes: Box[]; sub: boolean; shops: [number, number, string][] }
 const LAND = (k: string, n: string) => !/폐업|예정|주차/.test(n) && (/^(stadium|theme_park|museum|aquarium|zoo)$/.test(k) || (/^(mall|department_store|supermarket)$/.test(k) && /백화점|아울렛|아웃렛|에비뉴엘|롯데월드몰|스타필드|타임빌라스|이마트(?!24)|트레이더스|홈플러스(?! ?익스)|코스트코|롯데마트|하나로클럽|NC|뉴코아|몰$/.test(n)) || (k === "marketplace" && /시장$/.test(n)));
 export const nameOf = (f: Feat): string => f.p["name:ko"] || f.p.name || "";
 /** ox,oy = 그림 왼쪽 위의 세계 픽셀 좌표(단계 z). tiles = [자료 타일, x, y] */
-export interface Extra { a: Float64Array; b: Box }
+export interface Extra { a: Float64Array; b: Box; z?: boolean }  // z = 상업지역 안
 const areaOf = (f: Feat) => { let s = 0; for (const a of f.g) { let t = 0; for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) t += a[j] * a[i + 1] - a[i] * a[j + 1]; s = Math.max(s, Math.abs(t) / 2); } return s; };
 /** 단지 둘레 110m 안에 바닥 250㎡가 넘는 건물이 있는지(z14 자료) */
 export function hasB(tiles: [VTile, number, number][], la: number, lo: number): boolean {
@@ -218,7 +245,8 @@ export function drawLabels(c: Ctx, q: LabReq, tiles: [VTile, number, number][], 
     const shp = (L: Extra[]) => { c.beginPath(); let n = 0; for (const { a, b } of L) { if (b[2] < a0 || b[0] > a1 || b[3] < b0 || b[1] > b1) continue; n++; for (let i = 0; i < a.length; i += 2) { const x = a[i] * N - ox, y = a[i + 1] * N - oy; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); } return n > 0; };
     if (shp(ex.g)) { c.fillStyle = C.home; c.fill(); }
     // 흰 바탕에서도 건물이 보이게 둘레 5m를 단지 바닥색으로 먼저 깖
-    if (shp(ex.b)) { c.fillStyle = c.strokeStyle = C.home; c.lineWidth = (10 * N) / (40075017 * Math.cos((lat(oy + h / 2, N) * Math.PI) / 180)); c.stroke(); c.fill(); c.fillStyle = "rgba(255,255,255,.74)"; c.fill(); c.lineWidth = .8; c.strokeStyle = BLD(z); c.stroke(); }
+    if (shp(ex.b.filter((e) => !e.z))) { c.fillStyle = c.strokeStyle = C.home; c.lineWidth = (10 * N) / (40075017 * Math.cos((lat(oy + h / 2, N) * Math.PI) / 180)); c.stroke(); c.fill(); c.fillStyle = "rgba(255,255,255,.74)"; c.fill(); c.lineWidth = .8; c.strokeStyle = BLD(z); c.stroke(); }
+    const sb = ex.b.filter(({ b, z: s }) => s && !(b[2] < a0 || b[0] > a1 || b[3] < b0 || b[1] > b1)); for (let i = 0; i < sb.length; i += 40) { shp(sb.slice(i, i + 40)); c.fillStyle = C.shopB; c.fill(); c.lineWidth = .8; c.strokeStyle = C.shopL; c.stroke(); }
   }
   // 지하철 노선
   const st: [string, number, number][] = [];
@@ -258,6 +286,7 @@ export function drawLabels(c: Ctx, q: LabReq, tiles: [VTile, number, number][], 
     if (z >= 16) { const seen = new Set<string>(); for (const a of poi) { const n = nameOf(a.f), k = a.f.p.subclass; if (!seen.has(n) && LAND(k, n) && put(wrap(n), a.x, a.y, 11.5, "#87489e", "shop")) seen.add(n); } }
     for (const a of nm) if (!a.on) put(wrapName(a.n), a.x, a.y, apx, AC, "home");
     if (z >= 17) for (const a of of("town_hall")) if (/주민센터|행정복지센터|구청|시청|군청|읍사무소|면사무소/.test(nameOf(a.f)) && a.f.p.subclass === "townhall") put(wrap(nameOf(a.f)), a.x, a.y, 11, "#4772ac", "pub");
+    if (z >= 17) for (const [la, lo, n] of q.shops) { const x = mx(lo) * N - ox, y = my(la) * N - oy; if (x > -60 && x < w + 60 && y > -20 && y < h + 20) put(wrap(n), x, y - 9 * ts, 10.5, "#9a6b50", undefined, 7); }  // 상가 건물 이름(높은 건물부터)
     if (z <= 16) for (const a of pts("place")) if (/^(suburb|quarter|neighbourhood|village|town)$/.test(a.f.p.class)) put([nameOf(a.f)], a.x, a.y - 8, z >= 15 ? 13.5 : 12, "#566072", undefined, 8);
   }
   // 도로 이름: 큰길만(아주 크게 보면 골목까지). 곧은 구간 가운데에 기울여 적음
