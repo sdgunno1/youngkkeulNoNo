@@ -1,6 +1,6 @@
 // cmpHist.ts 자가 점검: 분기 계산, 옛 자료·최근 거래 잇기, 고를 수 있는 기간, 그림 자리, 자료(input/cmph)와 앱 최근 거래(docs/data/apt)가 겹치는 분기에서 같은지
 // 실행: (web/) npx esbuild src/map/cmpHist.check.ts --bundle --platform=node --log-level=warning | node
-import { qOf, qYear, qName, qFull, unpack, merge, spans, picks, geo, qAt, type QP, type HistFile } from "./cmpHist";
+import { qOf, qYear, qName, qFull, unpack, merge, spans, picks, geo, qAt, sameSize, type QP, type HistFile } from "./cmpHist";
 import { band, med } from "./util";
 declare const require: (m: string) => any;
 const fs = require("fs");
@@ -47,6 +47,7 @@ for (const c of codes) {
     for (const k in by) { const v = old.get(k); if (v == null) miss++; else if (Math.abs(v - med(by[k])!) <= 51) same++; else { diff++; if (ex.length < 3) ex.push(`${c} ${r[1]} ${k} ${v} ${med(by[k])}`); } }
   }
 }
+eq("옛 시세를 이어 보일 면적: 10㎡ 안이면 됨, 섞였거나 없으면 안 됨", [sameSize([84.9, 84.97]), sameSize([80, 90]), sameSize([39.9, 74.5]), sameSize([])], [true, true, false, false]);
 eq(`자료 모양(단지 ${apts}곳)`, shape, 0);
 eq(`겹치는 분기 ${same + diff + miss}개: 값이 다름·빠짐`, [diff, miss, ex], [0, 0, []]);
 eq(`정상 거래가 있는데 옛 자료가 없는 단지 1% 미만(${none}곳)`, none / apts < 0.01, true);

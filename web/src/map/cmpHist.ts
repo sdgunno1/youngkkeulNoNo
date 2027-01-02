@@ -61,6 +61,9 @@ const file = (c: string): Promise<HistFile> => {
   if (!p) { p = getJ<HistFile>(`data/cmph/${c}.json`); FILES.set(c, p); p.catch(() => FILES.delete(c)); }
   return p;
 };
+/** 단지 상세에서 옛 시세를 이어 보일 수 있는 면적인지: 옛 자료는 면적대로 묶여 있으므로, 그 면적대 타입들의 크기가 SPREAD㎡ 안일 때만(39㎡와 74㎡가 섞인 선을 보이지 않게) */
+export const SPREAD = 10;
+export const sameSize = (areas: number[]): boolean => areas.length > 0 && Math.max(...areas) - Math.min(...areas) <= SPREAD;
 /** 단지마다 처음 거래부터 지금까지의 분기값. 구 파일을 하나라도 못 받으면 실패 */
 export const histLines = async (h: CmpQ): Promise<QP[][]> => {
   const F = await Promise.all(h.as.map((a) => file(a.c)));

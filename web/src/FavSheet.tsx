@@ -61,21 +61,23 @@ export function FavSheet({ list }: { list: FavItem[] }) {
 
 const LOAD = "과거 자료를 불러오는 중…", FAIL = "과거 자료를 불러오지 못해 최근 3년만 보여요";
 /** 비교 그래프: 처음엔 3년. 단추·마우스 휠(아래로 = 길게)·방향키(← 길게, → 짧게)로 기간을 바꾸고, 올리거나 누른 분기의 값을 아래 한 줄에 보여 줌 */
-function CmpChart({ h, names, colors }: { h: CmpQ; names: string[]; colors: string[] }) {
+/** now3(단지 상세): 3년은 거래 하나하나를 찍은 이 그림으로, 더 긴 기간만 분기 중위가 선으로. 상세 화면은 길게 스크롤하므로 휠·방향키는 쓰지 않음 */
+export function CmpChart({ h, names, colors, now3 }: { h: CmpQ; names: string[]; colors: string[]; now3?: string }) {
   const now = useMemo(() => h.as.map((a) => a.r), [h]);
   const [old, setOld] = useState<QP[][] | null>(null), [bad, setBad] = useState(false), [at, setAt] = useState<number | null>(null);
-  const [lv, setLv] = useNavState("cmpSpan", 0);
+  const [lv, setLv] = useNavState(now3 != null ? "aptSpan" : "cmpSpan", 0);
   useEffect(() => {
     let off = false;
     histLines(h).then((x) => { if (!off) setOld(x); }, () => { if (!off) setBad(true); });
     return () => { off = true; };
   }, [h]);
   const lines = old ?? now, sp = useMemo(() => (old ? spans(old, h.q1) : [12]), [old, h]), i = Math.min(lv, sp.length - 1);
-  const g = useMemo(() => geo(lines, h.q1, sp[i]), [lines, h, sp, i]), ref = useRef<SVGSVGElement>(null);
+  const g = useMemo(() => geo(lines, h.q1, sp[i]), [lines, h, sp, i]), ref = useRef<SVGSVGElement>(null), one = now3 != null, pts = one && i === 0;
   /** 한 단계 길게(1)·짧게(-1). 더 갈 데가 없으면 false */
   const step = (d: number): boolean => { const j = i + d; if (j < 0 || j >= sp.length) return false; setLv(j); return true; };
   const go = useRef(step), can = useRef((_: number): boolean => false); go.current = step; can.current = (d: number) => i + d >= 0 && i + d < sp.length;
   useEffect(() => {
+    if (one) return;
     const el = ref.current;
     let sum = 0, t = 0;
     // 끝 단계에서는 막지 않아서 화면이 그대로 스크롤됨
@@ -97,19 +99,27 @@ function CmpChart({ h, names, colors }: { h: CmpQ; names: string[]; colors: stri
     el?.addEventListener("wheel", wheel, { passive: false });
     addEventListener("keydown", key, true);
     return () => { el?.removeEventListener("wheel", wheel); removeEventListener("keydown", key, true); };
-  }, [!g]);
-  if (!g) return <div className="cap">최근 3년 거래가 없어요{!old && !bad && ` · ${LOAD}`}</div>;
-  const t = { fontSize: 9, fill: "#888" }, many = sp[i] > 24, q = at != null && at >= g.q0 && at <= g.q1 ? at : null, qx = q != null ? g.pl + ((g.W - g.pl - g.pr) * (q - g.q0)) / (g.q1 - g.q0) : 0;
-  const move = (e: { clientX: number; currentTarget: SVGSVGElement }) => { const r = e.currentTarget.getBoundingClientRect(); setAt(qAt(g, ((e.clientX - r.left) * g.W) / r.width)); };
+  }, [!g, one]);
+  if (!g && !one) return <div className="cap">최근 3년 거래가 없어요{!old && !bad && ` · ${LOAD}`}</div>;
   const P = picks(sp);
+  const span = P.length > 0 && (
+    <div className="cspan" role="group" aria-label="그래프 기간">
+      <span>{i === sp.length - 1 ? `${qName(h.q1 - sp[i]).slice(0, 5)}부터` : `최근 ${sp[i] / 4}년`}</span>
+      {P.map(([j, s]) => <button key={j} className={j === i ? "on" : ""} aria-pressed={j === i} onClick={() => setLv(j)}>{s}</button>)}
+    </div>
+  );
+  if (pts || !g) return (
+    <div className="cmpc one">
+      {span || (!old && !bad && <div className="cspan" />)}
+      {now3 ? <div dangerouslySetInnerHTML={{ __html: now3 }} /> : <div className="cap">최근 3년 거래가 없어요</div>}
+      {bad && <div className="src">{FAIL}</div>}
+    </div>
+  );
+  const t = { fontSize: one ? 10 : 9, fill: one ? "#6b7280" : "#888" }, many = sp[i] > 24, q = at != null && at >= g.q0 && at <= g.q1 ? at : null, qx = q != null ? g.pl + ((g.W - g.pl - g.pr) * (q - g.q0)) / (g.q1 - g.q0) : 0;
+  const move = (e: { clientX: number; currentTarget: SVGSVGElement }) => { const r = e.currentTarget.getBoundingClientRect(); setAt(qAt(g, ((e.clientX - r.left) * g.W) / r.width)); };
   return (
     <div className="cmpc">
-      {P.length > 0 && (
-        <div className="cspan" role="group" aria-label="그래프 기간">
-          <span>{i === sp.length - 1 ? `${qName(g.q0).slice(0, 5)}부터` : `최근 ${sp[i] / 4}년`}</span>
-          {P.map(([j, s]) => <button key={j} className={j === i ? "on" : ""} aria-pressed={j === i} onClick={() => setLv(j)}>{s}</button>)}
-        </div>
-      )}
+      {span}
       <svg ref={ref} viewBox={`0 0 ${g.W} ${g.H}`} width="100%" role="img" aria-label={`${qName(g.q0)}부터 ${qName(g.q1)}까지 매매 중위가`}
         onPointerMove={move} onPointerDown={move} onPointerLeave={(e) => { if (e.pointerType === "mouse") setAt(null); }}>
         <rect width={g.W} height={g.H} fill="transparent" />
@@ -127,7 +137,7 @@ function CmpChart({ h, names, colors }: { h: CmpQ; names: string[]; colors: stri
       <div className="cat" aria-live="polite">
         {q != null
           ? <><b>{qName(q)}</b>{g.lines.map((p, j) => { const v = p.find((x) => x[2] === q); return <span key={j}><i style={{ background: colors[j] }} />{names[j]} {v ? eokM(v[3]) : "거래 없음"}</span>; })}</>
-          : <span>{qName(g.q0)}~{qName(g.q1)}{bad ? ` · ${FAIL}` : !old ? ` · ${LOAD}` : ""}</span>}
+          : <span>{one && `${names[0]} 분기별 중위가(직거래 제외) · `}{qName(g.q0)}~{qName(g.q1)}{bad ? ` · ${FAIL}` : !old ? ` · ${LOAD}` : ""}</span>}
       </div>
     </div>
   );

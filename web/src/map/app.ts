@@ -19,7 +19,7 @@ import { LOADF, readFavP } from "./favDlg";
 import { P5_S, P5_T, areaT, nearDevOf, stnsOf } from "./devDlg";
 import { indNote, jrOf, mig12, schOf, supYrs } from "./hoodDlg";
 import { gradeOf, GRADE_RULE } from "./grade";
-import { qOf, qFull } from "./cmpHist";
+import { qOf, qFull, sameSize } from "./cmpHist";
 import { VecBase } from "./vecBase";
 import { liveMap } from "./vecLive";
 import { DotCanvas, DotM, DOT_COL, dotOpts } from "./dots";
@@ -736,7 +736,7 @@ function openApt(a,fa,keep,size,nofocus,go){if(!keep&&size!=="peek")go=go||_go;
   // 화면은 React(web/src/AptSheet.tsx)가 그린다. 여기서는 보여 줄 값만 만들어 넘김
   showApt({i:a.i,name:a.name,grade:gTxt(l),f:l.f,umd:a.umd,age:a.age,reg:l.reg>0,per:perOf(l),approx:a.q>1,nopos:a.q===3,lead:a.lead?`${a.umd.split(" ").pop()} ㎡당 실거래가 1위 · ${a.lead.of}곳 중 · ㎡당 ${a.lead.v.toLocaleString()}만 원(최근 1년 중위 · 거래 ${a.lead.n}건)`:null,s:l.s,go:go||null,fav:S.fav.has(a.key),key:a.key,news:_nwV,sizes:tabs.sort((x,y)=>+x-+y).map(k=>({k,p:bigOf(k)})),pAll:bigOf("all"),fa:String(fa),
     big:bigP!=null?eokM(bigP):"-",sub:rp?(rp.n>1?`최근 ${rp.n}건 평균`:"최근 거래 1건")+(rp.ref?" · 저층·직거래 포함(참고)":""):last?`마지막 거래 ${dstr(last.d).slice(2,7)}`:"",rp:rp?repTxt(rp):"",
-    last:last?`${eokM(last.p)} · ${last.fl}층 · ${dstr(last.d).slice(2)}${last.r?" · 직거래":""}`:"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa),
+    last:last?`${eokM(last.p)} · ${last.fl}층 · ${dstr(last.d).slice(2)}${last.r?" · 직거래":""}`:"",med:eokM(md),cnt:ok.length,chart:chart(a.T,fa),hist:aptHist(a,fa),
     peak:pk&&last&&fa!=="all"?{v:drop===0?"최고가":drop+"%",t:!rp||okA.length<2?"":drop===0?"3년 최고가 수준":`최고가보다 ${-drop}% 낮음`,s:`최고 ${eokM(pk.p)} (${dstr(pk.d).slice(2,7)})`}:null,
     jr:jr!=null?jr+"%":"-",jSub:jTxt({js,jmd,jFew,ok}),
     K:K?{hh:K[0],dong:K[1],ym:K[2].slice(0,4)+"."+K[2].slice(4,6),fl:K[4],park:K[3],kind:K[5]||"-"}:null,
@@ -785,12 +785,18 @@ function drawWork(){gW.clearLayers();const l=workL();if(!l)return;[10,20].forEac
 function setLayer(k){S.layer=k;railState();if(map.getZoom()>=AZ)map.setZoom(11);else redraw();}
 function setZoneOn(on){S.zone=on;localStorage.ynZone=on?"1":"0";setZone();}
 // 관심단지·비교 화면은 React(web/src/FavSheet.tsx)가 그린다. 여기서는 보여 줄 값만 만든다
+/** 비교·단지 상세 그래프에 넘길 분기값(최근 3년, 직거래·해제 제외). 더 옛 분기는 화면이 cmpHist.ts로 받아 붙임 */
+function histQ(A,k){const mm=a=>{const by={};a.T.filter(t=>!t.x&&!t.r&&band(t.a)===k).forEach(t=>{const e=new Date(T0.getTime()+t.d*864e5),q=qOf(e.getFullYear(),e.getMonth()+1);(by[q]=by[q]||[]).push(t.p);});return Object.entries(by).map(([q,v])=>[+q,med(v)]).sort((u,v)=>u[0]-v[0]);};
+  const ym=s=>[+s.slice(0,4),+s.slice(4)];return {b:k,q0:qFull(...ym(META.hist)),q1:qOf(...ym(META.end)),as:A.map(a=>({c:LEAF[a.li].c,k:a.key.slice(LEAF[a.li].c.length+1)+"|"+a.by,r:mm(a)}))};}
+/** 단지 상세의 긴 기간 그래프: 고른 타입의 면적대. 전체 면적이거나 크기가 많이 다른 타입이 섞인 면적대면 까닭만 */
+function aptHist(a,fa){if(!a.T.length)return null;if(fa==="all")return {why:"면적을 고르면 3년보다 옛 시세도 볼 수 있어요"};const k=band(+fa);
+  if(!sameSize([...new Set(a.T.filter(t=>band(t.a)===k).map(t=>t.a))]))return {why:"이 면적은 최근 3년만 보여요(옛 자료에는 크기가 다른 면적이 섞여 있음)"};
+  const as=a.T.filter(t=>band(t.a)===k).map(t=>t.a);return {h:histQ([a],k),n:k==="L"||k==="etc"?`${Math.floor(Math.min(...as))}~${Math.ceil(Math.max(...as))}㎡`:k+"㎡형"};}
 /** o(AI 대화): 면적대 size·대화에서 말한 직장 work로 보기(저장한 값은 그대로) */
 function cmpSheet(ids,o){if(ids.length<2||ids.length>4){alertBox("2~4곳을 골라 주세요");return;}const A=ids.map(i=>AP[i]),k=(o&&o.size)||(S.size==="all"?"84":S.size),ow=S.work,C=["#4c6ef5","#f76707","#12b886","#ae3ec9"];
   const T=a=>a.T.filter(t=>!t.x&&band(t.a)===k),T1=a=>T(a).filter(t=>t.d>=0);
-  const mm=a=>{const by={};T(a).filter(t=>!t.r).forEach(t=>{const e=new Date(T0.getTime()+t.d*864e5),q=qOf(e.getFullYear(),e.getMonth()+1);(by[q]=by[q]||[]).push(t.p);});return Object.entries(by).map(([q,v])=>[+q,med(v)]).sort((u,v)=>u[0]-v[0]);};
   // 그래프: 최근 분기값만 만들어 넘기고, 기간 늘리기·옛 자료 받기·그림은 화면(FavSheet.tsx)과 cmpHist.ts가 함
-  const ym=s=>[+s.slice(0,4),+s.slice(4)],chart={b:k,q0:qFull(...ym(META.hist)),q1:qOf(...ym(META.end)),as:A.map(a=>({c:LEAF[a.li].c,k:a.key.slice(LEAF[a.li].c.length+1)+"|"+a.by,r:mm(a)}))};
+  const chart=histQ(A,k);
   const fmtJ=a=>{const r=bandVal(a,k).jr;return r!=null?r+"%":"-";};
   const drop=a=>{const t=T(a);if(!t.length)return "-";const pk=Math.max(...t.map(u=>u.p)),la=t.sort((u,v)=>v.d-u.d)[0].p;return la===pk?"최고가":Math.round((la/pk-1)*100)+"%";};
   // 칸 하나 = {l: 줄들, s: 아래 작은 글씨}

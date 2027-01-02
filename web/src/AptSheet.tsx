@@ -6,6 +6,8 @@ import { Indicators, type Ind } from "./LeafSheets";
 import { CostBox, CostVal, type CostIn } from "./CostBox";
 import { MemoBox } from "./Memo";
 import { JeonseBox, type JeoIn } from "./JeonseBox";
+import { CmpChart } from "./FavSheet";
+import type { CmpQ } from "./map/cmpHist";
 import { Dot, Icon } from "./viz";
 import { shareApt } from "./share";
 
@@ -46,7 +48,7 @@ export interface Apt {
   /** s 시·도 · go 열면서 바로 보일 칸(바로 열기 링크) */
   i: number; key: string; s: string; go: "cost" | "jeonse" | null; news: NewsV | null; name: string; grade: string; f: string; umd: string; age: number | null; reg: boolean; /** 아파트 토지거래허가구역(아니면 null) */ per: { until: string; end: boolean; apt: boolean; url: string } | null; approx: boolean; nopos?: boolean; lead?: string | null; fav: boolean;
   /** 면적 타입과 그 대표가(면적 목록) · pAll 전체 */
-  sizes: { k: string; p: string }[]; pAll: string; fa: string; big: string; /** 대표가 아래 한 줄 */ sub: string; /** 대표가를 낸 거래(기간까지) */ rp: string; last: string; med: string; cnt: number; chart: string;
+  sizes: { k: string; p: string }[]; pAll: string; fa: string; big: string; /** 대표가 아래 한 줄 */ sub: string; /** 대표가를 낸 거래(기간까지) */ rp: string; last: string; med: string; cnt: number; chart: string; /** 3년보다 긴 그래프(h 분기값·n 면적 이름) 또는 못 보이는 까닭 */ hist: { h: CmpQ; n: string } | { why: string } | null;
   peak: { v: string; s: string; t: string } | null; jr: string; jSub: string;
   K: { hh: number; dong: number; ym: string; fl: number; park: number; kind: string } | null;
   /** 출퇴근: cm 분(못 구하면 null), why 못 구한 까닭(단지 근처 역 없음·직장 근처 역 없음·지하철로 안 이어짐) */
@@ -142,7 +144,8 @@ export function AptSheet({ a }: { a: Apt }) {
             {a.bud && <BudGauge b={a.bud} big={a.big} />}
           </>)}
           {row("sise", "시세", <b>1년 {a.cnt}건</b>, <>
-            <div dangerouslySetInnerHTML={{ __html: a.chart }} />
+            {a.hist && "h" in a.hist ? <CmpChart key={`${a.i}-${a.hist.h.b}`} h={a.hist.h} names={[a.hist.n]} colors={["#4c5be0"]} now3={a.chart} />
+              : <><div dangerouslySetInnerHTML={{ __html: a.chart }} />{a.hist && <div className="src">{a.hist.why}</div>}</>}
             {a.rp && <KV t="대표가" b={a.big} s={a.rp} />}
             {a.last && <KV t="마지막 거래" b={a.last} />}
             {a.peak && <KV t="3년 최고가 대비" b={a.peak.v} s={`${a.peak.s} · 마지막 거래 기준`} />}
